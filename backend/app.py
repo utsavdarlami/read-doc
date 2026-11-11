@@ -1,0 +1,249 @@
+"""Paper Reader API: projects of PDFs, segmented once on upload with docling and stored in SQLite."""
+
+import os
+import sqlite3
+from contextlib import asynccontextmanager, closing
+from pathlib import Path
+from typing import Annotated, Literal
+
+import pypdfium2
+from fastapi import Depends, FastAPI, File, HTTPException, Response, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+import segmenter
+from db import AnnotationRepo, BlockRepo, Library, PdfRepo, ProjectRepo
+
+library = Library(Path(os.environ.get("DATA_DIR", Path(__file__).parent / "data")))
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    library.init()
+    with closing(library.connect()) as con:
+        unfinished = PdfRepo(con).unfinished()
+    for pdf_id in unfinished:  # resume work interrupted by a restart
+        segmenter.start(library, pdf_id)
+    yield
+
+
+app = FastAPI(title="Paper Reader API", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(","),
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+def connection():
+    """One connection per request. Routes that write wrap their writes in `with con:` to commit."""
+    con = library.connect()
+    try:
+        yield con
+    finally:
+        con.close()
+
+
+Con = Annotated[sqlite3.Connection, Depends(connection)]
+
+
+def get_pdf(con: sqlite3.Connection, pdf_id: int) -> dict:
+    pdf = PdfRepo(con).get(pdf_id)
+    if pdf is None:
+        raise HTTPException(404, "no such pdf")
+    return pdf
+
+
+class Named(BaseModel):
+    name: str
+
+
+def clean_name(body: Named) -> str:
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(422, "name is required")
+    return name
+
+
+def get_project(con: sqlite3.Connection, project_id: int) -> dict:
+    project = ProjectRepo(con).get(project_id)
+    if project is None:
+        raise HTTPException(404, "no such project")
+    return project
+
+
+@app.get("/health")
+def health():
+    return {"ok": True}
+
+
+@app.get("/projects")
+def list_projects(con: Con):
+    return ProjectRepo(con).list()
+
+
+@app.post("/projects")
+def create_project(body: Named, con: Con):
+    name = clean_name(body)
+    with con:
+        return ProjectRepo(con).create(name)
+
+
+@app.patch("/projects/{project_id}")
+def rename_project(project_id: int, body: Named, con: Con):
+    name = clean_name(body)
+    with con:
+        project = get_project(con, project_id)
+        ProjectRepo(con).rename(project_id, name)
+    return {**project, "name": name}
+
+
+@app.delete("/projects/{project_id}", status_code=204)
+def delete_project(project_id: int, con: Con):
+    """Delete the project with all its PDFs, their blocks and files."""
+    with con:
+        get_project(con, project_id)
+        pdf_ids = PdfRepo(con).ids(project_id)
+        for pdf_id in pdf_ids:
+            PdfRepo(con).delete(pdf_id)
+        ProjectRepo(con).delete(project_id)
+    for pdf_id in pdf_ids:  # after commit: a failed delete never leaves rows pointing at missing files
+        library.pdf_path(pdf_id).unlink(missing_ok=True)
+    return Response(status_code=204)
+
+
+@app.get("/projects/{project_id}/pdfs")
+def list_pdfs(project_id: int, con: Con):
+    return PdfRepo(con).list(project_id)
+
+
+@app.post("/projects/{project_id}/pdfs")
+def upload_pdf(project_id: int, con: Con, file: UploadFile = File(...)):
+    """Store the PDF and start segmenting it in the background. Poll GET /pdfs/{id}/blocks for progress."""
+    data = file.file.read()
+    try:
+        pages = len(pypdfium2.PdfDocument(data))
+    except pypdfium2.PdfiumError as e:
+        raise HTTPException(422, f"not a readable PDF: {e}") from e
+    with con:  # commit before the segmenter starts, so its own connection sees the row
+        get_project(con, project_id)
+        pdf = PdfRepo(con).create(project_id, file.filename or "untitled.pdf", pages)
+        library.pdf_path(pdf["id"]).write_bytes(data)  # inside the transaction: a failed write leaves no row
+    segmenter.start(library, pdf["id"])
+    return pdf
+
+
+@app.get("/pdfs/{pdf_id}/file")
+def pdf_file(pdf_id: int, con: Con):
+    pdf = get_pdf(con, pdf_id)
+    return FileResponse(library.pdf_path(pdf_id), media_type="application/pdf", filename=pdf["name"])
+
+
+@app.get("/pdfs/{pdf_id}/blocks")
+def pdf_blocks(pdf_id: int, con: Con, after_page: int = 0):
+    """The PDF's status plus the blocks stored so far on pages after `after_page`, in page and reading order.
+    Pages 1..done never change, so a poller passes the last `done` it saw and gets only what's new."""
+    pdf = get_pdf(con, pdf_id)  # read before the blocks: a chunk committed in between is sent again, never missed
+    return {"pdf": pdf, "blocks": BlockRepo(con).list(pdf_id, after_page)}
+
+
+@app.post("/pdfs/{pdf_id}/retry")
+def retry_segment(pdf_id: int, con: Con):
+    """Clear a segmentation error and carry on from the last committed chunk."""
+    pdf = get_pdf(con, pdf_id)
+    if pdf["error"] is None:
+        raise HTTPException(409, "segmentation hasn't failed")
+    with con:  # commit before the segmenter starts, so it doesn't see the old error
+        PdfRepo(con).set_error(pdf_id, None)
+    segmenter.start(library, pdf_id)
+    return {**pdf, "error": None}
+
+
+@app.patch("/pdfs/{pdf_id}")
+def rename_pdf(pdf_id: int, body: Named, con: Con):
+    name = clean_name(body)
+    with con:
+        pdf = get_pdf(con, pdf_id)
+        PdfRepo(con).rename(pdf_id, name)
+    return {**pdf, "name": name}
+
+
+@app.delete("/pdfs/{pdf_id}", status_code=204)
+def delete_pdf(pdf_id: int, con: Con):
+    """Delete the PDF, its blocks and its file. If it is still being segmented, the segmenter's next
+    write fails on the foreign key and it stops."""
+    with con:
+        get_pdf(con, pdf_id)
+        PdfRepo(con).delete(pdf_id)
+    library.pdf_path(pdf_id).unlink(missing_ok=True)
+    return Response(status_code=204)
+
+
+
+Fraction = Annotated[float, Field(ge=0, le=1)]
+Kind = Literal["highlight", "underline"]
+Color = Literal["yellow", "green", "blue", "pink"]
+
+
+class Anchor(BaseModel):
+    """Where an annotation sits on one page: rects in page fractions, and the block they fall in, if any."""
+
+    page: int = Field(ge=1)
+    block_id: str | None = None
+    rects: list[Annotated[list[Fraction], Field(min_length=4, max_length=4)]] = Field(min_length=1)
+
+
+class NewAnnotation(BaseModel):
+    kind: Kind = "highlight"
+    color: Color = "yellow"
+    note: str = Field("", max_length=20_000)
+    quote: str = Field("", max_length=2_000)
+    anchors: list[Anchor] = Field(min_length=1, max_length=50)
+
+
+class AnnotationPatch(BaseModel):
+    kind: Kind | None = None
+    color: Color | None = None
+    note: str | None = Field(None, max_length=20_000)
+
+
+def get_annotation(con: sqlite3.Connection, annotation_id: int) -> dict:
+    annotation = AnnotationRepo(con).get(annotation_id)
+    if annotation is None:
+        raise HTTPException(404, "no such annotation")
+    return annotation
+
+
+@app.get("/pdfs/{pdf_id}/annotations")
+def list_annotations(pdf_id: int, con: Con):
+    get_pdf(con, pdf_id)
+    return AnnotationRepo(con).list(pdf_id)
+
+
+@app.post("/pdfs/{pdf_id}/annotations")
+def create_annotation(pdf_id: int, body: NewAnnotation, con: Con):
+    pdf = get_pdf(con, pdf_id)
+    if any(a.page > pdf["pages"] for a in body.anchors):
+        raise HTTPException(422, "anchor page is past the end of the pdf")
+    with con:
+        return AnnotationRepo(con).create(
+            pdf_id, body.kind, body.color, body.note, body.quote, [a.model_dump() for a in body.anchors]
+        )
+
+
+@app.patch("/annotations/{annotation_id}")
+def update_annotation(annotation_id: int, body: AnnotationPatch, con: Con):
+    with con:
+        get_annotation(con, annotation_id)
+        AnnotationRepo(con).update(annotation_id, body.model_dump(exclude_none=True))
+    return get_annotation(con, annotation_id)
+
+
+@app.delete("/annotations/{annotation_id}", status_code=204)
+def delete_annotation(annotation_id: int, con: Con):
+    with con:
+        get_annotation(con, annotation_id)
+        AnnotationRepo(con).delete(annotation_id)
+    return Response(status_code=204)

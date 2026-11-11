@@ -1,0 +1,558 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from 'pdfjs-dist'
+import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import 'pdfjs-dist/web/pdf_viewer.css'
+import * as api from './api'
+import { ApiError, finished, paperName, status, type Annotation, type Block, type Color, type Pdf, type Project, type Rect } from './api'
+import { annotationY, blockSelection, byReadingOrder, regionSelection, textSelection, type Pending } from './annotate'
+import { CloseIcon, MoonIcon, SunIcon } from './icons'
+import { Library, type Upload } from './Library'
+import { ConfirmDialog, NameDialog } from './Dialogs'
+import { NotesPanel, type Mode } from './Notes'
+import { PdfPage } from './PdfPage'
+import { RefCard } from './RefCard'
+import { SelectionBar } from './SelectionBar'
+
+GlobalWorkerOptions.workerSrc = workerUrl
+
+const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+/** The dialog on screen, if any. */
+type Dialog =
+  | { kind: 'newProject' }
+  | { kind: 'renameProject' | 'deleteProject'; project: Project }
+  | { kind: 'renamePdf' | 'deletePdf'; pdf: Pdf }
+
+/** A message in the floating bar. Info notices dismiss themselves; errors stay until dismissed or acted on. */
+type Notice = { kind: 'info' | 'error'; text: string; action?: { label: string; run: () => void } }
+/** What the selection toolbar acts on. A text selection goes away when the browser's selection does. */
+type Selection = Pending & { fromText: boolean }
+
+// Shared empty values, so memoised pages without blocks, highlights or a selection see the same props each render.
+const NO_BLOCKS: Block[] = []
+const NO_MARKS: Annotation[] = []
+const NO_IDS = new Set<string>()
+
+const stored = (key: string) => { try { return localStorage.getItem(key) } catch { return null } }
+const store = (key: string, value: string) => { try { localStorage.setItem(key, value) } catch { /* private mode */ } }
+
+export default function App() {
+  const [projects, setProjects] = useState<Project[]>([])
+  const [projectId, setProjectId] = useState<number>()
+  const [pdfs, setPdfs] = useState<Pdf[]>([])
+  const [openId, setOpenId] = useState<number>()
+  const [doc, setDoc] = useState<PDFDocumentProxy>()
+  const [base, setBase] = useState({ w: 612, h: 792 })
+  const [scale, setScale] = useState(1.25)
+  const [byPage, setByPage] = useState(new Map<number, Block[]>()) // blocks, by page number
+  const [notice, setNotice] = useState<Notice>()
+  const [uploads, setUploads] = useState<Upload[]>([])
+  const projectRef = useRef(projectId) // the project shown now, read when an upload finishes
+  // Bumping one of these re-runs the matching load after a failure.
+  const [projectsAttempt, setProjectsAttempt] = useState(0)
+  const [pdfsAttempt, setPdfsAttempt] = useState(0)
+  const [docAttempt, setDocAttempt] = useState(0)
+  const [watchAttempt, setWatchAttempt] = useState(0)
+  const [offline, setOffline] = useState(false) // the project list couldn't be loaded at all
+  const [pdfsState, setPdfsState] = useState<'loading' | 'ok' | 'failed'>('loading')
+  const [showBlocks, setShowBlocks] = useState(true)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [dialog, setDialog] = useState<Dialog>()
+  const [dragging, setDragging] = useState(false)
+  const dragDepth = useRef(0) // dragenter/dragleave fire for every child crossed; count to know when we really left
+  const [picked, setPicked] = useState<Block[]>([]) // clicked blocks; Shift-click adds more
+  const [pending, setPending] = useState<Selection>()
+  const [annotations, setAnnotations] = useState<Annotation[]>([])
+  const [annotationsAttempt, setAnnotationsAttempt] = useState(0)
+  const [activeId, setActiveId] = useState<number>()
+  const [hotId, setHotId] = useState<number>() // hovered, on the page or in the panel
+  const [editId, setEditId] = useState<number>()
+  const [flashId, setFlashId] = useState<number>()
+  const [lastColor, setLastColor] = useState<Color>('yellow')
+  const [notesOpen, setNotesOpen] = useState(() => stored('notesOpen') !== 'false')
+  const [notesMode, setNotesMode] = useState<Mode>(() => {
+    const m = stored('notesMode')
+    return m === 'list' || m === 'outline' ? m : 'margin'
+  })
+  const readerRef = useRef<HTMLElement>(null)
+  const [theme, setTheme] = useState(() =>
+    stored('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'ink' : 'marginalia'))
+
+  useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
+  const toggleTheme = () => setTheme(t => {
+    const next = t === 'ink' ? 'marginalia' : 'ink'
+    store('theme', next)
+    return next
+  })
+  /** Shows an error notice; a lost connection gets a hint, and `action` offers a way to fix it. */
+  const fail = (text: string, e: unknown, action?: Notice['action']) => setNotice({
+    kind: 'error',
+    text: e instanceof ApiError && e.status === 0 ? `${text} Check that the backend is running.` : text,
+    action,
+  })
+  const tryAgain = (bump: React.Dispatch<React.SetStateAction<number>>) => ({ label: 'Try again', run: () => bump(n => n + 1) })
+
+  useEffect(() => { projectRef.current = projectId }, [projectId])
+  const openRef = useRef(openId) // the paper shown now, read when a save finishes
+  useEffect(() => { openRef.current = openId }, [openId])
+  const addAnnotation = (a: Annotation) => { if (a.pdf_id === openRef.current) setAnnotations(as => [...as, a].sort(byReadingOrder)) }
+  useEffect(() => {
+    if (notice?.kind !== 'info') return
+    const t = setTimeout(() => setNotice(undefined), 5000)
+    return () => clearTimeout(t)
+  }, [notice])
+
+  useEffect(() => {
+    api.listProjects()
+      .then(ps => { setOffline(false); setProjects(ps); setProjectId(id => id ?? ps[0]?.id) })
+      .catch(() => setOffline(true))
+  }, [projectsAttempt])
+
+  useEffect(() => {
+    if (!projectId) return
+    api.listPdfs(projectId)
+      .then(ps => { setPdfs(ps); setPdfsState('ok') })
+      .catch(e => { setPdfsState('failed'); fail("Couldn't load this project's papers.", e, tryAgain(setPdfsAttempt)) })
+  }, [projectId, pdfsAttempt])
+  const pickProject = (id: number) => { setProjectId(id); setPdfs([]); setPdfsState('loading'); setOpenId(undefined); setDoc(undefined) }
+
+  // Refresh the sidebar statuses while any PDF in the project is still being segmented.
+  useEffect(() => {
+    if (!projectId || pdfs.every(finished)) return
+    const t = setTimeout(() => api.listPdfs(projectId).then(setPdfs)
+      .catch(e => fail('Lost touch with the server while papers were being processed.', e, tryAgain(setPdfsAttempt))), 3000)
+    return () => clearTimeout(t)
+  }, [projectId, pdfs, pdfsAttempt])
+
+  // Load the open paper's PDF for drawing.
+  useEffect(() => {
+    if (!openId) return
+    let cancelled = false
+    const task = getDocument({ url: api.pdfUrl(openId) })
+    setDoc(undefined); setByPage(new Map()); setPicked([]); setPending(undefined)
+    setAnnotations([]); setActiveId(undefined); setEditId(undefined)
+    task.promise.then(async d => {
+      const vp = (await d.getPage(1)).getViewport({ scale: 1 })
+      if (cancelled) return
+      setBase({ w: vp.width, h: vp.height })
+      setDoc(d)
+    }).catch(e => { if (!cancelled) fail("Couldn't open this paper.", e, tryAgain(setDocAttempt)) })
+    return () => { cancelled = true; task.destroy() }
+  }, [openId, docAttempt])
+
+  // Follow the open paper's blocks until segmentation ends. Separate from the PDF so a retry doesn't redraw pages.
+  useEffect(() => {
+    if (!openId) return
+    const ctrl = new AbortController()
+    api.watchBlocks(openId, (pdf, b) => {
+      // Replace only the pages that came back, so the other pages keep their props and don't re-render.
+      if (b.length) setByPage(m => new Map([...m, ...Map.groupBy(b, x => x.page)]))
+      setPdfs(ps => ps.map(p => p.id === pdf.id ? pdf : p))
+    }, ctrl.signal).catch(e => { if (!ctrl.signal.aborted) fail("Couldn't load this paper's blocks.", e, tryAgain(setWatchAttempt)) })
+    return () => ctrl.abort()
+  }, [openId, watchAttempt])
+
+  useEffect(() => {
+    if (!openId) return
+    let cancelled = false
+    api.listAnnotations(openId)
+      .then(as => { if (!cancelled) setAnnotations(as) })
+      .catch(e => { if (!cancelled) fail("Couldn't load this paper's notes.", e, tryAgain(setAnnotationsAttempt)) })
+    return () => { cancelled = true }
+  }, [openId, annotationsAttempt])
+
+  useEffect(() => { store('notesOpen', String(notesOpen)) }, [notesOpen])
+  useEffect(() => { store('notesMode', notesMode) }, [notesMode])
+  useEffect(() => {
+    if (flashId === undefined) return
+    const t = setTimeout(() => setFlashId(undefined), 1200)
+    return () => clearTimeout(t)
+  }, [flashId])
+
+  // A text selection's toolbar goes when the selection does.
+  useEffect(() => {
+    if (!pending?.fromText) return
+    const onChange = () => { if (getSelection()?.isCollapsed) setPending(undefined) }
+    document.addEventListener('selectionchange', onChange)
+    return () => document.removeEventListener('selectionchange', onChange)
+  }, [pending])
+
+  // [ and ] step through annotations; Esc clears the selection and the active note.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable], dialog')) return
+      if (e.key === '[' || e.key === ']') { e.preventDefault(); step(e.key === ']' ? 1 : -1) }
+      else if (e.key === 'Escape') { clearSelection(); setActiveId(undefined) }
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  })
+
+  function clearSelection() {
+    setPicked([]); setPending(undefined)
+    if (pending?.fromText) getSelection()?.removeAllRanges()
+  }
+
+  function selectText() {
+    const sel = getSelection()
+    if (!sel || sel.isCollapsed || !sel.rangeCount || !readerRef.current) return
+    const p = textSelection(sel.getRangeAt(0), readerRef.current, byPage)
+    if (p) { setPicked([]); setPending({ ...p, fromText: true }) }
+  }
+
+  function pickBlock(b: Block | undefined, add: boolean) {
+    if (!b) { clearSelection(); setActiveId(undefined); return }
+    const next = !add ? [b] : picked.some(x => x.id === b.id) ? picked.filter(x => x.id !== b.id) : [...picked, b]
+    setPicked(next)
+    setPending(next.length ? { ...blockSelection(next), fromText: false } : undefined)
+  }
+
+  function markClicked(a: Annotation) {
+    clearSelection(); setActiveId(a.id); setNotesOpen(true)
+  }
+
+  function regionDragged(page: number, rect: Rect) {
+    setPicked([]); setPending({ ...regionSelection(page, rect, byPage.get(page) ?? []), fromText: false })
+  }
+
+  async function annotate(kind: Annotation['kind'], color: Color, withNote = false) {
+    if (!pending || !openId) return
+    const { anchors, quote } = pending
+    clearSelection()
+    try {
+      const a = await api.createAnnotation(openId, { kind, color, note: '', quote, anchors })
+      addAnnotation(a)
+      setLastColor(color)
+      if (withNote) { setActiveId(a.id); setEditId(a.id); setNotesOpen(true) }
+    } catch (e) {
+      fail("Couldn't save the highlight.", e)
+    }
+  }
+
+  /** Applies the change at once and saves it; if saving fails, the change stays on screen with a Retry. */
+  async function changeAnnotation(a: Annotation, fields: Partial<Pick<Annotation, 'kind' | 'color' | 'note'>>) {
+    setAnnotations(as => as.map(x => x.id === a.id ? { ...x, ...fields } : x))
+    if (fields.color) setLastColor(fields.color)
+    try {
+      await api.updateAnnotation(a.id, fields)
+    } catch (e) {
+      fail(fields.note !== undefined ? "Couldn't save your note." : "Couldn't save your change.", e,
+        { label: 'Retry', run: () => changeAnnotation(a, fields) })
+    }
+  }
+
+  async function deleteAnnotation(a: Annotation) {
+    setAnnotations(as => as.filter(x => x.id !== a.id))
+    if (activeId === a.id) setActiveId(undefined)
+    try {
+      await api.deleteAnnotation(a.id)
+      const { kind, color, note, quote, anchors } = a
+      setNotice({ kind: 'info', text: note ? 'Deleted the note.' : `Deleted the ${kind}.`, action: { label: 'Undo', run: async () => {
+        try {
+          addAnnotation(await api.createAnnotation(a.pdf_id, { kind, color, note, quote, anchors }))
+        } catch (e) { fail("Couldn't bring it back.", e) }
+      } } })
+    } catch (e) {
+      addAnnotation(a)
+      fail("Couldn't delete it.", e)
+    }
+  }
+
+  /** Scrolls the paper so the annotation sits a third of the way down, and makes it the active one. */
+  function jump(a: Annotation) {
+    const reader = readerRef.current
+    if (!reader) return
+    const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches
+    reader.scrollTo({ top: annotationY(reader, a) - reader.clientHeight / 3, behavior: smooth ? 'smooth' : 'auto' })
+    setActiveId(a.id); setFlashId(a.id)
+  }
+
+  /** The next or previous annotation: from the active one, or else from where you are reading. */
+  function step(dir: 1 | -1) {
+    const reader = readerRef.current
+    if (!annotations.length || !reader) return
+    const n = annotations.length
+    let i = annotations.findIndex(a => a.id === activeId)
+    if (i >= 0) i = (i + dir + n) % n
+    else {
+      const y = reader.scrollTop // the top of the view: the first one below it, or the last one above it
+      i = dir > 0 ? annotations.findIndex(a => annotationY(reader, a) >= y) : annotations.findLastIndex(a => annotationY(reader, a) < y)
+      if (i < 0) i = dir > 0 ? 0 : n - 1
+    }
+    jump(annotations[i])
+  }
+
+  async function retrySegment(pdf: Pdf) {
+    try {
+      const updated = await api.retrySegment(pdf.id)
+      setPdfs(ps => ps.map(p => p.id === updated.id ? updated : p))
+      if (pdf.id === openId) setWatchAttempt(n => n + 1)
+    } catch (e) {
+      fail(`Couldn't retry ${paperName(pdf.name)}.`, e)
+    }
+  }
+
+  // Dialog actions. Each throws on failure; the dialog shows the error and stays open.
+  async function createProject(name: string) {
+    const p = await api.createProject(name)
+    setProjects(ps => [...ps, p]); pickProject(p.id)
+  }
+
+  async function renameProject(project: Project, name: string) {
+    const p = await api.renameProject(project.id, name)
+    setProjects(ps => ps.map(x => x.id === p.id ? p : x))
+  }
+
+  async function deleteProject(project: Project) {
+    await api.deleteProject(project.id)
+    const rest = projects.filter(p => p.id !== project.id)
+    setProjects(rest)
+    setUploads(us => us.filter(u => u.projectId !== project.id))
+    if (rest.length) pickProject(rest[0].id)
+    else { setProjectId(undefined); setPdfs([]); setOpenId(undefined); setDoc(undefined) }
+    setNotice({ kind: 'info', text: `Deleted ${project.name}.` })
+  }
+
+  async function renamePdf(pdf: Pdf, name: string) {
+    const p = await api.renamePdf(pdf.id, name)
+    setPdfs(ps => ps.map(x => x.id === p.id ? p : x))
+  }
+
+  async function deletePdf(pdf: Pdf) {
+    await api.deletePdf(pdf.id)
+    setPdfs(ps => ps.filter(x => x.id !== pdf.id))
+    if (openId === pdf.id) { setOpenId(undefined); setDoc(undefined); setByPage(new Map()); setAnnotations([]) }
+    setNotice({ kind: 'info', text: `Deleted ${paperName(pdf.name)}.` })
+  }
+
+  function renderDialog() {
+    const close = () => setDialog(undefined)
+    switch (dialog?.kind) {
+      case 'newProject':
+        return <NameDialog title="New project" description="A project groups the papers you read together." submitLabel="Create project" busyLabel="Creating…"
+          failure="Couldn't create the project. Check that the backend is running, then try again."
+          onSubmit={createProject} onClose={close} />
+      case 'renameProject': {
+        const { project } = dialog
+        return <NameDialog title="Rename project" description="The new name shows in the project picker." initial={project.name} submitLabel="Rename" busyLabel="Renaming…"
+          failure="Couldn't rename the project. Check that the backend is running, then try again."
+          onSubmit={name => renameProject(project, name)} onClose={close} />
+      }
+      case 'deleteProject': {
+        const { project } = dialog
+        const n = project.id === projectId ? pdfs.length : 0
+        return <ConfirmDialog title={`Delete “${project.name}”?`} confirmLabel="Delete project" busyLabel="Deleting…"
+          failure="Couldn't delete the project. Check that the backend is running, then try again."
+          onConfirm={() => deleteProject(project)} onClose={close}>
+          {n ? <p>This deletes the project and its {n} {n === 1 ? 'paper' : 'papers'}, including their blocks. This can't be undone.</p>
+            : <p>This deletes the project. This can't be undone.</p>}
+        </ConfirmDialog>
+      }
+      case 'renamePdf': {
+        const { pdf } = dialog
+        return <NameDialog title="Rename paper" description="Only the name shown here changes; the PDF stays as it is." initial={paperName(pdf.name)} submitLabel="Rename" busyLabel="Renaming…"
+          failure="Couldn't rename the paper. Check that the backend is running, then try again."
+          onSubmit={name => renamePdf(pdf, name)} onClose={close} />
+      }
+      case 'deletePdf': {
+        const { pdf } = dialog
+        return <ConfirmDialog title={`Delete “${paperName(pdf.name)}”?`} confirmLabel="Delete paper" busyLabel="Deleting…"
+          failure="Couldn't delete the paper. Check that the backend is running, then try again."
+          onConfirm={() => deletePdf(pdf)} onClose={close}>
+          <p>This removes the PDF and its blocks from the project. This can't be undone.</p>
+        </ConfirmDialog>
+      }
+    }
+  }
+
+  function upload(files: File[]) {
+    const pdfFiles = files.filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name))
+    const skipped = files.length - pdfFiles.length
+    if (skipped) setNotice({ kind: 'info', text: `Skipped ${skipped} ${skipped === 1 ? "file that isn't a PDF" : "files that aren't PDFs"}.` })
+    if (!projectId) return
+    for (const file of pdfFiles) send({ key: crypto.randomUUID(), projectId, file })
+  }
+
+  /** Uploads one file, showing it in the list as pending until the server has stored it. */
+  async function send(u: Upload) {
+    const pending = { key: u.key, projectId: u.projectId, file: u.file }
+    setUploads(us => us.some(x => x.key === u.key) ? us.map(x => x.key === u.key ? pending : x) : [...us, pending])
+    try {
+      const pdf = await api.uploadPdf(u.projectId, u.file)
+      setUploads(us => us.filter(x => x.key !== u.key))
+      if (projectRef.current === u.projectId) {
+        setPdfs(ps => [...ps, pdf])
+        setOpenId(id => id ?? pdf.id)
+      }
+    } catch (e) {
+      const unreadable = e instanceof ApiError && e.status === 422
+      const error = unreadable ? 'Not a readable PDF' : e instanceof ApiError && e.status === 0 ? "Upload failed: can't reach the server" : 'Upload failed'
+      setUploads(us => us.map(x => x.key === u.key ? { ...x, error, retryable: !unreadable } : x))
+    }
+  }
+
+  const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes('Files')
+  const project = projects.find(p => p.id === projectId)
+  const open = pdfs.find(p => p.id === openId)
+  const blockById = useMemo(() => new Map([...byPage.values()].flat().map(b => [b.id, b])), [byPage])
+  const marksByPage = useMemo(() => {
+    const m = new Map<number, Annotation[]>()
+    for (const a of annotations) for (const page of new Set(a.anchors.map(x => x.page))) m.set(page, [...m.get(page) ?? [], a])
+    return m
+  }, [annotations])
+  const pickedIds = useMemo(() => new Set(picked.map(b => b.id)), [picked])
+  const pickedPages = useMemo(() => new Set(picked.map(b => b.page)), [picked])
+  const pageNos = useMemo(() => Array.from({ length: doc?.numPages ?? 0 }, (_, i) => i + 1), [doc])
+  // Pages are memoised, so they get callbacks that never change and call the latest handlers.
+  const handlers = useRef({ pickBlock, markClicked, regionDragged })
+  useEffect(() => { handlers.current = { pickBlock, markClicked, regionDragged } })
+  const pageHandlers = useMemo(() => ({
+    onPickBlock: (b: Block | undefined, add: boolean) => handlers.current.pickBlock(b, add),
+    onMark: (a: Annotation) => handlers.current.markClicked(a),
+    onRegion: (page: number, rect: Rect) => handlers.current.regionDragged(page, rect),
+    onHover: setHotId,
+  }), [])
+  const notesShown = !!doc && notesOpen
+  const zoom = (dir: 1 | -1) => setScale(s => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(s) + dir))] ?? 1)
+
+  return (
+    <div
+      className={'app' + (notesShown ? ' withNotes' : '')}
+      onDragEnter={e => { if (hasFiles(e)) { dragDepth.current++; setDragging(true) } }}
+      onDragLeave={e => { if (hasFiles(e) && --dragDepth.current <= 0) { dragDepth.current = 0; setDragging(false) } }}
+      onDragOver={e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = projectId ? 'copy' : 'none' } }}
+      onDrop={e => { e.preventDefault(); dragDepth.current = 0; setDragging(false); upload([...e.dataTransfer.files]) }}
+    >
+      <header className="titlebar">
+        <nav className="crumbs">
+          <span>{project?.name ?? 'Paper Reader'}</span>
+          {open && <><span className="sep">/</span><span className="current">{paperName(open.name)}</span></>}
+        </nav>
+        <div className="actions">
+          {doc && (
+            <button className={'pill' + (notesOpen ? ' on' : '')} onClick={() => setNotesOpen(v => !v)} aria-pressed={notesOpen}
+              title={notesOpen ? 'Hide notes' : 'Show notes'}>
+              Notes{annotations.length > 0 && <span className="pillCount">{annotations.length}</span>}
+            </button>
+          )}
+          {doc && (
+            <button className={'pill' + (showBlocks ? ' on' : '')} onClick={() => setShowBlocks(v => !v)}
+              title="Show docling layout blocks (turn off to select text)">
+              Blocks
+            </button>
+          )}
+          {/* The icon shows the theme you switch to. */}
+          <button className="iconBtn themeToggle" onClick={toggleTheme}
+            aria-label={theme === 'ink' ? 'Switch to light theme' : 'Switch to dark theme'}
+            title={theme === 'ink' ? 'Switch to light theme' : 'Switch to dark theme'}>
+            {theme === 'ink' ? <SunIcon /> : <MoonIcon />}
+          </button>
+        </div>
+      </header>
+
+      <div className="body">
+        <Library
+          projects={projects} projectId={projectId} pdfs={pdfs} pdfsState={pdfsState} uploads={uploads} openId={openId}
+          onPickProject={pickProject} onNewProject={() => setDialog({ kind: 'newProject' })} onOpen={setOpenId}
+          onUpload={() => fileRef.current?.click()}
+          onRetryUpload={send}
+          onRemoveUpload={u => setUploads(us => us.filter(x => x.key !== u.key))}
+          onRetrySegment={retrySegment}
+          onRenameProject={project => setDialog({ kind: 'renameProject', project })}
+          onDeleteProject={project => setDialog({ kind: 'deleteProject', project })}
+          onRenamePdf={pdf => setDialog({ kind: 'renamePdf', pdf })}
+          onDeletePdf={pdf => setDialog({ kind: 'deletePdf', pdf })}
+        />
+        <input ref={fileRef} type="file" accept="application/pdf" multiple hidden
+          onChange={e => { upload([...e.target.files ?? []]); e.target.value = '' }} />
+
+        <main className="reader" ref={readerRef} onMouseUp={selectText}>
+          {open && !doc && (
+            <div className="empty opening" role="status">Opening {paperName(open.name)}…</div>
+          )}
+          {!open && (
+            <div className="empty">
+              {offline ? <>
+                <h1>Can't reach the server</h1>
+                <p>Paper Reader stores your projects on its backend. Start the backend, then try again.</p>
+                <button className="pill primary" onClick={() => setProjectsAttempt(n => n + 1)}>Try again</button>
+              </> : !projectId ? <>
+                <h1>Create a project</h1>
+                <p>A project is a collection of papers you read together.</p>
+                <button className="pill primary" onClick={() => setDialog({ kind: 'newProject' })}>New project</button>
+              </> : <>
+                <h1>Open a paper</h1>
+                <p>Drop PDFs anywhere, or use <em>Upload PDFs</em>. Each paper is segmented once, on upload, and its blocks are stored.</p>
+              </>}
+            </div>
+          )}
+          {doc && pageNos.map(n => {
+            const marks = marksByPage.get(n) ?? NO_MARKS
+            // Only the pages showing the active, hovered or flashing highlight get its id, so only they re-render.
+            const here = (id?: number) => id !== undefined && marks.some(m => m.id === id) ? id : undefined
+            return (
+              <PdfPage key={n} pdf={doc} pageNo={n} scale={scale} placeholder={base}
+                blocks={byPage.get(n) ?? NO_BLOCKS} showBlocks={showBlocks} selected={pickedPages.has(n) ? pickedIds : NO_IDS}
+                marks={marks} activeId={here(activeId)} hotId={here(hotId)} flashId={here(flashId)} {...pageHandlers}>
+                {pending?.page === n && (
+                  <SelectionBar pending={pending} onHighlight={c => annotate('highlight', c)}
+                    onUnderline={() => annotate('underline', lastColor)} onNote={() => annotate('highlight', lastColor, true)} />
+                )}
+              </PdfPage>
+            )
+          })}
+        </main>
+        {notesShown && (
+          <NotesPanel
+            annotations={annotations} blocks={blockById} readerRef={readerRef} segmenting={!!open && !finished(open)}
+            mode={notesMode} onMode={setNotesMode} activeId={activeId} hotId={hotId} editId={editId}
+            onActivate={(a, toIt) => toIt ? jump(a) : setActiveId(a.id)} onHover={setHotId} onEdit={setEditId}
+            onChange={changeAnnotation} onDelete={deleteAnnotation} onStep={step} onClose={() => setNotesOpen(false)}
+          />
+        )}
+      </div>
+
+      {dragging && (
+        <div className="dropOverlay" aria-hidden="true">
+          <div className="dropCard">
+            {project ? <>
+              <strong>Drop to upload</strong>
+              <span>PDFs go into {project.name}</span>
+            </> : <>
+              <strong>Create a project first</strong>
+              <span>Papers are uploaded into a project.</span>
+            </>}
+          </div>
+        </div>
+      )}
+
+      {renderDialog()}
+
+      <div className="floating">
+        {notice && (
+          <div className={'toast notice ' + notice.kind} role={notice.kind === 'error' ? 'alert' : 'status'}>
+            <span>{notice.text}</span>
+            {notice.action && (
+              <button className="toastAction" onClick={() => { notice.action!.run(); setNotice(undefined) }}>{notice.action.label}</button>
+            )}
+            <button className="toastClose" onClick={() => setNotice(undefined)} aria-label="Dismiss"><CloseIcon /></button>
+          </div>
+        )}
+        {open && !finished(open) && <div className="toast">{status(open)} pages</div>}
+        {open?.error && (
+          <div className="toast notice error" role="alert" title={open.error}>
+            <span>{open.done ? `Finding blocks stopped after page ${open.done} of ${open.pages}.` : "Couldn't find blocks in this paper."}</span>
+            <button className="toastAction" onClick={() => retrySegment(open)}>Retry</button>
+          </div>
+        )}
+        {picked.length > 0 && <RefCard key={picked.at(-1)!.id} block={picked.at(-1)!} onClose={clearSelection} />}
+        {doc && (
+          <div className="zoom">
+            <button onClick={() => zoom(-1)} aria-label="Zoom out">−</button>
+            <span>{Math.round(scale * 100)}%</span>
+            <button onClick={() => zoom(1)} aria-label="Zoom in">+</button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,18 @@
+[project]
+name = "paper-reader-api"
+version = "0.1.0"
+description = "Docling layout segmentation API for Paper Reader"
+requires-python = ">=3.12"
+dependencies = [
+    "docling>=2.148.0",
+    "fastapi>=0.162.0",
+    "pypdfium2>=5.15.0",
+    "python-multipart>=0.0.33",
+    "uvicorn>=0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=9.2.0",
+]

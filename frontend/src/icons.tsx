@@ -1,0 +1,31 @@
+// Small line icons drawn in currentColor, so they follow the theme and the button's text colour.
+
+function Svg({ children }: { children: React.ReactNode }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      {children}
+    </svg>
+  )
+}
+
+export const PlusIcon = () => <Svg><path d="M8 3.5v9M3.5 8h9" /></Svg>
+export const CloseIcon = () => <Svg><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></Svg>
+export const RetryIcon = () => <Svg><path d="M12.5 8a4.5 4.5 0 1 1-1.3-3.2" /><path d="M12.5 2.8v2.6H9.9" /></Svg>
+export const MoreIcon = () => (
+  <Svg><circle cx="3.5" cy="8" r=".9" fill="currentColor" /><circle cx="8" cy="8" r=".9" fill="currentColor" /><circle cx="12.5" cy="8" r=".9" fill="currentColor" /></Svg>
+)
+export const SunIcon = () => (
+  <Svg><circle cx="8" cy="8" r="2.8" /><path d="M8 1.5v1.3M8 13.2v1.3M1.5 8h1.3M13.2 8h1.3M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9" /></Svg>
+)
+export const MoonIcon = () => <Svg><path d="M13 9.6A5.5 5.5 0 0 1 6.4 3a5.5 5.5 0 1 0 6.6 6.6z" /></Svg>
+export const CopyIcon = () => <Svg><rect x="5.5" y="5.5" width="8" height="8" rx="1.2" /><path d="M10.5 5.5V3.7c0-.7-.5-1.2-1.2-1.2H3.7c-.7 0-1.2.5-1.2 1.2v5.6c0 .7.5 1.2 1.2 1.2h1.8" /></Svg>
+export const CheckIcon = () => <Svg><path d="M3.5 8.5l3 3 6-7" /></Svg>
+export const AlertIcon = () => <Svg><path d="M8 2.2 14.3 13.2H1.7z" /><path d="M8 6.5v3" /><circle cx="8" cy="11.2" r=".7" fill="currentColor" stroke="none" /></Svg>
+export const UnderlineIcon = () => <Svg><path d="M5 2.5v4.2a3 3 0 0 0 6 0V2.5" /><path d="M3.5 13.5h9" /></Svg>
+export const NoteIcon = () => (
+  <Svg><path d="M3 3.5c0-.6.4-1 1-1h8c.6 0 1 .4 1 1v6.2L9.7 13H4c-.6 0-1-.4-1-1z" /><path d="M9.5 13v-2.5c0-.4.3-.8.8-.8H13" /><path d="M5.5 6h5M5.5 8.5h2.5" /></Svg>
+)
+export const ChevronUpIcon = () => <Svg><path d="M4 10l4-4 4 4" /></Svg>
+export const ChevronDownIcon = () => <Svg><path d="M4 6l4 4 4-4" /></Svg>
+export const TrashIcon = () => <Svg><path d="M3 4.5h10M6.5 4.5V3c0-.3.2-.5.5-.5h2c.3 0 .5.2.5.5v1.5M4.5 4.5l.6 8.1c0 .5.5.9 1 .9h3.8c.5 0 1-.4 1-.9l.6-8.1" /></Svg>

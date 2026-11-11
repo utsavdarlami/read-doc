@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Paper Reader themes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Atkinson+Hyperlegible+Next:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet" />
+<style>
+  /* Page chrome: deliberately plain so the themes are what you look at. */
+  :root { --ui: 'Inter', system-ui, sans-serif; }
+  body { margin: 0; background: #fff; color: #1d1d1f; font: 15px/1.5 system-ui, sans-serif; }
+  .top { max-width: 1480px; margin: 0 auto; padding: 28px 28px 8px; display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: end; justify-content: space-between; }
+  .top h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
+  .top p { margin: 0; color: #5c5c60; max-width: 62ch; }
+  .controls { display: flex; gap: 20px; flex-wrap: wrap; }
+  .controls label { display: grid; gap: 4px; font-size: 13px; color: #5c5c60; }
+  select { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid #c9c9cd; border-radius: 6px; background: #fff; color: #1d1d1f; }
+  select:focus-visible, button:focus-visible { outline: 2px solid #3b6fd8; outline-offset: 2px; }
+
+  .grid { max-width: 1480px; margin: 0 auto; padding: 20px 28px 64px; display: grid; gap: 40px 28px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 640px), 1fr)); }
+  .theme h2 { font-size: 17px; font-weight: 600; margin: 0; }
+  .theme .verdict { margin: 2px 0 12px; color: #5c5c60; font-size: 14px; max-width: 70ch; }
+  .theme.current h2::after { content: 'in use now'; margin-left: 10px; font-size: 12px; font-weight: 500; color: #5c5c60; border: 1px solid #c9c9cd; border-radius: 4px; padding: 1px 6px; vertical-align: 2px; }
+
+  /* ---------- Mock reader: everything below reads theme variables ---------- */
+  .mock {
+    font-family: var(--ui); color: var(--fg); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+  }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 14px; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .crumbs { display: flex; gap: 7px; min-width: 0; white-space: nowrap; }
+  .crumbs .sep, .crumbs .dim { color: var(--muted); }
+  .crumbs b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+  .actions { display: flex; gap: 6px; flex: none; }
+  .btn { font: inherit; font-size: 12.5px; font-weight: 500; color: var(--fg); background: transparent; border: 1px solid var(--border); border-radius: 999px; padding: 3px 11px; }
+  .btn.on { background: var(--chip); border-color: transparent; }
+
+  .stage { position: relative; background: var(--reader); padding: 22px 18px 58px 168px; height: 410px; overflow: hidden; }
+
+  .page {
+    position: relative; width: 400px; padding: 30px 36px; background: var(--page); color: var(--ink);
+    font-family: 'STIX Two Text', 'Times New Roman', serif; font-size: 10.5px; line-height: 1.38;
+    box-shadow: 0 0 0 1px var(--page-edge), 0 2px 6px var(--page-shadow);
+  }
+  .page h3 { font-size: 16px; font-weight: 600; text-align: center; margin: 0 0 8px; line-height: 1.2; }
+  .page .authors { text-align: center; margin-bottom: 12px; }
+  .page .abs-h { text-align: center; font-weight: 600; margin: 0 0 4px; }
+  .page .abs { margin: 0 22px 12px; text-align: justify; hyphens: auto; }
+  .page h4 { font-size: 11.5px; margin: 10px 0 4px; }
+  .page p { margin: 0 0 6px; text-align: justify; hyphens: auto; }
+  .page table { border-collapse: collapse; margin: 8px auto 3px; font-size: 9.5px; }
+  .page th, .page td { padding: 1px 8px; text-align: right; }
+  .page th:first-child, .page td:first-child { text-align: left; }
+  .page thead tr { border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
+  .page tbody tr:last-child { border-bottom: 1px solid var(--ink); }
+  .page .cap { font-size: 9.5px; text-align: center; margin: 0; }
+  .page .cite { color: var(--link); }
+
+  /* Annotations and docling blocks */
+  .hl { background: var(--hl); color: inherit; padding: 0 1px; }
+  .ul { text-decoration: underline 1.5px var(--primary); text-underline-offset: 2px; }
+  .blk { outline: 1px solid var(--blk); outline-offset: 2px; border-radius: 1px; }
+  .blk.sel { outline: 2px solid var(--primary); background: color-mix(in srgb, var(--primary) 7%, transparent); }
+
+  .note {
+    position: absolute; left: 14px; top: 132px; width: 136px; padding: 9px 10px;
+    background: var(--note); color: var(--fg); border: 1px solid var(--border); border-left: 3px solid var(--hl-edge);
+    border-radius: 4px; font-size: 11.5px; line-height: 1.4;
+  }
+  .note strong { font-weight: 600; display: block; margin-bottom: 2px; }
+  .tether { position: absolute; left: 151px; top: 151px; width: 64px; height: 1px; background: var(--hl-edge); }
+
+  .toast, .zoom {
+    position: absolute; bottom: 14px; background: var(--float); border: 1px solid var(--border);
+    border-radius: 999px; font-size: 12px; font-weight: 500; box-shadow: 0 3px 10px var(--page-shadow);
+  }
+  .toast { left: 168px; display: flex; gap: 7px; align-items: center; padding: 5px 12px 5px 6px; max-width: 330px; white-space: nowrap; }
+  .toast .tag { background: var(--hl); color: var(--hl-ink); border-radius: 999px; padding: 1px 8px; font-weight: 600; }
+  .toast .pg { color: var(--muted); }
+  .toast .txt { overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
+  .zoom { right: 14px; display: flex; gap: 10px; padding: 5px 12px; font-variant-numeric: tabular-nums; }
+  .zoom span:not(.v) { color: var(--muted); }
+
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin-top: 12px; }
+  .sw { display: flex; gap: 8px; align-items: center; font-size: 12.5px; line-height: 1.3; }
+  .sw i { flex: none; width: 26px; height: 26px; border-radius: 5px; box-shadow: inset 0 0 0 1px #0000001f; }
+  .sw small { display: block; color: #6e6e73; font-variant-numeric: tabular-nums; }
+
+  /* ---------- Themes ---------- */
+  [data-theme='paper'] {
+    --bg: #f4efe6; --reader: #ebe7df; --fg: #0b0b0b; --muted: #626262; --border: #ddd6c8; --chip: #e9dfcc;
+    --primary: #005eff; --hl: #ffdc69; --hl-ink: #524418; --hl-edge: #e0b93a; --note: #fbf8f2; --float: #fffdf8;
+    --page: #fff; --ink: #111; --link: #b0122d; --page-edge: #0000000d; --page-shadow: #00000014; --blk: #8a8a8a59;
+  }
+  [data-theme='neutral'] {
+    --bg: #fafafa; --reader: #f0f0f0; --fg: #111111; --muted: #6b6b6b; --border: #e5e5e5; --chip: #ededed;
+    --primary: #2563eb; --hl: #fde68a; --hl-ink: #5b4708; --hl-edge: #e3c14b; --note: #fff; --float: #fff;
+    --page: #fff; --ink: #111; --link: #b0122d; --page-edge: #00000012; --page-shadow: #00000012; --blk: #8a8a8a59;
+  }
+  [data-theme='ink'] {
+    --bg: #18181b; --reader: #111113; --fg: #ececec; --muted: #9a9a9a; --border: #2a2a2e; --chip: #26262a;
+    --primary: #5b9dff; --hl: #e6c55a55; --hl-ink: #f3dc8c; --hl-edge: #e6c55a; --note: #202024; --float: #202024;
+    --page: #1d1d20; --ink: #d6d6d3; --link: #ff8f8f; --page-edge: #ffffff12; --page-shadow: #0000004d; --blk: #ffffff38;
+  }
+  [data-theme='sage'] {
+    --bg: #f1f3ee; --reader: #e6eae2; --fg: #1a1f1a; --muted: #5f675f; --border: #d5dbcf; --chip: #e1e7da;
+    --primary: #2f6f4f; --hl: #f2d27a; --hl-ink: #4f3f0c; --hl-edge: #d4ae45; --note: #f8faf6; --float: #fbfcf9;
+    --page: #fff; --ink: #141714; --link: #a3242c; --page-edge: #0000000f; --page-shadow: #00000012; --blk: #5f675f59;
+  }
+  [data-theme='graphite'] {
+    --bg: #f5f6f8; --reader: #eceef1; --fg: #0f1115; --muted: #5d6470; --border: #dcdfe5; --chip: #e6e9ee;
+    --primary: #3b5bdb; --hl: #ffd43b; --hl-ink: #4d3c00; --hl-edge: #e5b900; --note: #fff; --float: #fff;
+    --page: #fff; --ink: #111; --link: #b0122d; --page-edge: #00000012; --page-shadow: #00000014; --blk: #5d647059;
+  }
+  /* Marginalia: cool drafting-paper chrome, real highlighter and blue-pencil colours, pure black text. */
+  [data-theme='marginalia'] {
+    --bg: #eef0ec; --reader: #e3e6e1; --fg: #000; --muted: #596059; --border: #cdd2cb; --chip: #dde2db;
+    --primary: #2d5fa8; --hl: #f6ec5a; --hl-ink: #2f2c00; --hl-edge: #d8c900; --note: #fbfbf4; --float: #f7f8f5;
+    --page: #fff; --ink: #000; --link: #2d5fa8; --page-edge: #0000001a; --page-shadow: #0000000f; --blk: #59605966;
+  }
+  [data-theme='marginalia'] .mock, [data-theme='marginalia'].mock { border-radius: 4px; }
+  [data-theme='marginalia'] .btn, [data-theme='marginalia'] .toast, [data-theme='marginalia'] .zoom { border-radius: 4px; }
+  [data-theme='marginalia'] .note { border-left-width: 1px; }
+
+  @media (max-width: 700px) {
+    .stage { padding-left: 14px; height: auto; }
+    .page { width: auto; }
+    .note, .tether { display: none; }
+    .toast { left: 14px; max-width: 60%; }
+  }
+</style>
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>Paper Reader themes</h1>
+      <p>The same reader screen in six palettes. Each one shows a highlight, an underline, a margin note, a selected block and a block reference. Swap the interface font to see how much of the look comes from type.</p>
+    </div>
+    <div class="controls">
+      <label>Interface font
+        <select id="font">
+          <option value="'Inter', system-ui, sans-serif">Inter (current)</option>
+          <option value="'Atkinson Hyperlegible Next', system-ui, sans-serif">Atkinson Hyperlegible Next</option>
+          <option value="'IBM Plex Sans', system-ui, sans-serif">IBM Plex Sans</option>
+          <option value="'Source Serif 4', Georgia, serif">Source Serif 4</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <main class="grid" id="grid"></main>
+
+  <template id="mock">
+    <div class="mock">
+      <div class="bar">
+        <nav class="crumbs"><span>My Library</span><span class="sep">/</span><span class="dim">Retrieval</span><span class="sep">/</span><b>Routing Attention over Long Documents</b></nav>
+        <div class="actions"><button class="btn on" type="button">Blocks</button><button class="btn" type="button">Open PDF</button></div>
+      </div>
+      <div class="stage">
+        <aside class="note"><strong>Why top-k = 8?</strong>Table 1 shows recall flattens after 8. Check whether this holds on the legal set.</aside>
+        <span class="tether"></span>
+        <article class="page">
+          <h3 class="blk">Routing Attention over Long Documents</h3>
+          <div class="authors">Mira Okafor &nbsp;&nbsp; Tomás Heller &nbsp;&nbsp; Jun Sato<br><i>University of Tartu</i></div>
+          <div class="abs-h">Abstract</div>
+          <p class="abs blk">Dense attention over a full document is wasteful when only a few passages matter. We route each query to a <mark class="hl">small set of top-k segments</mark> chosen by a learned scorer, then attend densely inside them. On four long-context benchmarks the router keeps 97% of full-attention accuracy while reading <span class="ul">11% of the tokens</span>.</p>
+          <h4>1&nbsp;&nbsp;Introduction</h4>
+          <p class="blk sel">Long inputs are now common in retrieval-augmented systems <span class="cite">[4, 9]</span>, yet most of a document is irrelevant to any single question. Prior work prunes tokens with fixed heuristics <span class="cite">[12]</span>; we instead learn where to look.</p>
+          <table class="blk">
+            <thead><tr><th>top-k</th><th>Recall</th><th>Tokens read</th></tr></thead>
+            <tbody><tr><td>4</td><td>0.88</td><td>6%</td></tr><tr><td>8</td><td>0.96</td><td>11%</td></tr><tr><td>16</td><td>0.97</td><td>21%</td></tr></tbody>
+          </table>
+          <p class="cap">Table 1: Recall against segment budget.</p>
+        </article>
+        <div class="toast"><span class="tag">@text</span><span class="pg">p.1</span><span class="txt">Long inputs are now common in retrieval-augmented systems</span></div>
+        <div class="zoom"><span>−</span><span class="v">125%</span><span>+</span></div>
+      </div>
+    </div>
+  </template>
+
+  <script>
+    const themes = [
+      { id: 'paper', name: 'Paper', current: true,
+        verdict: 'Closest to un.ms. It is also the most common AI-generated look: a warm cream background with a serif heading. People will have seen it many times.',
+        sw: [['bg', 'Background'], ['reader', 'Reader'], ['fg', 'Text'], ['muted', 'Muted'], ['primary', 'Primary'], ['hl', 'Highlight']] },
+      { id: 'neutral', name: 'Neutral',
+        verdict: 'Safe and clean, and the pages stand out most. With no colour of its own it can feel like any productivity tool.',
+        sw: [['bg', 'Background'], ['reader', 'Reader'], ['fg', 'Text'], ['muted', 'Muted'], ['primary', 'Primary'], ['hl', 'Highlight']] },
+      { id: 'ink', name: 'Ink',
+        verdict: 'For reading at night. Here the page itself is dimmed. That will need a canvas filter, because real PDFs are drawn white.',
+        sw: [['bg', 'Background'], ['reader', 'Reader'], ['fg', 'Text'], ['muted', 'Muted'], ['primary', 'Primary'], ['hl-edge', 'Highlight']] },
+      { id: 'sage', name: 'Sage',
+        verdict: 'Calm and low in contrast, so it is easy on the eyes over long sessions. The green primary is less familiar for links and selection.',
+        sw: [['bg', 'Background'], ['reader', 'Reader'], ['fg', 'Text'], ['muted', 'Muted'], ['primary', 'Primary'], ['hl', 'Highlight']] },
+      { id: 'graphite', name: 'Graphite',
+        verdict: 'Cool and precise, suiting CS and maths papers. It sits close to Neutral but has a bit more character.',
+        sw: [['bg', 'Background'], ['reader', 'Reader'], ['fg', 'Text'], ['muted', 'Muted'], ['primary', 'Primary'], ['hl', 'Highlight']] },
+      { id: 'marginalia', name: 'Marginalia',
+        verdict: 'Taken from a physical reading desk: drafting-paper grey-green, highlighter yellow, blue pencil and pure black text, with tight corners. The least generic option.',
+        sw: [['bg', 'Background'], ['reader', 'Reader'], ['fg', 'Text'], ['muted', 'Muted'], ['primary', 'Blue pencil'], ['hl', 'Highlighter']] },
+    ]
+
+    const grid = document.getElementById('grid')
+    const tpl = document.getElementById('mock')
+    for (const t of themes) {
+      const sec = document.createElement('section')
+      sec.className = 'theme' + (t.current ? ' current' : '')
+      sec.dataset.theme = t.id
+      sec.innerHTML = `<h2>${t.name}</h2><p class="verdict">${t.verdict}</p>`
+      sec.append(tpl.content.cloneNode(true))
+      const sw = document.createElement('div')
+      sw.className = 'swatches'
+      grid.append(sec)
+      const css = getComputedStyle(sec)
+      for (const [v, label] of t.sw) {
+        const hex = css.getPropertyValue('--' + v).trim()
+        sw.insertAdjacentHTML('beforeend', `<div class="sw"><i style="background:${hex}"></i><span>${label}<small>${hex}</small></span></div>`)
+      }
+      sec.append(sw)
+    }
+
+    document.getElementById('font').addEventListener('change', e => {
+      document.querySelectorAll('.mock').forEach(m => m.style.setProperty('--ui', e.target.value))
+    })
+  </script>
+</body>
+</html>
