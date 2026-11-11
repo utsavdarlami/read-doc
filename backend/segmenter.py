@@ -1,4 +1,5 @@
-"""Segments stored PDFs into layout blocks with docling, in the background, a chunk of pages at a time."""
+"""Segments stored PDFs into layout blocks with docling, in the background, a chunk of pages at a time, then
+indexes them for search."""
 
 import threading
 from contextlib import closing
@@ -7,6 +8,7 @@ from docling.datamodel.base_models import InputFormat
 from docling.document_converter import DocumentConverter
 from docling_core.types.doc import CoordOrigin, DoclingDocument
 
+import retrieval
 from db import BlockRepo, Library, PdfRepo
 
 CHUNK = 10  # pages per docling call, so blocks show up progressively
@@ -62,7 +64,17 @@ def segment(library: Library, pdf_id: int) -> None:
         except Exception as e:  # keep what was stored; surface the failure to the client
             with con:
                 pdfs.set_error(pdf_id, str(e))
+            return
+    try:  # a failure here leaves the PDF readable but unsearchable; the next start retries it
+        with _lock:  # the embedder and docling share the GPU
+            retrieval.index(library, pdf_id)
+    except Exception:
+        retrieval.log.exception("indexing pdf %s failed", pdf_id)
 
 
 def start(library: Library, pdf_id: int) -> None:
     threading.Thread(target=segment, args=(library, pdf_id), daemon=True).start()
+
+
+def index_missing(library: Library) -> None:
+    threading.Thread(target=retrieval.index_missing, args=(library, _lock), daemon=True).start()

@@ -36,9 +36,13 @@
 - Segmentation runs 10 pages at a time. Each chunk's blocks and progress are committed together. On startup, unfinished PDFs carry on from the last committed chunk.
 - Other endpoints: `GET/POST /projects`, `PATCH/DELETE /projects/{id}` (delete removes its papers, blocks and files), `GET /projects/{id}/pdfs`, `PATCH/DELETE /pdfs/{id}`, `GET /pdfs/{id}/file`, `GET /pdfs/{id}/blocks?after_page=N` (status plus the blocks stored so far on pages after N), `POST /pdfs/{id}/retry` (clears a segmentation error and resumes from the last stored chunk), `GET/POST /pdfs/{id}/annotations`, `PATCH/DELETE /annotations/{id}`. Deleting a paper deletes its annotations.
 - Page headers and footers and the text inside figures are skipped. The demo paper gives 117 blocks.
-- `test_app.py` checks block ids and coordinates, the upload, background segmentation and polling flow, retrying after a failed chunk, and renaming and deleting, and annotations (reading order, validation, edits, deleted with their paper), all with a fake converter.
+- `test_app.py` checks chunking, search (both rankings, project and document scope, FTS5 syntax in queries, reuse of vectors, delete, startup backfill) with a fake embedder, block ids and coordinates, the upload, background segmentation and polling flow, retrying after a failed chunk, and renaming and deleting, and annotations (reading order, validation, edits, deleted with their paper), all with a fake converter.
+- Search (`backend/retrieval.py`): blocks are grouped into chunks, each a heading plus the blocks under it, up to ~2,000 characters. Page headers and footers are skipped, and a paragraph docling repeats across columns is kept once. Chunks are embedded locally with EmbeddingGemma 2 (text encoder only, 256 dimensions, float32, GPU when available, `EMBED_DEVICE` to override) and indexed with FTS5. `GET /projects/{id}/search?q=&pdf_id=&limit=` ranks chunks by cosine similarity and by BM25 and merges the two lists by rank (RRF, k=60). Each result has its document, page, text and block ids, plus `unindexed`, the documents search can't see yet.
+- Indexing runs after segmentation finishes, under the segmenter's lock so docling and the embedder never share the GPU, and on startup for finished documents with no chunks from the current model. Unchanged text keeps its vector (by text hash). Measured on a GTX 1660: 6 s to load the model, 4.5 s for a 13-page paper (62 chunks), 35–50 ms a query. On the CPU it was about 10× slower.
 
 ## Known limits
+- Search sees only document text: annotation notes, tables (no text yet) and figures aren't indexed. A failed indexing run is only retried on the next start.
+- The vector search scans every chunk in the project; fine to about 100k chunks, then sqlite-vec or FAISS.
 - Beside the paper, a card whose passage is in the top ~50 px of the view is hidden behind the panel header until you scroll a little.
 - A card pushed far down by a crowd of notes near the end of a paper can sit past the last page; List mode still shows it.
 - Highlights are drawn from the rects stored when you made them; they don't follow the text if the PDF file is replaced.
@@ -48,5 +52,6 @@
 - Upload progress isn't measured (fetch can't report it); uploads show an indeterminate bar.
 
 ## Next
+- Index annotation notes and general Markdown notes for search; tools for agents (Claude Agent SDK or pi): read a block with its neighbours, list notes.
 - Chat with the paper, with `@` references to blocks.
 - Send table content as Markdown and figure crops to the frontend.

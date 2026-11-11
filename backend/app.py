@@ -7,13 +7,14 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import pypdfium2
-from fastapi import Depends, FastAPI, File, HTTPException, Response, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+import retrieval
 import segmenter
-from db import AnnotationRepo, BlockRepo, Library, PdfRepo, ProjectRepo
+from db import AnnotationRepo, BlockRepo, ChunkRepo, Library, PdfRepo, ProjectRepo
 
 library = Library(Path(os.environ.get("DATA_DIR", Path(__file__).parent / "data")))
 
@@ -25,6 +26,7 @@ async def lifespan(_: FastAPI):
         unfinished = PdfRepo(con).unfinished()
     for pdf_id in unfinished:  # resume work interrupted by a restart
         segmenter.start(library, pdf_id)
+    segmenter.index_missing(library)  # documents segmented before search existed, or before a model change
     yield
 
 
@@ -112,6 +114,20 @@ def delete_project(project_id: int, con: Con):
     for pdf_id in pdf_ids:  # after commit: a failed delete never leaves rows pointing at missing files
         library.pdf_path(pdf_id).unlink(missing_ok=True)
     return Response(status_code=204)
+
+
+@app.get("/projects/{project_id}/search")
+def search(
+    project_id: int, con: Con, q: Annotated[str, Query(min_length=1, max_length=2000)],
+    pdf_id: int | None = None, limit: Annotated[int, Query(ge=1, le=50)] = 10,
+):
+    """Chunks matching `q` by meaning and by keyword, best first, each citing its block ids. `unindexed` lists the
+    project's PDFs that search can't see yet (still segmenting or indexing, failed, or without text)."""
+    get_project(con, project_id)
+    return {
+        "results": retrieval.search(con, project_id, q, pdf_id, limit),
+        "unindexed": ChunkRepo(con).unindexed(retrieval.MODEL, project_id),
+    }
 
 
 @app.get("/projects/{project_id}/pdfs")

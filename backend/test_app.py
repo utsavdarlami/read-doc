@@ -3,13 +3,33 @@ from contextlib import closing
 import time
 from types import SimpleNamespace
 
+import numpy as np
 import pypdfium2
+import pytest
 from docling_core.types.doc import BoundingBox, CoordOrigin, DocItemLabel, DoclingDocument, ProvenanceItem, Size
 from fastapi.testclient import TestClient
 
 import app as api
+import retrieval
 import segmenter
-from db import Library
+from db import ChunkRepo, Library
+
+
+EMBEDDED: list[str] = []
+
+
+@pytest.fixture(autouse=True)
+def fake_embedder(monkeypatch):
+    """Hashed bag of words instead of the real model: texts sharing words point the same way."""
+    def embed(texts, query=False):
+        EMBEDDED.extend([] if query else texts)
+        out = np.zeros((len(texts), retrieval.DIM), dtype=np.float32)
+        for row, text in zip(out, texts):
+            for w in text.lower().split():
+                row[hash(w) % retrieval.DIM] += 1
+        return out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
+    EMBEDDED.clear()
+    monkeypatch.setattr(retrieval, "embed", embed)
 
 
 def fake_doc(pages: range) -> DoclingDocument:
@@ -164,3 +184,92 @@ def test_annotations(tmp_path, monkeypatch):
         assert c.delete(f"/pdfs/{pdf['id']}").status_code == 204  # takes its annotations with it
         with closing(api.library.connect()) as con:
             assert con.execute("SELECT count(*) FROM annotations").fetchone()[0] == 0
+
+
+def block(id, label, text, page=1, top=0.1):
+    return {"id": id, "page": page, "label": label, "text": text, "box": [0, top, 1, top + 0.05]}
+
+
+def test_chunk_groups_blocks_under_headings():
+    blocks = [
+        block("1:1:0", "page_header", "CHI 2019"),
+        block("1:1:1", "title", "Vistribute"),
+        block("1:1:2", "section_header", "Tom Horak"),  # docling calls author names headings
+        block("1:1:3", "text", "Abstract text."),
+        block("1:1:4", "picture", ""),
+        block("1:1:5", "section_header", "1 Introduction", top=0.5),
+        block("1:2:0", "text", "x" * 1500, page=2),
+        block("1:2:1", "text", "y" * 800, page=2, top=0.6),  # too long together: a new chunk, heading repeated
+        block("1:2:2", "text", "y" * 800, page=2, top=0.6),  # the same paragraph's other column: id only
+    ]
+    chunks = retrieval.chunk(blocks)
+    assert [c["block_ids"] for c in chunks] == [["1:1:1", "1:1:2", "1:1:3"], ["1:1:5", "1:2:0"], ["1:2:1", "1:2:2"]]
+    assert chunks[0]["text"] == "Vistribute\nTom Horak\nAbstract text."
+    assert (chunks[1]["page"], chunks[1]["top"]) == (1, 0.5)
+    assert chunks[2]["text"] == "1 Introduction\n" + "y" * 800 and chunks[2]["page"] == 2
+
+
+def seed(library, project_name, pdf_name, blocks):
+    """A fully segmented PDF with the given blocks, indexed. Returns (project id, pdf id)."""
+    from db import BlockRepo, PdfRepo, ProjectRepo
+    with closing(library.connect()) as con, con:
+        project = next((p for p in ProjectRepo(con).list() if p["name"] == project_name), None) or ProjectRepo(con).create(project_name)
+        pdf = PdfRepo(con).create(project["id"], pdf_name, 2)
+        PdfRepo(con).set_done(pdf["id"], 2)
+        BlockRepo(con).save(pdf["id"], [{**b, "id": b["id"].replace("P", str(pdf["id"]))} for b in blocks])
+    retrieval.index(library, pdf["id"])
+    return project["id"], pdf["id"]
+
+
+def test_search_ranks_by_meaning_and_keyword_and_cites_blocks(tmp_path, monkeypatch):
+    library = Library(tmp_path)
+    monkeypatch.setattr(api, "library", library)
+    library.init()
+    p, a = seed(library, "Vis", "Vistribute.pdf", [
+        block("P:1:0", "section_header", "Heuristics"),
+        block("P:1:1", "text", "Views are distributed across devices by heuristics H1 to H6."),
+        block("P:2:0", "section_header", "Study", page=2),
+        block("P:2:1", "text", "Participants created layouts in a user study.", page=2),
+    ])
+    _, b = seed(library, "Vis", "Other.pdf", [block("P:1:0", "text", "Participants rated tablets.")])
+    seed(library, "Elsewhere", "Hidden.pdf", [block("P:1:0", "text", "Participants elsewhere.")])
+
+    with TestClient(api.app) as c:
+        res = c.get(f"/projects/{p}/search", params={"q": "participants study"}).json()
+        assert res["unindexed"] == []
+        top = res["results"][0]
+        assert (top["pdf_id"], top["pdf_name"], top["page"]) == (a, "Vistribute.pdf", 2)
+        assert top["block_ids"] == [f"{a}:2:0", f"{a}:2:1"]
+        assert {r["pdf_id"] for r in res["results"]} == {a, b}  # never the other project's PDF
+
+        only = c.get(f"/projects/{p}/search", params={"q": "participants", "pdf_id": b}).json()["results"]
+        assert [r["pdf_id"] for r in only] == [b]
+        # Quotes, operators and stray punctuation are words, not FTS5 syntax.
+        assert c.get(f"/projects/{p}/search", params={"q": 'H1 "AND" (NEAR* -'}).status_code == 200
+        assert c.get(f"/projects/{p}/search", params={"q": ""}).status_code == 422
+        assert c.get("/projects/999/search", params={"q": "x"}).status_code == 404
+
+        # Indexing again embeds only text that changed; deleting a PDF drops its chunks.
+        EMBEDDED.clear()
+        retrieval.index(library, a)
+        assert EMBEDDED == []
+        assert c.delete(f"/pdfs/{b}").status_code == 204
+        assert {r["pdf_id"] for r in c.get(f"/projects/{p}/search", params={"q": "participants"}).json()["results"]} == {a}
+        with closing(library.connect()) as con:
+            assert con.execute("SELECT count(*) FROM chunks_fts WHERE chunks_fts MATCH 'tablets'").fetchone()[0] == 0
+
+
+def test_startup_indexes_segmented_pdfs_without_chunks(tmp_path, monkeypatch):
+    library = Library(tmp_path)
+    monkeypatch.setattr(api, "library", library)
+    library.init()
+    p, a = seed(library, "Vis", "A.pdf", [block("P:1:0", "text", "Old paper text.")])
+    with closing(library.connect()) as con, con:
+        con.execute("UPDATE chunks SET model = 'old-model'")  # as if indexed with a previous model
+        assert ChunkRepo(con).unindexed(retrieval.MODEL) == [a]
+    with TestClient(api.app) as c:
+        for _ in range(100):
+            if not c.get(f"/projects/{p}/search", params={"q": "old"}).json()["unindexed"]:
+                break
+            time.sleep(0.05)
+        assert c.get(f"/projects/{p}/search", params={"q": "old"}).json()["results"][0]["pdf_id"] == a
