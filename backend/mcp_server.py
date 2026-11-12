@@ -1,0 +1,173 @@
+"""MCP server: lets an agent (Claude Code, the Claude Agent SDK, pi) read and search the library through the
+Paper Reader API instead of opening the PDFs. Read-only.
+
+It calls the running backend over HTTP (PAPER_READER_API, default http://localhost:8000), so the API stays the one
+source of truth, and turns its JSON into compact text: one line per block, led by the block id to cite.
+
+    claude mcp add paper-reader -- uv run --directory backend python mcp_server.py
+"""
+
+import logging
+import os
+from collections import defaultdict
+
+import httpx
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
+
+API = os.environ.get("PAPER_READER_API", "http://localhost:8000")
+client: httpx.Client = httpx.Client(base_url=API, timeout=60)
+logging.getLogger("httpx").setLevel(logging.WARNING)  # a line per request would flood the MCP log
+SKIP = {"page_header", "page_footer"}  # running heads and page numbers: noise for reading
+HEADINGS = {"title", "section_header"}
+
+server = MCPServer(
+    "paper-reader",
+    log_level="WARNING",
+    instructions=(
+        "Read and search the user's document library (research papers and other PDFs, segmented into blocks by "
+        "docling). Every block has a stable id 'doc:page:index'; cite the ids of the blocks you rely on, e.g. "
+        "[6:3:2], so the user can jump to them. Start with list_documents, use search to find passages by "
+        "meaning or keyword, outline and read to go through a document, get_blocks for exact text around a "
+        "citation, and notes for what the user highlighted and wrote."
+    ),
+)
+READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+
+
+def get(path: str, **params) -> dict | list:
+    try:
+        res = client.get(path, params={k: v for k, v in params.items() if v is not None})
+    except httpx.HTTPError as e:
+        raise ToolError(f"Can't reach the Paper Reader backend at {API}: {e}") from e
+    if res.status_code >= 400:
+        detail = res.json().get("detail") if res.headers.get("content-type", "").startswith("application/json") else res.text
+        raise ToolError(f"{path}: {detail or res.status_code}")
+    return res.json()
+
+
+def doc_and_blocks(doc_id: int) -> tuple[dict, list[dict]]:
+    # ponytail: fetches every block of the document per call; fine locally, add a paged endpoint if documents get huge.
+    res = get(f"/pdfs/{doc_id}/blocks")
+    return res["pdf"], res["blocks"]
+
+
+def status(pdf: dict) -> str:
+    if pdf["error"]:
+        return f"segmentation failed: {pdf['error']}"
+    return "segmented" if pdf["done"] >= pdf["pages"] else f"segmenting, {pdf['done']} of {pdf['pages']} pages so far"
+
+
+def line(b: dict) -> str:
+    """`[6:3:2] (caption) text`; paragraphs, the commonest kind, go unlabelled."""
+    label = "" if b["label"] == "text" else f"({b['label']}) "
+    return f"[{b['id']}] {label}{b['text'].strip() or '(no text)'}"
+
+
+@server.tool(annotations=READ_ONLY)
+def list_documents(project_id: int | None = None) -> str:
+    """List projects and their documents (id, name, pages, segmentation status). Without project_id, every project."""
+    projects = get("/projects")
+    if project_id is not None:
+        projects = [p for p in projects if p["id"] == project_id]
+        if not projects:
+            raise ToolError(f"No project {project_id}.")
+    out = []
+    for p in projects:
+        out.append(f"Project {p['id']}: {p['name']}")
+        pdfs = get(f"/projects/{p['id']}/pdfs")
+        out += [f"  doc {d['id']}: {d['name']} ({d['pages']} pages, {status(d)})" for d in pdfs] or ["  (no documents)"]
+    return "\n".join(out) or "The library is empty."
+
+
+@server.tool(annotations=READ_ONLY)
+def outline(doc_id: int) -> str:
+    """The document's title and section headings in reading order, each with its block id and page. docling's
+    headings are unfiltered: author names or stray lines sometimes appear among them."""
+    pdf, blocks = doc_and_blocks(doc_id)
+    heads = [f"p{b['page']} [{b['id']}] {b['text'].strip()}" for b in blocks if b["label"] in HEADINGS]
+    return "\n".join([f"{pdf['name']} ({pdf['pages']} pages, {status(pdf)})", *heads] if heads else [f"{pdf['name']}: no headings found ({status(pdf)})."])
+
+
+@server.tool(annotations=READ_ONLY)
+def read(doc_id: int, start: str | None = None, max_chars: int = 12000) -> str:
+    """Read a document block by block in reading order, from block id `start` (default: the beginning), up to about
+    max_chars. Page headers and footers are left out. Ends with the block id to pass as `start` to continue."""
+    pdf, blocks = doc_and_blocks(doc_id)
+    blocks = [b for b in blocks if b["label"] not in SKIP]
+    i = 0
+    if start is not None:
+        i = next((n for n, b in enumerate(blocks) if b["id"] == start), -1)
+        if i < 0:
+            raise ToolError(f"No block {start} in doc {doc_id}.")
+    out, size, page = [f"{pdf['name']} ({status(pdf)})"], 0, None
+    while i < len(blocks) and (size < max_chars or len(out) == 1):
+        b = blocks[i]
+        if b["page"] != page:
+            page = b["page"]
+            out.append(f"--- page {page} ---")
+        out.append(line(b))
+        size += len(out[-1])
+        i += 1
+    out.append(f"[continue with start={blocks[i]['id']!r}]" if i < len(blocks) else "[end of document]")
+    return "\n".join(out)
+
+
+@server.tool(annotations=READ_ONLY)
+def get_blocks(block_ids: list[str], context: int = 0) -> str:
+    """Exact text of specific blocks, e.g. ones cited by search, with `context` blocks before and after each."""
+    by_doc: dict[int, list[str]] = defaultdict(list)
+    for bid in block_ids:
+        try:
+            by_doc[int(bid.split(":")[0])].append(bid)
+        except ValueError:
+            raise ToolError(f"Bad block id {bid!r}; ids look like '6:3:2'.") from None
+    out = []
+    for doc_id, ids in by_doc.items():
+        pdf, blocks = doc_and_blocks(doc_id)
+        index = {b["id"]: n for n, b in enumerate(blocks)}
+        missing = [bid for bid in ids if bid not in index]
+        if missing:
+            raise ToolError(f"No such block(s) in doc {doc_id}: {', '.join(missing)}.")
+        keep = sorted({n for bid in ids for n in range(index[bid] - context, index[bid] + context + 1) if 0 <= n < len(blocks)})
+        out.append(f"{pdf['name']} (doc {doc_id})")
+        out += [line(blocks[n]) for n in keep]
+    return "\n".join(out)
+
+
+@server.tool(annotations=READ_ONLY)
+def search(query: str, project_id: int, doc_id: int | None = None, limit: int = 6) -> str:
+    """Find passages by meaning and by keyword across a project (or one document of it). Each result is a section
+    chunk with its document, page and the block ids it is made of; cite those ids."""
+    res = get(f"/projects/{project_id}/search", q=query, pdf_id=doc_id, limit=limit)
+    out = []
+    for n, r in enumerate(res["results"], 1):
+        out.append(f"#{n} {r['pdf_name']} (doc {r['pdf_id']}), p{r['page']}, blocks {', '.join(r['block_ids'])}\n{r['text']}")
+    if res["unindexed"]:
+        out.append(f"(Not searchable yet: doc {', '.join(map(str, res['unindexed']))}, still segmenting, indexing or failed.)")
+    return "\n\n".join(out) or "No matches."
+
+
+@server.tool(annotations=READ_ONLY)
+def notes(project_id: int | None = None, doc_id: int | None = None, color: str | None = None, with_text_only: bool = False) -> str:
+    """The user's highlights, underlines and notes, in reading order, with the quoted text and the block ids they
+    sit on. Give project_id (every document in it) or doc_id. color: yellow, green, blue or pink. with_text_only:
+    only annotations where the user wrote a note."""
+    if (project_id is None) == (doc_id is None):
+        raise ToolError("Give exactly one of project_id or doc_id.")
+    docs = get(f"/projects/{project_id}/pdfs") if project_id is not None else [get(f"/pdfs/{doc_id}/blocks", after_page=10**9)["pdf"]]
+    out = []
+    for d in docs:
+        items = [a for a in get(f"/pdfs/{d['id']}/annotations")
+                 if (color is None or a["color"] == color) and (not with_text_only or a["note"].strip())]
+        for a in items:
+            ids = ", ".join(x["block_id"] for x in a["anchors"] if x["block_id"]) or "a drawn region"
+            out.append(f"{d['name']} (doc {d['id']}), p{a['page']}, {a['color']} {a['kind']} on {ids}"
+                       + (f"\n  quote: {a['quote']}" if a["quote"] else "")
+                       + (f"\n  note: {a['note']}" if a["note"].strip() else ""))
+    return "\n".join(out) or "No matching notes."
+
+
+if __name__ == "__main__":
+    server.run()

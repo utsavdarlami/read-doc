@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "paper-reader": {
+      "command": "uv",
+      "args": ["run", "--directory", "backend", "python", "mcp_server.py"],
+      "env": { "PAPER_READER_API": "http://localhost:8000" }
+    }
+  }
+}

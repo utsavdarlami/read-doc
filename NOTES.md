@@ -40,6 +40,8 @@
 - Search (`backend/retrieval.py`): blocks are grouped into chunks, each a heading plus the blocks under it, up to ~2,000 characters. Page headers and footers are skipped, and a paragraph docling repeats across columns is kept once. Chunks are embedded locally with EmbeddingGemma 2 (text encoder only, 256 dimensions, float32, GPU when available, `EMBED_DEVICE` to override) and indexed with FTS5. `GET /projects/{id}/search?q=&pdf_id=&limit=` ranks chunks by cosine similarity and by BM25 and merges the two lists by rank (RRF, k=60). Each result has its document, page, text and block ids, plus `unindexed`, the documents search can't see yet.
 - Indexing runs after segmentation finishes, under the segmenter's lock so docling and the embedder never share the GPU, and on startup for finished documents with no chunks from the current model. Unchanged text keeps its vector (by text hash). Measured on a GTX 1660: 6 s to load the model, 4.5 s for a 13-page paper (62 chunks), 35–50 ms a query. On the CPU it was about 10× slower.
 
+- MCP server (`backend/mcp_server.py`, mcp 2.x `MCPServer`, stdio): read-only tools that call the HTTP API and return compact text, one line per block led by its id. `read` pages through a document by block id; `get_blocks` takes ids from any document with surrounding context; `notes` covers a project or a document, filtered by colour or "has a note". `test_mcp_server.py` runs the tools against the real API in-process.
+
 ## Known limits
 - Search sees only document text: annotation notes, tables (no text yet) and figures aren't indexed. A failed indexing run is only retried on the next start.
 - The vector search scans every chunk in the project; fine to about 100k chunks, then sqlite-vec or FAISS.

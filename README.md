@@ -19,4 +19,6 @@ Configuration: set `VITE_API_URL` for the frontend (default: port 8000 on the ho
 
 Test: `cd backend && uv run pytest`
 
+Agents: `backend/mcp_server.py` is a read-only MCP server over the running backend, so Claude Code, the Claude Agent SDK or pi can list, read, search and quote the library, citing block ids, without opening the PDFs. Its tools are `list_documents`, `outline`, `read` (paged), `get_blocks` (with context), `search` and `notes`. `.mcp.json` registers it for Claude Code sessions opened in this repo, which ask once to allow it. Elsewhere, run `claude mcp add paper-reader -- uv run --directory /path/to/backend python mcp_server.py`. Set `PAPER_READER_API` if the backend isn't at `http://localhost:8000`.
+
 Demo: put sample PDFs in `demo/`. Git ignores that folder. Create a project, then upload one with **Upload PDFs** or drop it onto the page.

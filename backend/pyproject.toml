@@ -6,6 +6,7 @@ requires-python = ">=3.12"
 dependencies = [
     "docling>=2.148.0",
     "fastapi>=0.162.0",
+    "mcp>=2.3.0",
     "pypdfium2>=5.15.0",
     "python-multipart>=0.0.33",
     "sentence-transformers>=6.3.0",

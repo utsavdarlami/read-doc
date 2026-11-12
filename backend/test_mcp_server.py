@@ -1,0 +1,79 @@
+"""The MCP tools against the real API (in-process), with a fake embedder from test_app."""
+import asyncio
+
+import pytest
+from fastapi.testclient import TestClient
+
+import app as api
+import mcp_server as tools
+from db import AnnotationRepo, Library
+from test_app import block, fake_embedder, seed  # noqa: F401  (fixture used by autouse)
+from mcp.server.mcpserver.exceptions import ToolError
+
+
+@pytest.fixture
+def lib(tmp_path, monkeypatch):
+    library = Library(tmp_path)
+    monkeypatch.setattr(api, "library", library)
+    library.init()
+    p, d = seed(library, "Vis", "Vistribute.pdf", [
+        block("P:1:0", "page_header", "CHI 2019"),
+        block("P:1:1", "title", "Vistribute"),
+        block("P:1:2", "text", "We distribute views across devices."),
+        block("P:2:0", "section_header", "Study", page=2),
+        block("P:2:1", "text", "Participants arranged layouts.", page=2),
+        block("P:2:2", "caption", "Figure 2: Layouts.", page=2),
+    ])
+    with api.library.connect() as con:
+        AnnotationRepo(con).create(d, "highlight", "green", "key claim", "We distribute views",
+                                   [{"page": 1, "block_id": f"{d}:1:2", "rects": [[0, 0.1, 1, 0.2]]}])
+    with TestClient(api.app) as c:
+        monkeypatch.setattr(tools, "client", c)
+        yield p, d
+
+
+def test_list_outline_and_read_in_parts(lib):
+    p, d = lib
+    assert f"doc {d}: Vistribute.pdf (2 pages, segmented)" in tools.list_documents()
+    assert tools.outline(d).splitlines()[1:] == [f"p1 [{d}:1:1] Vistribute", f"p2 [{d}:2:0] Study"]
+
+    first = tools.read(d, max_chars=40)
+    assert "CHI 2019" not in first  # page header left out
+    assert first.splitlines()[1:3] == ["--- page 1 ---", f"[{d}:1:1] (title) Vistribute"]
+    nxt = first.splitlines()[-1].split("start=")[1].strip("']")
+    rest = tools.read(d, start=nxt)
+    assert f"[{d}:2:2] (caption) Figure 2: Layouts." in rest and rest.endswith("[end of document]")
+    with pytest.raises(ToolError):
+        tools.read(d, start="9:9:9")
+
+
+def test_get_blocks_with_context(lib):
+    _, d = lib
+    assert tools.get_blocks([f"{d}:2:1"], context=1).splitlines()[1:] == [
+        f"[{d}:2:0] (section_header) Study", f"[{d}:2:1] Participants arranged layouts.", f"[{d}:2:2] (caption) Figure 2: Layouts."]
+    with pytest.raises(ToolError):
+        tools.get_blocks(["nonsense"])
+    with pytest.raises(ToolError):
+        tools.get_blocks([f"{d}:7:7"])
+
+
+def test_search_and_notes(lib):
+    p, d = lib
+    out = tools.search("participants layouts", p)
+    assert out.startswith(f"#1 Vistribute.pdf (doc {d}), p2, blocks {d}:2:0, {d}:2:1, {d}:2:2")
+    with pytest.raises(ToolError, match="no such project"):
+        tools.search("x", 999)
+    expected = f"Vistribute.pdf (doc {d}), p1, green highlight on {d}:1:2\n  quote: We distribute views\n  note: key claim"
+    assert tools.notes(project_id=p) == expected == tools.notes(doc_id=d, color="green", with_text_only=True)
+    assert tools.notes(doc_id=d, color="pink") == "No matching notes."
+    with pytest.raises(ToolError):
+        tools.notes()
+
+
+def test_tools_are_registered_read_only(lib):
+    _, d = lib
+    listed = {t.name: t for t in asyncio.run(tools.server.list_tools())}
+    assert set(listed) == {"list_documents", "outline", "read", "get_blocks", "search", "notes"}
+    assert all(t.annotations.read_only_hint for t in listed.values())
+    result = asyncio.run(tools.server.call_tool("outline", {"doc_id": d}))
+    assert "Study" in result.content[0].text

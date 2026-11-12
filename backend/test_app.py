@@ -1,6 +1,7 @@
 import io
 from contextlib import closing
 import time
+import zlib
 from types import SimpleNamespace
 
 import numpy as np
@@ -26,7 +27,7 @@ def fake_embedder(monkeypatch):
         out = np.zeros((len(texts), retrieval.DIM), dtype=np.float32)
         for row, text in zip(out, texts):
             for w in text.lower().split():
-                row[hash(w) % retrieval.DIM] += 1
+                row[zlib.crc32(w.encode()) % retrieval.DIM] += 1  # stable, unlike hash(), so runs agree
         return out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
     EMBEDDED.clear()
     monkeypatch.setattr(retrieval, "embed", embed)
