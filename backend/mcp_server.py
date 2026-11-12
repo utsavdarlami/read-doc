@@ -1,10 +1,17 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["mcp>=2.3", "httpx"]
+# ///
 """MCP server: lets an agent (Claude Code, the Claude Agent SDK, pi) read and search the library through the
 Paper Reader API instead of opening the PDFs. Read-only.
 
 It calls the running backend over HTTP (PAPER_READER_API, default http://localhost:8000), so the API stays the one
 source of truth, and turns its JSON into compact text: one line per block, led by the block id to cite.
 
-    claude mcp add paper-reader -- uv run --directory backend python mcp_server.py
+    uv run backend/mcp_server.py
+
+Only mcp and httpx are needed (declared above), so `uv run` sets it up on any machine, e.g. a laptop reaching the
+backend on another PC: PAPER_READER_API=http://that-pc:8000.
 """
 
 import logging
