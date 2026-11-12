@@ -195,9 +195,13 @@ function NoteCard({ a, blocks, mode, activeId, hotId, editId, onActivate, onHove
 /** Saves when it loses focus; ⌘/Ctrl+Enter or Esc finish too. */
 function NoteEditor({ a, onDone }: { a: Annotation; onDone: (note: string) => void }) {
   const [draft, setDraft] = useState(a.note)
+  const ref = useRef<HTMLTextAreaElement>(null)
+  // Not autoFocus: that focuses before the margin has placed the new card (still at top 0), and the browser
+  // scrolls the margin, and the paper with it, up to there. The card is already beside its passage, in view.
+  useEffect(() => { ref.current?.focus({ preventScroll: true }) }, [])
   return (
     <textarea
-      className="noteEditor" value={draft} autoFocus rows={3} maxLength={20000} placeholder="Write a note…" aria-label="Note"
+      ref={ref} className="noteEditor" value={draft} rows={3} maxLength={20000} placeholder="Write a note…" aria-label="Note"
       onChange={e => setDraft(e.target.value)}
       onBlur={() => onDone(draft.trim())}
       onKeyDown={e => { if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); e.currentTarget.blur() } }}
