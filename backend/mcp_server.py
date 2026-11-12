@@ -8,7 +8,9 @@ Paper Reader API instead of opening the PDFs. Read-only.
 It calls the running backend over HTTP (PAPER_READER_API, default http://localhost:8000), so the API stays the one
 source of truth, and turns its JSON into compact text: one line per block, led by the block id to cite.
 
-    uv run backend/mcp_server.py
+    uv run backend/mcp_server.py                      # stdio: the agent starts it
+    uv run backend/mcp_server.py --http --host 0.0.0.0 --allow-host my-pc
+                                                      # HTTP at http://my-pc:8765/mcp, for agents on other machines
 
 Only mcp and httpx are needed (declared above), so `uv run` sets it up on any machine, e.g. a laptop reaching the
 backend on another PC: PAPER_READER_API=http://that-pc:8000.
@@ -177,4 +179,23 @@ def notes(project_id: int | None = None, doc_id: int | None = None, color: str |
 
 
 if __name__ == "__main__":
-    server.run()
+    import argparse
+
+    from mcp.server.transport_security import TransportSecuritySettings
+
+    ap = argparse.ArgumentParser(description="Paper Reader MCP server. Stdio by default (the agent starts it); "
+                                 "--http serves it at http://HOST:PORT/mcp so agents on other machines can connect.")
+    ap.add_argument("--http", action="store_true", help="serve over streamable HTTP instead of stdio")
+    ap.add_argument("--host", default="127.0.0.1", help="address to listen on, e.g. 0.0.0.0 or a Tailscale IP")
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--allow-host", action="append", default=[], metavar="NAME",
+                    help="a host name clients use to reach this server, e.g. the PC's Tailscale name; repeatable")
+    args = ap.parse_args()
+    if not args.http:
+        server.run()
+    else:
+        # The Host header must name this server: blocks DNS rebinding, where a web page in some browser points its
+        # own domain at this address to call the tools.
+        names = ["localhost", "127.0.0.1", *([args.host] if args.host != "0.0.0.0" else []), *args.allow_host]
+        security = TransportSecuritySettings(allowed_hosts=[f"{n}:*" for n in names])
+        server.run("streamable-http", host=args.host, port=args.port, transport_security=security)
