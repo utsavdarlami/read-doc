@@ -109,20 +109,25 @@ export default function App() {
       .catch(() => setOffline(true))
   }, [projectsAttempt])
 
+  // Each list request is dropped if the project changes before it answers, so one project's papers never show in another.
   useEffect(() => {
     if (!projectId) return
+    let cancelled = false
     api.listPdfs(projectId)
-      .then(ps => { setPdfs(ps); setPdfsState('ok') })
-      .catch(e => { setPdfsState('failed'); fail("Couldn't load this project's papers.", e, tryAgain(setPdfsAttempt)) })
+      .then(ps => { if (!cancelled) { setPdfs(ps); setPdfsState('ok') } })
+      .catch(e => { if (!cancelled) { setPdfsState('failed'); fail("Couldn't load this project's papers.", e, tryAgain(setPdfsAttempt)) } })
+    return () => { cancelled = true }
   }, [projectId, pdfsAttempt])
   const pickProject = (id: number) => { setProjectId(id); setPdfs([]); setPdfsState('loading'); setOpenId(undefined); setDoc(undefined) }
 
   // Refresh the sidebar statuses while any PDF in the project is still being segmented.
   useEffect(() => {
     if (!projectId || pdfs.every(finished)) return
-    const t = setTimeout(() => api.listPdfs(projectId).then(setPdfs)
-      .catch(e => fail('Lost touch with the server while papers were being processed.', e, tryAgain(setPdfsAttempt))), 3000)
-    return () => clearTimeout(t)
+    let cancelled = false
+    const t = setTimeout(() => api.listPdfs(projectId)
+      .then(ps => { if (!cancelled) setPdfs(ps) })
+      .catch(e => { if (!cancelled) fail('Lost touch with the server while papers were being processed.', e, tryAgain(setPdfsAttempt)) }), 3000)
+    return () => { cancelled = true; clearTimeout(t) }
   }, [projectId, pdfs, pdfsAttempt])
 
   // Load the open paper's PDF for drawing.
@@ -383,7 +388,7 @@ export default function App() {
       const pdf = await api.uploadPdf(u.projectId, u.file)
       setUploads(us => us.filter(x => x.key !== u.key))
       if (projectRef.current === u.projectId) {
-        setPdfs(ps => [...ps, pdf])
+        setPdfs(ps => ps.some(p => p.id === pdf.id) ? ps : [...ps, pdf]) // the status refresh may have listed it already
         setOpenId(id => id ?? pdf.id)
       }
     } catch (e) {

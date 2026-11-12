@@ -1,5 +1,6 @@
 """Paper Reader API: projects of PDFs, segmented once on upload with docling and stored in SQLite."""
 
+import logging
 import os
 import sqlite3
 from contextlib import asynccontextmanager, closing
@@ -9,7 +10,7 @@ from typing import Annotated, Literal
 import pypdfium2
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 import retrieval
@@ -31,6 +32,19 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Paper Reader API", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def server_errors(request, call_next):
+    """Turns a crash into a 500 the client can read. Registered before CORS so it runs inside it: Starlette's own
+    error response skips the CORS headers, and the browser then reports a CORS failure instead of the error."""
+    try:
+        return await call_next(request)
+    except Exception as e:
+        logging.getLogger("uvicorn.error").exception("%s %s failed", request.method, request.url.path)
+        return JSONResponse({"detail": f"Server error: {type(e).__name__}: {e}"}, status_code=500)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(","),

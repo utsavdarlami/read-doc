@@ -15,7 +15,7 @@ cd backend && uv sync && uv run uvicorn app:app --port 8000
 cd frontend && npm install && npm run dev
 ```
 
-Configuration: set `VITE_API_URL` for the frontend (default `http://localhost:8000`) and `CORS_ORIGINS` (default `http://localhost:5173`) and `DATA_DIR` (default `backend/data/`, which holds `library.db` and `pdfs/`) for the backend.
+Configuration: set `VITE_API_URL` for the frontend (default: port 8000 on the host the page was loaded from, so opening the app from another machine works) and `CORS_ORIGINS` (default `http://localhost:5173`) and `DATA_DIR` (default `backend/data/`, which holds `library.db` and `pdfs/`) for the backend.
 
 Test: `cd backend && uv run pytest`
 

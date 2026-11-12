@@ -275,9 +275,10 @@ def test_startup_indexes_segmented_pdfs_without_chunks(tmp_path, monkeypatch):
         assert c.get(f"/projects/{p}/search", params={"q": "old"}).json()["results"][0]["pdf_id"] == a
 
 
-def test_pdf_ids_are_never_reused(tmp_path, monkeypatch):
-    """A deleted PDF's id isn't given to the next upload, or old block ids, URLs and cached files would point at it.
-    An older database, made before AUTOINCREMENT, is rebuilt with its rows and references intact."""
+def test_ids_are_never_reused(tmp_path, monkeypatch):
+    """A deleted project's, PDF's or annotation's id isn't given to the next one, or old block ids, URLs, cached
+    files and client state would point at it. An older database, made before AUTOINCREMENT, is rebuilt with its
+    rows and references intact."""
     import sqlite3
     old = sqlite3.connect(tmp_path / "library.db")
     old.executescript("""
@@ -289,6 +290,11 @@ def test_pdf_ids_are_never_reused(tmp_path, monkeypatch):
         INSERT INTO projects VALUES (1, 'P');
         INSERT INTO pdfs VALUES (1, 1, 'a.pdf', 1, 1, NULL), (2, 1, 'b.pdf', 1, 1, NULL);
         INSERT INTO blocks VALUES ('2:1:0', 2, 1, 'text', 'B', '[0,0,1,1]');
+        CREATE TABLE annotations (id INTEGER PRIMARY KEY, pdf_id INTEGER NOT NULL REFERENCES pdfs(id), kind TEXT NOT NULL,
+          color TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', quote TEXT NOT NULL DEFAULT '', anchors TEXT NOT NULL,
+          page INTEGER NOT NULL, top REAL NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+        INSERT INTO annotations (id, pdf_id, kind, color, note, anchors, page, top) VALUES
+          (1, 1, 'highlight', 'yellow', 'kept', '[{"page": 1, "block_id": null, "rects": [[0, 0, 1, 1]]}]', 1, 0);
     """)
     old.commit(); old.close()
     monkeypatch.setattr(api, "library", Library(tmp_path))
@@ -301,3 +307,24 @@ def test_pdf_ids_are_never_reused(tmp_path, monkeypatch):
         new = c.post("/projects/1/pdfs", files={"file": ("c.pdf", blank_pdf(1))}).json()
         assert new["id"] == 3
         wait_finished(c, 3)
+
+        assert c.get("/pdfs/1/annotations").json()[0]["note"] == "kept"
+        mark = {"anchors": [{"page": 1, "rects": [[0, 0, 0.5, 0.5]]}]}
+        second = c.post("/pdfs/1/annotations", json=mark).json()["id"]
+        assert c.delete(f"/annotations/{second}").status_code == 204
+        assert c.post("/pdfs/1/annotations", json=mark).json()["id"] == second + 1
+
+        project = c.post("/projects", json={"name": "Q"}).json()["id"]
+        assert c.delete(f"/projects/{project}").status_code == 204
+        assert c.post("/projects", json={"name": "R"}).json()["id"] == project + 1
+
+
+def test_crash_returns_readable_500_with_cors(tmp_path, monkeypatch):
+    monkeypatch.setattr(api, "library", Library(tmp_path))
+    def boom(*a):
+        raise RuntimeError("disk on fire")
+    monkeypatch.setattr(api.ProjectRepo, "list", boom)
+    with TestClient(api.app, raise_server_exceptions=False) as c:
+        res = c.get("/projects", headers={"Origin": "http://localhost:5173"})
+        assert res.status_code == 500 and "disk on fire" in res.json()["detail"]
+        assert res.headers["access-control-allow-origin"] == "http://localhost:5173"

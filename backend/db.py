@@ -7,22 +7,23 @@ transaction with `with con:`, so related writes (a chunk's blocks and the PDF's 
 from __future__ import annotations  # lets `list[dict]` annotations sit beside methods named `list`
 
 import json
+import re
 import sqlite3
 from pathlib import Path
 
-# AUTOINCREMENT: a deleted PDF's id is never given to a new one. Block ids ("pdf:page:index"), file URLs and
-# citations all contain it, so a reused id would point them at a different document.
-PDFS = """CREATE TABLE IF NOT EXISTS pdfs (
+# AUTOINCREMENT on projects, pdfs and annotations: a deleted row's id is never given to a new one. Block ids
+# ("pdf:page:index"), file URLs, citations and the client's state all hold these ids, so a reused one would
+# silently point them at a different thing.
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS projects (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS pdfs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   project_id INTEGER NOT NULL REFERENCES projects(id),
   name TEXT NOT NULL,
   pages INTEGER NOT NULL,
   done INTEGER NOT NULL DEFAULT 0,  -- segmented pages 1..done
   error TEXT
-);"""
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS projects (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-""" + PDFS + """
+);
 CREATE TABLE IF NOT EXISTS blocks (
   id TEXT PRIMARY KEY,  -- "pdf:page:index", index = reading order within the page
   pdf_id INTEGER NOT NULL REFERENCES pdfs(id),
@@ -33,7 +34,7 @@ CREATE TABLE IF NOT EXISTS blocks (
 );
 CREATE INDEX IF NOT EXISTS blocks_pdf ON blocks(pdf_id, page);
 CREATE TABLE IF NOT EXISTS annotations (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   pdf_id INTEGER NOT NULL REFERENCES pdfs(id),
   kind TEXT NOT NULL,  -- highlight | underline
   color TEXT NOT NULL,
@@ -78,25 +79,31 @@ class Library:
         con = self.connect()
         try:
             con.execute("PRAGMA journal_mode = WAL")  # readers poll while the segmenter writes
-            con.executescript(SCHEMA)
-            self._autoincrement_pdfs(con)
+            for table in ("projects", "pdfs", "annotations"):
+                self._autoincrement(con, table)
+            con.executescript(SCHEMA)  # creates what's missing, including indexes dropped by a rebuild
         finally:
             con.close()
 
     @staticmethod
-    def _autoincrement_pdfs(con: sqlite3.Connection) -> None:
-        """Rebuilds a `pdfs` table made before it had AUTOINCREMENT, keeping every row and id."""
-        if "AUTOINCREMENT" in con.execute("SELECT sql FROM sqlite_master WHERE name = 'pdfs'").fetchone()[0]:
+    def _autoincrement(con: sqlite3.Connection, table: str) -> None:
+        """Rebuilds `table` if it was made before its id had AUTOINCREMENT, keeping every row and id."""
+        row = con.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()
+        if row is None or "AUTOINCREMENT" in row[0]:
             return
-        con.execute("PRAGMA foreign_keys = OFF")  # other tables point at pdfs while it is swapped
+        ddl, renamed = re.subn(rf'^CREATE TABLE "?{table}"? \(', f"CREATE TABLE {table}_new (", row[0])
+        ddl, keyed = re.subn(r"\bid INTEGER PRIMARY KEY\b", "id INTEGER PRIMARY KEY AUTOINCREMENT", ddl, count=1)
+        if not (renamed and keyed):
+            raise RuntimeError(f"can't add AUTOINCREMENT to {table}: unexpected schema {row[0]!r}")
+        con.execute("PRAGMA foreign_keys = OFF")  # other tables point at this one while it is swapped
         try:
-            with con:
-                con.execute(PDFS.replace("pdfs (", "pdfs_new (", 1))
-                con.execute("INSERT INTO pdfs_new SELECT id, project_id, name, pages, done, error FROM pdfs")
-                con.execute("DROP TABLE pdfs")
-                con.execute("ALTER TABLE pdfs_new RENAME TO pdfs")
+            with con:  # fixed table names only, never user input, in the SQL
+                con.execute(ddl)
+                con.execute(f"INSERT INTO {table}_new SELECT * FROM {table}")
+                con.execute(f"DROP TABLE {table}")
+                con.execute(f"ALTER TABLE {table}_new RENAME TO {table}")
                 if con.execute("PRAGMA foreign_key_check").fetchone():
-                    raise sqlite3.IntegrityError("pdfs rebuild broke a reference")
+                    raise sqlite3.IntegrityError(f"rebuilding {table} broke a reference")
         finally:
             con.execute("PRAGMA foreign_keys = ON")
 

@@ -20,7 +20,8 @@ const LABELS: Record<string, string> = {
 }
 export const labelOf = (label: string) => LABELS[label] ?? label.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
 
-const API = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
+// By default the backend is on the same machine as the page, port 8000, so the app works from other machines too.
+const API = import.meta.env.VITE_API_URL ?? `${location.protocol}//${location.hostname}:8000`
 
 /** A failed API call. `status` is 0 when the server couldn't be reached at all. */
 export class ApiError extends Error {
@@ -76,6 +77,7 @@ export const getBlocks = (pdfId: number, afterPage: number, signal?: AbortSignal
 export async function watchBlocks(pdfId: number, onUpdate: (pdf: Pdf, blocks: Block[]) => void, signal: AbortSignal) {
   for (let after = 0; ; ) {
     const { pdf, blocks } = await getBlocks(pdfId, after, signal)
+    signal.throwIfAborted() // a reply that lands just as another paper opens must not reach it
     onUpdate(pdf, blocks)
     after = pdf.done
     if (pdf.done >= pdf.pages || pdf.error) return
