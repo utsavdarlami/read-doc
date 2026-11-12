@@ -273,3 +273,31 @@ def test_startup_indexes_segmented_pdfs_without_chunks(tmp_path, monkeypatch):
                 break
             time.sleep(0.05)
         assert c.get(f"/projects/{p}/search", params={"q": "old"}).json()["results"][0]["pdf_id"] == a
+
+
+def test_pdf_ids_are_never_reused(tmp_path, monkeypatch):
+    """A deleted PDF's id isn't given to the next upload, or old block ids, URLs and cached files would point at it.
+    An older database, made before AUTOINCREMENT, is rebuilt with its rows and references intact."""
+    import sqlite3
+    old = sqlite3.connect(tmp_path / "library.db")
+    old.executescript("""
+        CREATE TABLE projects (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+        CREATE TABLE pdfs (id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), name TEXT NOT NULL,
+          pages INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, error TEXT);
+        CREATE TABLE blocks (id TEXT PRIMARY KEY, pdf_id INTEGER NOT NULL REFERENCES pdfs(id), page INTEGER NOT NULL,
+          label TEXT NOT NULL, text TEXT NOT NULL, box TEXT NOT NULL);
+        INSERT INTO projects VALUES (1, 'P');
+        INSERT INTO pdfs VALUES (1, 1, 'a.pdf', 1, 1, NULL), (2, 1, 'b.pdf', 1, 1, NULL);
+        INSERT INTO blocks VALUES ('2:1:0', 2, 1, 'text', 'B', '[0,0,1,1]');
+    """)
+    old.commit(); old.close()
+    monkeypatch.setattr(api, "library", Library(tmp_path))
+    monkeypatch.setattr(segmenter, "converter", lambda: SimpleNamespace(
+        convert=lambda path, page_range: SimpleNamespace(document=fake_doc(range(1, 2)))))
+    with TestClient(api.app) as c:
+        assert [p["name"] for p in c.get("/projects/1/pdfs").json()] == ["a.pdf", "b.pdf"]
+        assert c.get("/pdfs/2/blocks").json()["blocks"][0]["text"] == "B"
+        assert c.delete("/pdfs/2").status_code == 204  # the newest one
+        new = c.post("/projects/1/pdfs", files={"file": ("c.pdf", blank_pdf(1))}).json()
+        assert new["id"] == 3
+        wait_finished(c, 3)

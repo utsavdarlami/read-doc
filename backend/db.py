@@ -10,16 +10,19 @@ import json
 import sqlite3
 from pathlib import Path
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS projects (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS pdfs (
-  id INTEGER PRIMARY KEY,
+# AUTOINCREMENT: a deleted PDF's id is never given to a new one. Block ids ("pdf:page:index"), file URLs and
+# citations all contain it, so a reused id would point them at a different document.
+PDFS = """CREATE TABLE IF NOT EXISTS pdfs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   project_id INTEGER NOT NULL REFERENCES projects(id),
   name TEXT NOT NULL,
   pages INTEGER NOT NULL,
   done INTEGER NOT NULL DEFAULT 0,  -- segmented pages 1..done
   error TEXT
-);
+);"""
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS projects (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+""" + PDFS + """
 CREATE TABLE IF NOT EXISTS blocks (
   id TEXT PRIMARY KEY,  -- "pdf:page:index", index = reading order within the page
   pdf_id INTEGER NOT NULL REFERENCES pdfs(id),
@@ -76,8 +79,26 @@ class Library:
         try:
             con.execute("PRAGMA journal_mode = WAL")  # readers poll while the segmenter writes
             con.executescript(SCHEMA)
+            self._autoincrement_pdfs(con)
         finally:
             con.close()
+
+    @staticmethod
+    def _autoincrement_pdfs(con: sqlite3.Connection) -> None:
+        """Rebuilds a `pdfs` table made before it had AUTOINCREMENT, keeping every row and id."""
+        if "AUTOINCREMENT" in con.execute("SELECT sql FROM sqlite_master WHERE name = 'pdfs'").fetchone()[0]:
+            return
+        con.execute("PRAGMA foreign_keys = OFF")  # other tables point at pdfs while it is swapped
+        try:
+            with con:
+                con.execute(PDFS.replace("pdfs (", "pdfs_new (", 1))
+                con.execute("INSERT INTO pdfs_new SELECT id, project_id, name, pages, done, error FROM pdfs")
+                con.execute("DROP TABLE pdfs")
+                con.execute("ALTER TABLE pdfs_new RENAME TO pdfs")
+                if con.execute("PRAGMA foreign_key_check").fetchone():
+                    raise sqlite3.IntegrityError("pdfs rebuild broke a reference")
+        finally:
+            con.execute("PRAGMA foreign_keys = ON")
 
     def connect(self) -> sqlite3.Connection:
         # check_same_thread=False: FastAPI may open a request's connection on one worker thread and use it
