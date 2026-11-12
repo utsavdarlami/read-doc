@@ -52,7 +52,7 @@ function Modal({ title, description, danger, onClose, busy, onSubmit, actions, c
           {danger && <span className="modalIcon"><AlertIcon /></span>}
           <div className="modalTitles">
             <h2 id={titleId}>{title}</h2>
-            {description && <p id={descId}>{description}</p>}
+            {description && <div id={descId} className="modalDesc">{description}</div>}
           </div>
           <button type="button" className="iconBtn sm modalClose" onClick={onClose} disabled={busy} aria-label="Close"><CloseIcon /></button>
         </header>

@@ -155,7 +155,8 @@ kbd {
 .modalHead:has(+ .modalFoot) { padding-bottom: 22px; }
 .modalTitles { flex: 1; min-width: 0; padding-top: 2px; }
 .modal h2 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
-.modalTitles p { margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.modalDesc { margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.modalDesc p { margin: 0; }
 .modalClose { margin-top: -2px; }
 .modalIcon {
   flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%;
