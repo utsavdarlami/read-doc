@@ -15,6 +15,8 @@ import { SelectionBar } from './SelectionBar'
 
 GlobalWorkerOptions.workerSrc = workerUrl
 
+let uploadCount = 0 // keys for upload rows
+
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 /** The dialog on screen, if any. */
 type Dialog =
@@ -369,7 +371,8 @@ export default function App() {
     const skipped = files.length - pdfFiles.length
     if (skipped) setNotice({ kind: 'info', text: `Skipped ${skipped} ${skipped === 1 ? "file that isn't a PDF" : "files that aren't PDFs"}.` })
     if (!projectId) return
-    for (const file of pdfFiles) send({ key: crypto.randomUUID(), projectId, file })
+    // A counter, not crypto.randomUUID: that exists only on https or localhost, and the app is also served over plain http.
+    for (const file of pdfFiles) send({ key: `upload-${++uploadCount}`, projectId, file })
   }
 
   /** Uploads one file, showing it in the list as pending until the server has stored it. */
