@@ -2,7 +2,8 @@
 
 /** A segmented region of a page. `id` is "pdf:page:index"; `box` is [x0, y0, x1, y1] as page fractions, top-left origin. */
 export type Block = { id: string; page: number; label: string; text: string; box: [number, number, number, number] }
-export type Project = { id: number; name: string }
+/** `papers` and `notes` count what's in the project (notes = all highlights and underlines). */
+export type Project = { id: number; name: string; papers: number; notes: number }
 /** `done` counts the pages segmented so far; segmentation is finished when `done === pages` or `error` is set. */
 export type Pdf = { id: number; project_id: number; name: string; pages: number; done: number; error: string | null }
 

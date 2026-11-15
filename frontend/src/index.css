@@ -99,6 +99,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .crumbs { display: flex; gap: 8px; font-size: 15px; min-width: 0; }
 .crumbs .sep { color: var(--muted); }
+.crumbLink { color: inherit; text-decoration: none; border-radius: 3px; }
+.crumbLink:hover { text-decoration: underline; text-underline-offset: 3px; }
 .crumbs .current { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .actions { display: flex; gap: 6px; flex: none; }
 .actions .iconBtn { height: 34px; width: 34px; }
@@ -232,7 +234,7 @@ kbd {
 }
 .rowMain {
   flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; text-align: left;
-  padding: 7px 12px; border: 0; border-radius: var(--radius); background: none;
+  padding: 7px 12px; border: 0; border-radius: var(--radius); background: none; color: inherit; text-decoration: none;
 }
 .rowActions { display: flex; gap: 2px; padding-right: 6px; flex: none; }
 /* A row's menu button shows on hover, keyboard focus, for the open paper, and always on touch screens. */
@@ -287,6 +289,54 @@ kbd {
 .empty p { color: var(--muted); line-height: 1.6; margin: 0; }
 .empty .pill { margin-top: 20px; }
 .empty.opening { color: var(--muted); font-size: 15px; }
+
+/* Home: every project as a card. The page scrolls; the grid fills whatever width there is. */
+.home { flex: 1; min-height: 0; overflow-y: auto; display: flex; background: var(--bg-reader); }
+.homeInner { width: 100%; max-width: 960px; margin: 0 auto; padding: 48px 32px 64px; }
+.homeHead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+.homeHead h1 { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.015em; }
+.homeHead p { margin: 4px 0 0; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.projectGrid { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); }
+.projectCard {
+  position: relative; border: 1px solid var(--border); border-radius: 10px; background: var(--float);
+  box-shadow: 0 1px 2px #0000000a; transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+.projectCard:not(.skeleton):hover {
+  border-color: color-mix(in srgb, var(--border) 60%, var(--fg));
+  box-shadow: 0 2px 4px #0000000a, 0 10px 24px -8px #00000026; transform: translateY(-1px);
+}
+.projectCard:has(.cardLink:active) { transform: none; box-shadow: 0 1px 2px #0000000a; }
+.projectCard:has(.cardLink:focus-visible) { box-shadow: 0 0 0 3px var(--ring); border-color: var(--primary); }
+.cardLink {
+  display: flex; flex-direction: column; gap: 4px; padding: 18px 18px 16px; min-height: 132px;
+  color: inherit; text-decoration: none; border-radius: inherit;
+}
+.cardLink:focus-visible { outline: none; }
+/* The project's initial on a highlighter swatch: the card's one spot of colour. */
+.cardMark {
+  width: 34px; height: 34px; margin-bottom: auto; display: grid; place-items: center; border-radius: 8px;
+  background: var(--hl); color: var(--hl-ink); font-weight: 600; font-size: 16px;
+}
+.cardName { margin-top: 16px; font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; }
+.cardMeta { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Rename and delete: shown on hover or focus, always on touch screens. */
+.cardMenu { position: absolute; top: 12px; right: 10px; }
+.cardMenu .menuTrigger { opacity: 0; transition: opacity 0.12s; }
+.projectCard:hover .cardMenu .menuTrigger, .projectCard:focus-within .cardMenu .menuTrigger, .cardMenu .menuTrigger[data-open] { opacity: 1; }
+@media (hover: none) { .cardMenu .menuTrigger { opacity: 1; } }
+/* Loading placeholders in the cards' shape. */
+.projectCard.skeleton { min-height: 134px; padding: 18px; display: flex; flex-direction: column; gap: 8px; }
+.skeleton i, .skeleton b { display: block; border-radius: 6px; background: var(--chip); animation: pulse 1.4s ease-in-out infinite; }
+.skeleton i { width: 34px; height: 34px; margin-bottom: auto; border-radius: 8px; }
+.skeleton b { height: 12px; width: 60%; }
+.skeleton b + b { width: 38%; height: 10px; }
+@keyframes pulse { 50% { opacity: 0.5; } }
+@media (prefers-reduced-motion: reduce) { .skeleton i, .skeleton b { animation: none; } .projectCard { transition: none; } }
+@media (max-width: 600px) {
+  .homeInner { padding: 28px 16px 48px; }
+  .homeHead { align-items: center; }
+  .homeHead h1 { font-size: 24px; }
+}
 
 .page { position: relative; flex: none; background: var(--page); box-shadow: var(--page-shadow); }
 .page canvas { display: block; filter: var(--page-filter); }

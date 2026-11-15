@@ -1,6 +1,7 @@
 import { finished, paperName, status, type Pdf, type Project } from './api'
 import { CloseIcon, PlusIcon, RetryIcon } from './icons'
 import { Menu } from './Menu'
+import { plainClick, routeUrl } from './route'
 
 /** A file being sent to the server. `error` is set when the upload failed; `retryable` says whether trying again can help. */
 export type Upload = { key: string; projectId: number; file: File; error?: string; retryable?: boolean }
@@ -41,6 +42,7 @@ export function Library({
         <div className="select">
           <select value={projectId ?? ''} onChange={e => onPickProject(Number(e.target.value))} aria-label="Project" disabled={!projects.length}>
             {!projects.length && <option value="">No projects</option>}
+            {projects.length > 0 && projectId === undefined && <option value="" disabled>Choose a project</option>}
             {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </div>
@@ -63,7 +65,8 @@ export function Library({
           const on = p.id === openId
           return (
             <li key={p.id} className={'row' + (on ? ' on' : '')}>
-              <button className="rowMain" aria-current={on || undefined} onClick={() => onOpen(p.id)} title={p.name}>
+              <a className="rowMain" href={routeUrl({ projectId: p.project_id, paperId: p.id })} aria-current={on || undefined} title={p.name}
+                onClick={e => { if (plainClick(e)) { e.preventDefault(); onOpen(p.id) } }}>
                 <span className="name">{paperName(p.name)}</span>
                 <span className={'status' + (p.error ? ' error' : '')}>{status(p)}</span>
                 {!finished(p) && (
@@ -71,7 +74,7 @@ export function Library({
                     <i style={{ width: `${Math.max(4, (p.done / p.pages) * 100)}%` }} />
                   </span>
                 )}
-              </button>
+              </a>
               <div className="rowActions">
                 {p.error && (
                   <button className="iconBtn sm" onClick={() => onRetrySegment(p)} aria-label={`Retry finding blocks in ${paperName(p.name)}`} title="Retry"><RetryIcon /></button>

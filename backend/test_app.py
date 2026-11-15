@@ -179,6 +179,7 @@ def test_annotations(tmp_path, monkeypatch):
 
         patched = c.patch(f"/annotations/{upper['id']}", json={"note": "why?", "color": "green"}).json()
         assert (patched["note"], patched["color"], patched["kind"]) == ("why?", "green", "underline")
+        assert c.get("/projects").json() == [{**project, "papers": 1, "notes": 2}]  # the home page shows these
         assert c.delete(f"/annotations/{upper['id']}").status_code == 204
         assert c.patch(f"/annotations/{upper['id']}", json={"note": "x"}).status_code == 404
 
