@@ -63,17 +63,47 @@ def test_search_and_notes(lib):
     assert out.startswith(f"#1 Vistribute.pdf (doc {d}), p2, blocks {d}:2:0, {d}:2:1, {d}:2:2")
     with pytest.raises(ToolError, match="no such project"):
         tools.search("x", 999)
-    expected = f"Vistribute.pdf (doc {d}), p1, green highlight on {d}:1:2\n  quote: We distribute views\n  note: key claim"
+    expected = f"#1 Vistribute.pdf (doc {d}), p1, green highlight on {d}:1:2\n  quote: We distribute views\n  note: key claim"
     assert tools.notes(project_id=p) == expected == tools.notes(doc_id=d, color="green", with_text_only=True)
     assert tools.notes(doc_id=d, color="pink") == "No matching notes."
     with pytest.raises(ToolError):
         tools.notes()
 
 
-def test_tools_are_registered_read_only(lib):
+def test_annotate_edit_and_delete(lib):
+    p, d = lib
+    out = tools.annotate([f"{d}:2:2", f"{d}:2:1"], note="the method", color="blue")
+    assert out.startswith(f"Added #2 Vistribute.pdf (doc {d}), p2, blue highlight on {d}:2:1, {d}:2:2")
+    assert "quote: Participants arranged layouts. Figure 2: Layouts." in out
+    with api.library.connect() as con:
+        made = AnnotationRepo(con).get(2)
+    assert made["anchors"][0]["rects"][0] == pytest.approx([0, 0.1, 1, 0.15]) and made["note"] == "the method"
+    assert "#2 " in tools.notes(doc_id=d, color="blue")
+
+    assert tools.edit_annotation(2, note="revised", kind="underline").startswith("Updated #2 p2, blue underline")
+    assert "note: revised" in tools.notes(doc_id=d, color="blue")
+    assert tools.delete_annotation(2) == "Deleted annotation #2."
+    assert tools.notes(doc_id=d, color="blue") == "No matching notes."
+
+    for bad in ([], ["nonsense"], [f"{d}:1:2", "99:1:1"], [f"{d}:9:9"]):
+        with pytest.raises(ToolError):
+            tools.annotate(bad)
+    with pytest.raises(ToolError, match="color"):
+        tools.annotate([f"{d}:1:2"], color="red")
+    with pytest.raises(ToolError):
+        tools.edit_annotation(2)
+    with pytest.raises(ToolError, match="no such annotation"):
+        tools.edit_annotation(2, note="x")
+    with pytest.raises(ToolError, match="no such annotation"):
+        tools.delete_annotation(2)
+
+
+def test_tools_are_registered(lib):
     _, d = lib
     listed = {t.name: t for t in asyncio.run(tools.server.list_tools())}
-    assert set(listed) == {"list_documents", "outline", "read", "get_blocks", "search", "notes"}
-    assert all(t.annotations.read_only_hint for t in listed.values())
+    writes = {"annotate", "edit_annotation", "delete_annotation"}
+    assert set(listed) == {"list_documents", "outline", "read", "get_blocks", "search", "notes"} | writes
+    assert all(t.annotations.read_only_hint == (n not in writes) for n, t in listed.items())
+    assert listed["delete_annotation"].annotations.destructive_hint
     result = asyncio.run(tools.server.call_tool("outline", {"doc_id": d}))
     assert "Study" in result.content[0].text

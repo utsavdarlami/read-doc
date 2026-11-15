@@ -3,7 +3,7 @@
 # dependencies = ["mcp>=2.3", "httpx"]
 # ///
 """MCP server: lets an agent (Claude Code, the Claude Agent SDK, pi) read and search the library through the
-Paper Reader API instead of opening the PDFs. Read-only.
+Paper Reader API instead of opening the PDFs, and highlight blocks and write notes on them.
 
 It calls the running backend over HTTP (PAPER_READER_API, default http://localhost:8000), so the API stays the one
 source of truth, and turns its JSON into compact text: one line per block, led by the block id to cite.
@@ -28,6 +28,8 @@ from mcp.types import ToolAnnotations
 API = os.environ.get("PAPER_READER_API", "http://localhost:8000")
 client: httpx.Client = httpx.Client(base_url=API, timeout=60)
 logging.getLogger("httpx").setLevel(logging.WARNING)  # a line per request would flood the MCP log
+log = logging.getLogger("paper-reader")
+log.setLevel(logging.INFO)  # its own lines show although the MCP library's are kept at WARNING
 SKIP = {"page_header", "page_footer"}  # running heads and page numbers: noise for reading
 HEADINGS = {"title", "section_header"}
 
@@ -39,21 +41,43 @@ server = MCPServer(
         "docling). Every block has a stable id 'doc:page:index'; cite the ids of the blocks you rely on, e.g. "
         "[6:3:2], so the user can jump to them. Start with list_documents, use search to find passages by "
         "meaning or keyword, outline and read to go through a document, get_blocks for exact text around a "
-        "citation, and notes for what the user highlighted and wrote."
+        "citation, and notes for what the user highlighted and wrote. annotate highlights whole blocks with an "
+        "optional note; edit_annotation and delete_annotation change one by the id notes shows."
     ),
 )
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False)
+DESTRUCTIVE = ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False)
+COLORS, KINDS = ("yellow", "green", "blue", "pink"), ("highlight", "underline")
 
 
-def get(path: str, **params) -> dict | list:
+def call(method: str, path: str, params: dict | None = None, body: dict | None = None) -> dict | list | None:
     try:
-        res = client.get(path, params={k: v for k, v in params.items() if v is not None})
+        res = client.request(method, path, params={k: v for k, v in (params or {}).items() if v is not None}, json=body)
     except httpx.HTTPError as e:
         raise ToolError(f"Can't reach the Paper Reader backend at {API}: {e}") from e
     if res.status_code >= 400:
         detail = res.json().get("detail") if res.headers.get("content-type", "").startswith("application/json") else res.text
         raise ToolError(f"{path}: {detail or res.status_code}")
-    return res.json()
+    return res.json() if res.content else None
+
+
+def get(path: str, **params) -> dict | list:
+    return call("GET", path, params)
+
+
+def check(color: str | None, kind: str | None) -> None:
+    if color is not None and color not in COLORS:
+        raise ToolError(f"color must be one of {', '.join(COLORS)}.")
+    if kind is not None and kind not in KINDS:
+        raise ToolError(f"kind must be one of {', '.join(KINDS)}.")
+
+
+def describe(a: dict, where: str) -> str:
+    ids = ", ".join(x["block_id"] for x in a["anchors"] if x["block_id"]) or "a drawn region"
+    return (f"#{a['id']} {where}p{a['page']}, {a['color']} {a['kind']} on {ids}"
+            + (f"\n  quote: {a['quote']}" if a["quote"] else "")
+            + (f"\n  note: {a['note']}" if a["note"].strip() else ""))
 
 
 def doc_and_blocks(doc_id: int) -> tuple[dict, list[dict]]:
@@ -170,12 +194,60 @@ def notes(project_id: int | None = None, doc_id: int | None = None, color: str |
     for d in docs:
         items = [a for a in get(f"/pdfs/{d['id']}/annotations")
                  if (color is None or a["color"] == color) and (not with_text_only or a["note"].strip())]
-        for a in items:
-            ids = ", ".join(x["block_id"] for x in a["anchors"] if x["block_id"]) or "a drawn region"
-            out.append(f"{d['name']} (doc {d['id']}), p{a['page']}, {a['color']} {a['kind']} on {ids}"
-                       + (f"\n  quote: {a['quote']}" if a["quote"] else "")
-                       + (f"\n  note: {a['note']}" if a["note"].strip() else ""))
+        out += [describe(a, f"{d['name']} (doc {d['id']}), ") for a in items]
     return "\n".join(out) or "No matching notes."
+
+
+@server.tool(annotations=WRITES)
+def annotate(block_ids: list[str], note: str = "", color: str = "yellow", kind: str = "highlight",
+             quote: str | None = None) -> str:
+    """Highlight (or underline) whole blocks of one document and optionally attach a note, as the user would in
+    the reader. block_ids come from read, search or get_blocks, all from the same document; consecutive blocks make
+    one annotation that spans them. color: yellow, green, blue or pink. quote: the passage the note is about
+    (default: the blocks' text). Returns the new annotation with its id."""
+    check(color, kind)
+    if not block_ids:
+        raise ToolError("Give at least one block id.")
+    docs = {bid.split(":")[0] for bid in block_ids}
+    if len(docs) > 1:
+        raise ToolError("All block ids must be from one document; annotate each document separately.")
+    try:
+        doc_id = int(docs.pop())
+    except ValueError:
+        raise ToolError("Bad block id; ids look like '6:3:2'.") from None
+    pdf, blocks = doc_and_blocks(doc_id)
+    by_id = {b["id"]: b for b in blocks}
+    missing = [bid for bid in block_ids if bid not in by_id]
+    if missing:
+        raise ToolError(f"No such block(s) in doc {doc_id}: {', '.join(missing)}.")
+    order = {b["id"]: n for n, b in enumerate(blocks)}
+    chosen = [by_id[bid] for bid in sorted(set(block_ids), key=order.__getitem__)]
+    clamp = lambda v: min(max(float(v), 0.0), 1.0)  # docling boxes can poke a hair outside the page
+    anchors = [{"page": b["page"], "block_id": b["id"], "rects": [[clamp(v) for v in b["box"]]]} for b in chosen]
+    text = quote if quote is not None else " ".join(b["text"].strip() for b in chosen)
+    a = call("POST", f"/pdfs/{doc_id}/annotations",
+             body={"kind": kind, "color": color, "note": note, "quote": text[:2000], "anchors": anchors})
+    return "Added " + describe(a, f"{pdf['name']} (doc {doc_id}), ")
+
+
+@server.tool(annotations=WRITES)
+def edit_annotation(annotation_id: int, note: str | None = None, color: str | None = None,
+                    kind: str | None = None) -> str:
+    """Change the note, color or kind of an annotation, by the #id that notes and annotate show. note replaces the
+    whole note; leave a field out to keep it."""
+    check(color, kind)
+    body = {k: v for k, v in {"note": note, "color": color, "kind": kind}.items() if v is not None}
+    if not body:
+        raise ToolError("Give at least one of note, color or kind.")
+    return "Updated " + describe(call("PATCH", f"/annotations/{annotation_id}", body=body), "")
+
+
+@server.tool(annotations=DESTRUCTIVE)
+def delete_annotation(annotation_id: int) -> str:
+    """Delete an annotation and its note, by the #id that notes shows. Only on the user's request: their own
+    highlights and notes are not recoverable."""
+    call("DELETE", f"/annotations/{annotation_id}")
+    return f"Deleted annotation #{annotation_id}."
 
 
 if __name__ == "__main__":
@@ -191,11 +263,23 @@ if __name__ == "__main__":
     ap.add_argument("--allow-host", action="append", default=[], metavar="NAME",
                     help="a host name clients use to reach this server, e.g. the PC's Tailscale name; repeatable")
     args = ap.parse_args()
+    try:  # warn now, not on the first tool call, when the backend is down or the address is wrong
+        client.get("/projects", timeout=5).raise_for_status()
+        log.info("Paper Reader MCP: backend %s reachable", API)
+    except httpx.HTTPError as e:
+        log.warning("Paper Reader MCP: backend %s not reachable (%s); tools fail until it is", API, e)
     if not args.http:
+        log.info("Paper Reader MCP: serving over stdio")  # stderr, so it never mixes with the protocol on stdout
         server.run()
     else:
+        import uvicorn
+
         # The Host header must name this server: blocks DNS rebinding, where a web page in some browser points its
         # own domain at this address to call the tools.
-        names = ["localhost", "127.0.0.1", *([args.host] if args.host != "0.0.0.0" else []), *args.allow_host]
+        names = list(dict.fromkeys(["localhost", "127.0.0.1", *([args.host] if args.host != "0.0.0.0" else []), *args.allow_host]))
         security = TransportSecuritySettings(allowed_hosts=[f"{n}:*" for n in names])
-        server.run("streamable-http", host=args.host, port=args.port, transport_security=security)
+        app = server.streamable_http_app(transport_security=security, host=args.host)
+        log.info("Paper Reader MCP: serving at %s", ", ".join(f"http://{n}:{args.port}/mcp" for n in names))
+        # uvicorn's own log at info: "running on", then one line per request. A connected agent holds a stream
+        # open, so shutdown waits at most 2s for it rather than forever.
+        uvicorn.run(app, host=args.host, port=args.port, log_level="info", timeout_graceful_shutdown=2)
