@@ -4,7 +4,7 @@ import { MoreIcon } from './icons'
 export type MenuItem = { label: string; danger?: boolean; onSelect: () => void }
 
 type Props = {
-  /** Accessible name of the trigger, e.g. "Actions for Retrieval papers". */
+  /** Accessible name of the trigger, e.g. "Actions for Retrieval documents". */
   label: string
   items: MenuItem[]
   triggerClass?: string

@@ -2,7 +2,7 @@
 
 **Status:** nothing implemented yet; this document is the plan
 **Audience:** whoever picks this up next (including future me)
-**Scope:** logging, request/job tracing, failure visibility, and host resource monitoring for Paper Reader
+**Scope:** logging, request/job tracing, failure visibility, and host resource monitoring for Document Reader
 **Verified against:** `560d01c` (backend `backend/`, frontend `frontend/`)
 **Environment:** Fedora 43, GNOME 49 (Wayland), 16 cores, 15 GiB RAM, NVIDIA GTX 1660 (6 GiB VRAM)
 

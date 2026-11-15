@@ -124,10 +124,10 @@ class ProjectRepo:
         self.con = con
 
     def list(self) -> list[dict]:
-        """Every project, with how many papers it holds and how many annotations those papers have."""
+        """Every project, with how many documents it holds and how many annotations those papers have."""
         return [dict(r) for r in self.con.execute("""
             SELECT p.id, p.name,
-              (SELECT COUNT(*) FROM pdfs d WHERE d.project_id = p.id) AS papers,
+              (SELECT COUNT(*) FROM pdfs d WHERE d.project_id = p.id) AS documents,
               (SELECT COUNT(*) FROM annotations a JOIN pdfs d ON d.id = a.pdf_id WHERE d.project_id = p.id) AS notes
             FROM projects p ORDER BY p.id""")]
 
@@ -137,7 +137,7 @@ class ProjectRepo:
 
     def create(self, name: str) -> dict:
         cur = self.con.execute("INSERT INTO projects (name) VALUES (?)", (name,))
-        return {"id": cur.lastrowid, "name": name, "papers": 0, "notes": 0}
+        return {"id": cur.lastrowid, "name": name, "documents": 0, "notes": 0}
 
     def rename(self, project_id: int, name: str) -> None:
         self.con.execute("UPDATE projects SET name = ? WHERE id = ?", (name, project_id))

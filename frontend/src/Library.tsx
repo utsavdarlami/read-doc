@@ -1,4 +1,4 @@
-import { finished, paperName, status, type Pdf, type Project } from './api'
+import { finished, documentName, status, type Pdf, type Project } from './api'
 import { CloseIcon, PlusIcon, RetryIcon } from './icons'
 import { Menu } from './Menu'
 import { plainClick, routeUrl } from './route'
@@ -10,7 +10,7 @@ type Props = {
   projects: Project[]
   projectId?: number
   pdfs: Pdf[]
-  /** Whether `pdfs` has loaded; an empty list only means "no papers" once it has. */
+  /** Whether `pdfs` has loaded; an empty list only means "no documents" once it has. */
   pdfsState: 'loading' | 'ok' | 'failed'
   uploads: Upload[]
   openId?: number
@@ -55,19 +55,19 @@ export function Library({
         <button className="iconBtn" onClick={onNewProject} aria-label="New project" title="New project"><PlusIcon /></button>
       </div>
 
-      {projectId && <div className="listHead"><span>Papers</span>{pdfsState === 'ok' && <span>{pdfs.length}</span>}</div>}
+      {projectId && <div className="listHead"><span>Documents</span>{pdfsState === 'ok' && <span>{pdfs.length}</span>}</div>}
 
       <ul className="pdfList">
-        {projectId && pdfsState === 'ok' && !pdfs.length && !mine.length && <li className="none">No papers yet.</li>}
-        {projectId && pdfsState === 'failed' && <li className="none error">Couldn't load papers.</li>}
+        {projectId && pdfsState === 'ok' && !pdfs.length && !mine.length && <li className="none">No documents yet.</li>}
+        {projectId && pdfsState === 'failed' && <li className="none error">Couldn't load documents.</li>}
 
         {pdfs.map(p => {
           const on = p.id === openId
           return (
             <li key={p.id} className={'row' + (on ? ' on' : '')}>
-              <a className="rowMain" href={routeUrl({ projectId: p.project_id, paperId: p.id })} aria-current={on || undefined} title={p.name}
+              <a className="rowMain" href={routeUrl({ projectId: p.project_id, documentId: p.id })} aria-current={on || undefined} title={p.name}
                 onClick={e => { if (plainClick(e)) { e.preventDefault(); onOpen(p.id) } }}>
-                <span className="name">{paperName(p.name)}</span>
+                <span className="name">{documentName(p.name)}</span>
                 <span className={'status' + (p.error ? ' error' : '')}>{status(p)}</span>
                 {!finished(p) && (
                   <span className="meter" role="progressbar" aria-label="Pages segmented" aria-valuemin={0} aria-valuemax={p.pages} aria-valuenow={p.done}>
@@ -77,10 +77,10 @@ export function Library({
               </a>
               <div className="rowActions">
                 {p.error && (
-                  <button className="iconBtn sm" onClick={() => onRetrySegment(p)} aria-label={`Retry finding blocks in ${paperName(p.name)}`} title="Retry"><RetryIcon /></button>
+                  <button className="iconBtn sm" onClick={() => onRetrySegment(p)} aria-label={`Retry finding blocks in ${documentName(p.name)}`} title="Retry"><RetryIcon /></button>
                 )}
                 <span className="rowMenu">
-                  <Menu label={`Actions for ${paperName(p.name)}`} items={[
+                  <Menu label={`Actions for ${documentName(p.name)}`} items={[
                     { label: 'Rename', onSelect: () => onRenamePdf(p) },
                     { label: 'Delete', danger: true, onSelect: () => onDeletePdf(p) },
                   ]} />
@@ -93,7 +93,7 @@ export function Library({
         {mine.map(u => (
           <li key={u.key} className="row pending">
             <div className="rowMain">
-              <span className="name">{paperName(u.file.name)}</span>
+              <span className="name">{documentName(u.file.name)}</span>
               {u.error ? <span className="status error">{u.error}</span> : <>
                 <span className="status">Uploading…</span>
                 <span className="meter indeterminate" role="progressbar" aria-label={`Uploading ${u.file.name}`}><i /></span>

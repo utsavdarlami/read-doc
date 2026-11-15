@@ -22,7 +22,7 @@ export function Home({ projects, state, onOpen, onNew, onRetry, onRename, onDele
     <main className="home">
       <div className="empty">
         <h1>Can't reach the server</h1>
-        <p>Paper Reader stores your projects on its backend. Start the backend, then try again.</p>
+        <p>Document Reader stores your projects on its backend. Start the backend, then try again.</p>
         <button className="pill primary" onClick={onRetry}>Try again</button>
       </div>
     </main>
@@ -31,20 +31,20 @@ export function Home({ projects, state, onOpen, onNew, onRetry, onRename, onDele
     <main className="home">
       <div className="empty">
         <h1>Create your first project</h1>
-        <p>A project is a collection of papers you read together. Upload PDFs into it, then highlight and take notes.</p>
+        <p>A project is a collection of documents you work on together. Upload PDFs into it, then highlight and take notes.</p>
         <button className="pill primary" onClick={onNew}><PlusIcon /> New project</button>
       </div>
     </main>
   )
 
-  const papers = projects.reduce((n, p) => n + p.papers, 0)
+  const documents = projects.reduce((n, p) => n + p.documents, 0)
   return (
     <main className="home">
       <div className="homeInner">
         <header className="homeHead">
           <div>
             <h1>Projects</h1>
-            <p aria-live="polite">{state === 'ok' ? `${count(projects.length, 'project')} · ${count(papers, 'paper')}` : 'Loading…'}</p>
+            <p aria-live="polite">{state === 'ok' ? `${count(projects.length, 'project')} · ${count(documents, 'document')}` : 'Loading…'}</p>
           </div>
           <button className="pill primary" onClick={onNew} disabled={state !== 'ok'}><PlusIcon /> New project</button>
         </header>
@@ -58,7 +58,7 @@ export function Home({ projects, state, onOpen, onNew, onRetry, onRename, onDele
                   onClick={e => { if (plainClick(e)) { e.preventDefault(); onOpen(p.id) } }}>
                   <span className="cardMark" aria-hidden="true">{p.name.trim().charAt(0).toUpperCase()}</span>
                   <span className="cardName">{p.name}</span>
-                  <span className="cardMeta">{p.papers ? `${count(p.papers, 'paper')} · ${count(p.notes, 'note')}` : 'No papers yet'}</span>
+                  <span className="cardMeta">{p.documents ? `${count(p.documents, 'document')} · ${count(p.notes, 'note')}` : 'No documents yet'}</span>
                 </a>
                 <div className="cardMenu">
                   <Menu label={`Actions for project ${p.name}`} items={[

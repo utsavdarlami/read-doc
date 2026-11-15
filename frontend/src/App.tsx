@@ -3,7 +3,7 @@ import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from 'pdfjs-d
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import 'pdfjs-dist/web/pdf_viewer.css'
 import * as api from './api'
-import { ApiError, finished, paperName, status, type Annotation, type Block, type Color, type Pdf, type Project, type Rect } from './api'
+import { ApiError, finished, documentName, status, type Annotation, type Block, type Color, type Pdf, type Project, type Rect } from './api'
 import { annotationY, blockSelection, byReadingOrder, regionSelection, textSelection, type Pending } from './annotate'
 import { CloseIcon, MoonIcon, SunIcon } from './icons'
 import { Home } from './Home'
@@ -42,9 +42,9 @@ const store = (key: string, value: string) => { try { localStorage.setItem(key, 
 export default function App() {
   const [projects, setProjects] = useState<Project[]>([])
   const [projectsLoaded, setProjectsLoaded] = useState(false)
-  // The open project and paper come from the address bar; go() changes them, Back and Forward too.
+  // The open project and document come from the address bar; go() changes them, Back and Forward too.
   const [route, setRoute] = useState(parseRoute)
-  const { projectId, paperId: openId } = route
+  const { projectId, documentId: openId } = route
   const [seek, setSeek] = useState(route.blockId) // a block named in the URL, scrolled to once its page has loaded
   const [pdfs, setPdfs] = useState<Pdf[]>([])
   const [doc, setDoc] = useState<PDFDocumentProxy>()
@@ -84,7 +84,7 @@ export default function App() {
   const [theme, setTheme] = useState(() =>
     stored('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'ink' : 'marginalia'))
 
-  // When the project or paper changes, drop what belonged to the old one, before it can show for a frame.
+  // When the project or document changes, drop what belonged to the old one, before it can show for a frame.
   const [shown, setShown] = useState({ projectId, openId })
   if (shown.projectId !== projectId || shown.openId !== openId) {
     if (shown.projectId !== projectId) { setPdfs([]); setPdfsState('loading') }
@@ -93,7 +93,7 @@ export default function App() {
     setShown({ projectId, openId })
   }
 
-  /** Opens a project or paper, adding it to the history unless `replace`. */
+  /** Opens a project or document, adding it to the history unless `replace`. */
   function go(next: Route, replace = false) {
     const url = routeUrl(next)
     if (url !== location.pathname + location.hash) history[replace ? 'replaceState' : 'pushState'](null, '', url)
@@ -121,7 +121,7 @@ export default function App() {
   const tryAgain = (bump: React.Dispatch<React.SetStateAction<number>>) => ({ label: 'Try again', run: () => bump(n => n + 1) })
 
   useEffect(() => { projectRef.current = projectId }, [projectId])
-  const openRef = useRef(openId) // the paper shown now, read when a save finishes
+  const openRef = useRef(openId) // the document shown now, read when a save finishes
   useEffect(() => { openRef.current = openId }, [openId])
   const addAnnotation = (a: Annotation) => { if (a.pdf_id === openRef.current) setAnnotations(as => [...as, a].sort(byReadingOrder)) }
   useEffect(() => {
@@ -130,7 +130,7 @@ export default function App() {
     return () => clearTimeout(t)
   }, [notice])
 
-  // Fetched again on each visit home, so its paper and note counts are current.
+  // Fetched again on each visit home, so its document and note counts are current.
   const isHome = projectId === undefined
   useEffect(() => {
     api.listProjects()
@@ -143,16 +143,16 @@ export default function App() {
   const open = pdfs.find(p => p.id === openId)
   const loadId = open?.id
   // The tab and history entries are named after what's open.
-  const tabTitle = [open && paperName(open.name), projects.find(p => p.id === projectId)?.name, 'Paper Reader'].filter(Boolean).join(' · ')
+  const tabTitle = [open && documentName(open.name), projects.find(p => p.id === projectId)?.name, 'Document Reader'].filter(Boolean).join(' · ')
   useEffect(() => { document.title = tabTitle }, [tabTitle])
 
-  // Each list request is dropped if the project changes before it answers, so one project's papers never show in another.
+  // Each list request is dropped if the project changes before it answers, so one project's documents never show in another.
   useEffect(() => {
     if (!projectId || !projectKnown) return
     let cancelled = false
     api.listPdfs(projectId)
       .then(ps => { if (!cancelled) { setPdfs(ps); setPdfsState('ok') } })
-      .catch(e => { if (!cancelled) { setPdfsState('failed'); fail("Couldn't load this project's papers.", e, tryAgain(setPdfsAttempt)) } })
+      .catch(e => { if (!cancelled) { setPdfsState('failed'); fail("Couldn't load this project's documents.", e, tryAgain(setPdfsAttempt)) } })
     return () => { cancelled = true }
   }, [projectId, projectKnown, pdfsAttempt])
   const pickProject = (id: number) => go({ projectId: id })
@@ -163,11 +163,11 @@ export default function App() {
     let cancelled = false
     const t = setTimeout(() => api.listPdfs(projectId)
       .then(ps => { if (!cancelled) setPdfs(ps) })
-      .catch(e => { if (!cancelled) fail('Lost touch with the server while papers were being processed.', e, tryAgain(setPdfsAttempt)) }), 3000)
+      .catch(e => { if (!cancelled) fail('Lost touch with the server while documents were being processed.', e, tryAgain(setPdfsAttempt)) }), 3000)
     return () => { cancelled = true; clearTimeout(t) }
   }, [projectId, projectKnown, pdfs, pdfsAttempt])
 
-  // Load the open paper's PDF for drawing.
+  // Load the open document's PDF for drawing.
   useEffect(() => {
     if (!loadId) return
     let cancelled = false
@@ -179,11 +179,11 @@ export default function App() {
       if (cancelled) return
       setBase({ w: vp.width, h: vp.height })
       setDoc(d)
-    }).catch(e => { if (!cancelled) fail("Couldn't open this paper.", e, tryAgain(setDocAttempt)) })
+    }).catch(e => { if (!cancelled) fail("Couldn't open this document.", e, tryAgain(setDocAttempt)) })
     return () => { cancelled = true; task.destroy() }
   }, [loadId, docAttempt])
 
-  // Follow the open paper's blocks until segmentation ends. Separate from the PDF so a retry doesn't redraw pages.
+  // Follow the open document's blocks until segmentation ends. Separate from the PDF so a retry doesn't redraw pages.
   useEffect(() => {
     if (!loadId) return
     const ctrl = new AbortController()
@@ -191,7 +191,7 @@ export default function App() {
       // Replace only the pages that came back, so the other pages keep their props and don't re-render.
       if (b.length) setByPage(m => new Map([...m, ...Map.groupBy(b, x => x.page)]))
       setPdfs(ps => ps.map(p => p.id === pdf.id ? pdf : p))
-    }, ctrl.signal).catch(e => { if (!ctrl.signal.aborted) fail("Couldn't load this paper's blocks.", e, tryAgain(setWatchAttempt)) })
+    }, ctrl.signal).catch(e => { if (!ctrl.signal.aborted) fail("Couldn't load this document's blocks.", e, tryAgain(setWatchAttempt)) })
     return () => ctrl.abort()
   }, [loadId, watchAttempt])
 
@@ -200,7 +200,7 @@ export default function App() {
     let cancelled = false
     api.listAnnotations(loadId)
       .then(as => { if (!cancelled) setAnnotations(as) })
-      .catch(e => { if (!cancelled) fail("Couldn't load this paper's notes.", e, tryAgain(setAnnotationsAttempt)) })
+      .catch(e => { if (!cancelled) fail("Couldn't load this document's notes.", e, tryAgain(setAnnotationsAttempt)) })
     return () => { cancelled = true }
   }, [loadId, annotationsAttempt])
 
@@ -301,7 +301,7 @@ export default function App() {
     }
   }
 
-  /** Scrolls the paper so the annotation sits a third of the way down, and makes it the active one. */
+  /** Scrolls the document so the annotation sits a third of the way down, and makes it the active one. */
   function jump(a: Annotation) {
     const reader = readerRef.current
     if (!reader) return
@@ -331,7 +331,7 @@ export default function App() {
       setPdfs(ps => ps.map(p => p.id === updated.id ? updated : p))
       if (pdf.id === openId) setWatchAttempt(n => n + 1)
     } catch (e) {
-      fail(`Couldn't retry ${paperName(pdf.name)}.`, e)
+      fail(`Couldn't retry ${documentName(pdf.name)}.`, e)
     }
   }
 
@@ -364,14 +364,14 @@ export default function App() {
     await api.deletePdf(pdf.id)
     setPdfs(ps => ps.filter(x => x.id !== pdf.id))
     if (openId === pdf.id) go({ projectId }, true)
-    setNotice({ kind: 'info', text: `Deleted ${paperName(pdf.name)}.` })
+    setNotice({ kind: 'info', text: `Deleted ${documentName(pdf.name)}.` })
   }
 
   function renderDialog() {
     const close = () => setDialog(undefined)
     switch (dialog?.kind) {
       case 'newProject':
-        return <NameDialog title="New project" description="A project groups the papers you read together." submitLabel="Create project" busyLabel="Creating…"
+        return <NameDialog title="New project" description="A project groups the documents you work on together." submitLabel="Create project" busyLabel="Creating…"
           failure="Couldn't create the project. Check that the backend is running, then try again."
           onSubmit={createProject} onClose={close} />
       case 'renameProject': {
@@ -382,24 +382,24 @@ export default function App() {
       }
       case 'deleteProject': {
         const { project } = dialog
-        const n = project.id === projectId ? pdfs.length : project.papers
+        const n = project.id === projectId ? pdfs.length : project.documents
         return <ConfirmDialog title={`Delete “${project.name}”?`} confirmLabel="Delete project" busyLabel="Deleting…"
           failure="Couldn't delete the project. Check that the backend is running, then try again."
           onConfirm={() => deleteProject(project)} onClose={close}>
-          {n ? <p>This deletes the project and its {n} {n === 1 ? 'paper' : 'papers'}, including their blocks. This can't be undone.</p>
+          {n ? <p>This deletes the project and its {n} {n === 1 ? 'document' : 'documents'}, including their blocks. This can't be undone.</p>
             : <p>This deletes the project. This can't be undone.</p>}
         </ConfirmDialog>
       }
       case 'renamePdf': {
         const { pdf } = dialog
-        return <NameDialog title="Rename paper" description="Only the name shown here changes; the PDF stays as it is." initial={paperName(pdf.name)} submitLabel="Rename" busyLabel="Renaming…"
-          failure="Couldn't rename the paper. Check that the backend is running, then try again."
+        return <NameDialog title="Rename document" description="Only the name shown here changes; the PDF stays as it is." initial={documentName(pdf.name)} submitLabel="Rename" busyLabel="Renaming…"
+          failure="Couldn't rename the document. Check that the backend is running, then try again."
           onSubmit={name => renamePdf(pdf, name)} onClose={close} />
       }
       case 'deletePdf': {
         const { pdf } = dialog
-        return <ConfirmDialog title={`Delete “${paperName(pdf.name)}”?`} confirmLabel="Delete paper" busyLabel="Deleting…"
-          failure="Couldn't delete the paper. Check that the backend is running, then try again."
+        return <ConfirmDialog title={`Delete “${documentName(pdf.name)}”?`} confirmLabel="Delete document" busyLabel="Deleting…"
+          failure="Couldn't delete the document. Check that the backend is running, then try again."
           onConfirm={() => deletePdf(pdf)} onClose={close}>
           <p>This removes the PDF and its blocks from the project. This can't be undone.</p>
         </ConfirmDialog>
@@ -425,7 +425,7 @@ export default function App() {
       setUploads(us => us.filter(x => x.key !== u.key))
       if (projectRef.current === u.projectId) {
         setPdfs(ps => ps.some(p => p.id === pdf.id) ? ps : [...ps, pdf]) // the status refresh may have listed it already
-        if (openRef.current === undefined) go({ projectId: u.projectId, paperId: pdf.id })
+        if (openRef.current === undefined) go({ projectId: u.projectId, documentId: pdf.id })
       }
     } catch (e) {
       const unreadable = e instanceof ApiError && e.status === 422
@@ -448,8 +448,8 @@ export default function App() {
     if (!seek || !doc || !open || !reader) return
     const b = blockById.get(seek)
     if (!b) {
-      // A finished paper sends all its blocks in the first reply, so by now a missing block is really missing.
-      if (finished(open) && byPage.size) { setSeek(undefined); setNotice({ kind: 'info', text: "The linked block isn't in this paper." }) }
+      // A finished document sends all its blocks in the first reply, so by now a missing block is really missing.
+      if (finished(open) && byPage.size) { setSeek(undefined); setNotice({ kind: 'info', text: "The linked block isn't in this document." }) }
       return
     }
     setSeek(undefined)
@@ -459,7 +459,7 @@ export default function App() {
   // The selected block goes into the URL, so the address can be copied to link to it. Replaced, not added to history.
   useEffect(() => {
     if (seek || openId === undefined) return
-    const url = routeUrl({ projectId, paperId: openId, blockId: picked.at(-1)?.id })
+    const url = routeUrl({ projectId, documentId: openId, blockId: picked.at(-1)?.id })
     if (url !== location.pathname + location.hash) history.replaceState(null, '', url)
   }, [seek, picked, projectId, openId])
   const pickedIds = useMemo(() => new Set(picked.map(b => b.id)), [picked])
@@ -487,13 +487,13 @@ export default function App() {
     >
       <header className="titlebar">
         <nav className="crumbs">
-          {isHome ? <span className="current">Paper Reader</span> : <>
-            <a className="crumbLink" href="/" onClick={e => { if (plainClick(e)) { e.preventDefault(); go({}) } }}>Paper Reader</a>
+          {isHome ? <span className="current">Document Reader</span> : <>
+            <a className="crumbLink" href="/" onClick={e => { if (plainClick(e)) { e.preventDefault(); go({}) } }}>Document Reader</a>
             {project && <><span className="sep">/</span>{open
               ? <a className="crumbLink" href={routeUrl({ projectId })} onClick={e => { if (plainClick(e)) { e.preventDefault(); go({ projectId }) } }}>{project.name}</a>
               : <span className="current">{project.name}</span>}</>}
           </>}
-          {open && <><span className="sep">/</span><span className="current">{paperName(open.name)}</span></>}
+          {open && <><span className="sep">/</span><span className="current">{documentName(open.name)}</span></>}
         </nav>
         <div className="actions">
           {doc && (
@@ -524,7 +524,7 @@ export default function App() {
       ) : <div className="body">
         <Library
           projects={projects} projectId={projectKnown ? projectId : undefined} pdfs={pdfs} pdfsState={pdfsState} uploads={uploads} openId={openId}
-          onPickProject={pickProject} onNewProject={() => setDialog({ kind: 'newProject' })} onOpen={id => go({ projectId, paperId: id })}
+          onPickProject={pickProject} onNewProject={() => setDialog({ kind: 'newProject' })} onOpen={id => go({ projectId, documentId: id })}
           onUpload={() => fileRef.current?.click()}
           onRetryUpload={send}
           onRemoveUpload={u => setUploads(us => us.filter(x => x.key !== u.key))}
@@ -539,28 +539,28 @@ export default function App() {
 
         <main className="reader" ref={readerRef} onMouseUp={selectText}>
           {open && !doc && (
-            <div className="empty opening" role="status">Opening {paperName(open.name)}…</div>
+            <div className="empty opening" role="status">Opening {documentName(open.name)}…</div>
           )}
           {!open && projectKnown && openId !== undefined && pdfsState === 'loading' && (
-            <div className="empty opening" role="status">Opening paper…</div>
+            <div className="empty opening" role="status">Opening document…</div>
           )}
           {!open && (offline || projectsLoaded) && !(projectKnown && openId !== undefined && pdfsState === 'loading') && (
             <div className="empty">
               {offline ? <>
                 <h1>Can't reach the server</h1>
-                <p>Paper Reader stores your projects on its backend. Start the backend, then try again.</p>
+                <p>Document Reader stores your projects on its backend. Start the backend, then try again.</p>
                 <button className="pill primary" onClick={() => setProjectsAttempt(n => n + 1)}>Try again</button>
               </> : projectId !== undefined && !projectKnown ? <>
                 <h1>Project not found</h1>
                 <p>There's no project with id {projectId}. It may have been deleted, or the link is wrong.</p>
                 <button className="pill primary" onClick={() => go({})}>Go to your projects</button>
               </> : openId !== undefined && pdfsState === 'ok' ? <>
-                <h1>Paper not found</h1>
-                <p>{project?.name} has no paper with id {openId}. It may have been deleted, or moved to another project.</p>
+                <h1>Document not found</h1>
+                <p>{project?.name} has no document with id {openId}. It may have been deleted, or moved to another project.</p>
                 <button className="pill primary" onClick={() => go({ projectId })}>Back to {project?.name}</button>
               </> : <>
-                <h1>Open a paper</h1>
-                <p>Drop PDFs anywhere, or use <em>Upload PDFs</em>. Each paper is segmented once, on upload, and its blocks are stored.</p>
+                <h1>Open a document</h1>
+                <p>Drop PDFs anywhere, or use <em>Upload PDFs</em>. Each document is segmented once, on upload, and its blocks are stored.</p>
               </>}
             </div>
           )}
@@ -598,7 +598,7 @@ export default function App() {
               <span>PDFs go into {project.name}</span>
             </> : <>
               <strong>{projects.length ? 'Open a project first' : 'Create a project first'}</strong>
-              <span>Papers are uploaded into a project.</span>
+              <span>Documents are uploaded into a project.</span>
             </>}
           </div>
         </div>
@@ -619,7 +619,7 @@ export default function App() {
         {open && !finished(open) && <div className="toast">{status(open)} pages</div>}
         {open?.error && (
           <div className="toast notice error" role="alert" title={open.error}>
-            <span>{open.done ? `Finding blocks stopped after page ${open.done} of ${open.pages}.` : "Couldn't find blocks in this paper."}</span>
+            <span>{open.done ? `Finding blocks stopped after page ${open.done} of ${open.pages}.` : "Couldn't find blocks in this document."}</span>
             <button className="toastAction" onClick={() => retrySegment(open)}>Retry</button>
           </div>
         )}

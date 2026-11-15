@@ -97,7 +97,7 @@ type NameDialogProps = {
 
 const MAX_NAME = 120
 
-/** Asks for a name: creating or renaming a project or a paper. */
+/** Asks for a name: creating or renaming a project or a document. */
 export function NameDialog({ title, description, initial = '', submitLabel, busyLabel, failure, onSubmit, onClose }: NameDialogProps) {
   const [name, setName] = useState(initial)
   const { busy, error, run } = useAction(onClose)

@@ -30,11 +30,11 @@ const GAP = 8
 const MODES = [
   ['margin', 'Margin', 'Each note beside its passage'],
   ['list', 'List', 'All notes in reading order'],
-  ['outline', 'Outline', 'Sections of the paper'],
+  ['outline', 'Outline', 'Sections of the document'],
 ] as const
 
 /**
- * The notes beside the paper. Margin mode lines each card up with its passage and scrolls with the paper;
+ * The notes beside the document. Margin mode lines each card up with its passage and scrolls with the document;
  * List mode shows them all in reading order, with filters.
  */
 export function NotesPanel(props: Props) {
@@ -52,7 +52,7 @@ export function NotesPanel(props: Props) {
     const reader = readerRef.current, body = bodyRef.current, inner = innerRef.current
     if (mode !== 'margin' || !reader || !body || !inner) return
     function layout() {
-      // The body starts below the header, so shift cards up by its height to stay level with the paper.
+      // The body starts below the header, so shift cards up by its height to stay level with the document.
       const offset = headRef.current!.offsetHeight
       const next = new Map<number, number>()
       let bottom = 0
@@ -72,7 +72,7 @@ export function NotesPanel(props: Props) {
     return () => ro.disconnect()
   }, [annotations, mode, readerRef])
 
-  // Margin mode scrolls with the paper, both ways: wheel over either one, or tab into a card.
+  // Margin mode scrolls with the document, both ways: wheel over either one, or tab into a card.
   useEffect(() => {
     const reader = readerRef.current, body = bodyRef.current
     if (mode !== 'margin' || !reader || !body) return
@@ -197,7 +197,7 @@ function NoteEditor({ a, onDone }: { a: Annotation; onDone: (note: string) => vo
   const [draft, setDraft] = useState(a.note)
   const ref = useRef<HTMLTextAreaElement>(null)
   // Not autoFocus: that focuses before the margin has placed the new card (still at top 0), and the browser
-  // scrolls the margin, and the paper with it, up to there. The card is already beside its passage, in view.
+  // scrolls the margin, and the document with it, up to there. The card is already beside its passage, in view.
   useEffect(() => { ref.current?.focus({ preventScroll: true }) }, [])
   return (
     <textarea
@@ -251,7 +251,7 @@ function Outline({ blocks, segmenting, readerRef }: { blocks: Map<string, Block>
 
   if (!heads.length) return (
     <div className="notesEmpty">
-      {segmenting ? <p>Finding sections…</p> : <><strong>No sections found</strong><p>Docling found no headings in this paper.</p></>}
+      {segmenting ? <p>Finding sections…</p> : <><strong>No sections found</strong><p>Docling found no headings in this document.</p></>}
     </div>
   )
   return (

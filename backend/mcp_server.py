@@ -3,9 +3,9 @@
 # dependencies = ["mcp>=2.3", "httpx"]
 # ///
 """MCP server: lets an agent (Claude Code, the Claude Agent SDK, pi) read and search the library through the
-Paper Reader API instead of opening the PDFs, and highlight blocks and write notes on them.
+Document Reader API instead of opening the PDFs, and highlight blocks and write notes on them.
 
-It calls the running backend over HTTP (PAPER_READER_API, default http://localhost:8000), so the API stays the one
+It calls the running backend over HTTP (DOCUMENT_READER_API, default http://localhost:8000), so the API stays the one
 source of truth, and turns its JSON into compact text: one line per block, led by the block id to cite.
 
     uv run backend/mcp_server.py                      # stdio: the agent starts it
@@ -13,7 +13,7 @@ source of truth, and turns its JSON into compact text: one line per block, led b
                                                       # HTTP at http://my-pc:8765/mcp, for agents on other machines
 
 Only mcp and httpx are needed (declared above), so `uv run` sets it up on any machine, e.g. a laptop reaching the
-backend on another PC: PAPER_READER_API=http://that-pc:8000.
+backend on another PC: DOCUMENT_READER_API=http://that-pc:8000.
 """
 
 import logging
@@ -25,19 +25,19 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-API = os.environ.get("PAPER_READER_API", "http://localhost:8000")
+API = os.environ.get("DOCUMENT_READER_API", "http://localhost:8000")
 client: httpx.Client = httpx.Client(base_url=API, timeout=60)
 logging.getLogger("httpx").setLevel(logging.WARNING)  # a line per request would flood the MCP log
-log = logging.getLogger("paper-reader")
+log = logging.getLogger("document-reader")
 log.setLevel(logging.INFO)  # its own lines show although the MCP library's are kept at WARNING
 SKIP = {"page_header", "page_footer"}  # running heads and page numbers: noise for reading
 HEADINGS = {"title", "section_header"}
 
 server = MCPServer(
-    "paper-reader",
+    "document-reader",
     log_level="WARNING",
     instructions=(
-        "Read and search the user's document library (research papers and other PDFs, segmented into blocks by "
+        "Read and search the user's document library (research papers, financial documents and other PDFs, segmented into blocks by "
         "docling). Every block has a stable id 'doc:page:index'; cite the ids of the blocks you rely on, e.g. "
         "[6:3:2], so the user can jump to them. Start with list_documents, use search to find passages by "
         "meaning or keyword, outline and read to go through a document, get_blocks for exact text around a "
@@ -55,7 +55,7 @@ def call(method: str, path: str, params: dict | None = None, body: dict | None =
     try:
         res = client.request(method, path, params={k: v for k, v in (params or {}).items() if v is not None}, json=body)
     except httpx.HTTPError as e:
-        raise ToolError(f"Can't reach the Paper Reader backend at {API}: {e}") from e
+        raise ToolError(f"Can't reach the Document Reader backend at {API}: {e}") from e
     if res.status_code >= 400:
         detail = res.json().get("detail") if res.headers.get("content-type", "").startswith("application/json") else res.text
         raise ToolError(f"{path}: {detail or res.status_code}")
@@ -255,7 +255,7 @@ if __name__ == "__main__":
 
     from mcp.server.transport_security import TransportSecuritySettings
 
-    ap = argparse.ArgumentParser(description="Paper Reader MCP server. Stdio by default (the agent starts it); "
+    ap = argparse.ArgumentParser(description="Document Reader MCP server. Stdio by default (the agent starts it); "
                                  "--http serves it at http://HOST:PORT/mcp so agents on other machines can connect.")
     ap.add_argument("--http", action="store_true", help="serve over streamable HTTP instead of stdio")
     ap.add_argument("--host", default="127.0.0.1", help="address to listen on, e.g. 0.0.0.0 or a Tailscale IP")
@@ -265,11 +265,11 @@ if __name__ == "__main__":
     args = ap.parse_args()
     try:  # warn now, not on the first tool call, when the backend is down or the address is wrong
         client.get("/projects", timeout=5).raise_for_status()
-        log.info("Paper Reader MCP: backend %s reachable", API)
+        log.info("Document Reader MCP: backend %s reachable", API)
     except httpx.HTTPError as e:
-        log.warning("Paper Reader MCP: backend %s not reachable (%s); tools fail until it is", API, e)
+        log.warning("Document Reader MCP: backend %s not reachable (%s); tools fail until it is", API, e)
     if not args.http:
-        log.info("Paper Reader MCP: serving over stdio")  # stderr, so it never mixes with the protocol on stdout
+        log.info("Document Reader MCP: serving over stdio")  # stderr, so it never mixes with the protocol on stdout
         server.run()
     else:
         import uvicorn
@@ -279,7 +279,7 @@ if __name__ == "__main__":
         names = list(dict.fromkeys(["localhost", "127.0.0.1", *([args.host] if args.host != "0.0.0.0" else []), *args.allow_host]))
         security = TransportSecuritySettings(allowed_hosts=[f"{n}:*" for n in names])
         app = server.streamable_http_app(transport_security=security, host=args.host)
-        log.info("Paper Reader MCP: serving at %s", ", ".join(f"http://{n}:{args.port}/mcp" for n in names))
+        log.info("Document Reader MCP: serving at %s", ", ".join(f"http://{n}:{args.port}/mcp" for n in names))
         # uvicorn's own log at info: "running on", then one line per request. A connected agent holds a stream
         # open, so shutdown waits at most 2s for it rather than forever.
         uvicorn.run(app, host=args.host, port=args.port, log_level="info", timeout_graceful_shutdown=2)

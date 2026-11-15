@@ -1,15 +1,15 @@
-// Client for the Paper Reader backend (../backend): projects, stored PDFs and their docling blocks.
+// Client for the Document Reader backend (../backend): projects, stored PDFs and their docling blocks.
 
 /** A segmented region of a page. `id` is "pdf:page:index"; `box` is [x0, y0, x1, y1] as page fractions, top-left origin. */
 export type Block = { id: string; page: number; label: string; text: string; box: [number, number, number, number] }
-/** `papers` and `notes` count what's in the project (notes = all highlights and underlines). */
-export type Project = { id: number; name: string; papers: number; notes: number }
+/** `documents` and `notes` count what's in the project (notes = all highlights and underlines). */
+export type Project = { id: number; name: string; documents: number; notes: number }
 /** `done` counts the pages segmented so far; segmentation is finished when `done === pages` or `error` is set. */
 export type Pdf = { id: number; project_id: number; name: string; pages: number; done: number; error: string | null }
 
 /** Segmentation has ended, successfully or not. */
 export const finished = (p: Pdf) => p.done >= p.pages || !!p.error
-export const paperName = (name: string) => name.replace(/\.pdf$/i, '')
+export const documentName = (name: string) => name.replace(/\.pdf$/i, '')
 export const status = (p: Pdf) =>
   p.error ? "Couldn't find blocks" : finished(p) ? `${p.pages} pages` : `Finding blocks: ${p.done} of ${p.pages}`
 
@@ -54,7 +54,7 @@ export const createProject = (name: string) =>
 const json = (method: string, body: unknown): RequestInit =>
   ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 export const renameProject = (id: number, name: string) => call<Project>(`/projects/${id}`, json('PATCH', { name }))
-/** Deletes the project with all its papers. */
+/** Deletes the project with all its documents. */
 export const deleteProject = (id: number) => call<void>(`/projects/${id}`, { method: 'DELETE' })
 export const renamePdf = (id: number, name: string) => call<Pdf>(`/pdfs/${id}`, json('PATCH', { name }))
 export const deletePdf = (id: number) => call<void>(`/pdfs/${id}`, { method: 'DELETE' })
@@ -78,7 +78,7 @@ export const getBlocks = (pdfId: number, afterPage: number, signal?: AbortSignal
 export async function watchBlocks(pdfId: number, onUpdate: (pdf: Pdf, blocks: Block[]) => void, signal: AbortSignal) {
   for (let after = 0; ; ) {
     const { pdf, blocks } = await getBlocks(pdfId, after, signal)
-    signal.throwIfAborted() // a reply that lands just as another paper opens must not reach it
+    signal.throwIfAborted() // a reply that lands just as another document opens must not reach it
     onUpdate(pdf, blocks)
     after = pdf.done
     if (pdf.done >= pdf.pages || pdf.error) return

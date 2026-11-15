@@ -1,7 +1,7 @@
 [project]
-name = "paper-reader-api"
+name = "document-reader-api"
 version = "0.1.0"
-description = "Docling layout segmentation API for Paper Reader"
+description = "Docling layout segmentation API for Document Reader"
 requires-python = ">=3.12"
 dependencies = [
     "docling>=2.148.0",

@@ -1,4 +1,4 @@
-"""Paper Reader API: projects of PDFs, segmented once on upload with docling and stored in SQLite."""
+"""Document Reader API: projects of PDFs, segmented once on upload with docling and stored in SQLite."""
 
 import logging
 import os
@@ -31,7 +31,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Paper Reader API", lifespan=lifespan)
+app = FastAPI(title="Document Reader API", lifespan=lifespan)
 
 
 @app.middleware("http")

@@ -1,6 +1,6 @@
 # Ideas
 
-A research paper reader and writer that runs in the browser, with an agent.
+A document reader and writer that runs in the browser, with an agent. Research papers first; receipts, invoices and other financial documents later, with extraction and analysis.
 
 ## Reader
 - Docling splits each page into blocks: headings, paragraphs, tables, figures, equations.
