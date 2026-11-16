@@ -24,7 +24,7 @@
 - Highlights sit under the text layer, so text stays selectable; light pages multiply them in like a highlighter. Hovering a highlight lights up its note card and the other way round; clicking one makes it active and opens the panel.
 - The notes panel (`Notes.tsx`) sits right of the paper. **Margin** lines each card up with its passage and scrolls with the paper (cards that would overlap are pushed down); **List** shows every annotation in reading order with colour and "With notes" filters. The active card offers colour, underline and delete (with Undo). Notes save on blur or ⌘/Ctrl+Enter.
 - `[` and `]` (or the panel's arrows) step through annotations, scroll the paper to each one and flash it. Esc clears the selection. The panel and its mode are remembered; below 1100 px it slides over the paper.
-- The sun/moon button switches between Marginalia and Ink and remembers the choice. The font is Atkinson Hyperlegible Next.
+- The sun/moon button switches between Marginalia and Ink and remembers the choice. The font is Inter; the light theme uses neutral greys, soft black (#18181b) text and a black primary, the dark theme a light one.
 
 **Backend** (FastAPI, docling 2.148, SQLite)
 - Modules: `db.py` (a `Library` for the SQLite file and PDF folder, plus `ProjectRepo`, `PdfRepo`, `BlockRepo` and `AnnotationRepo`, which never commit on their own), `segmenter.py` (docling) and `app.py` (routes).

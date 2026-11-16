@@ -1,4 +1,6 @@
 import io
+import os
+import sqlite3
 from contextlib import closing
 import time
 import zlib
@@ -13,7 +15,7 @@ from fastapi.testclient import TestClient
 import app as api
 import retrieval
 import segmenter
-from db import ChunkRepo, Library
+from db import ChunkRepo, Library, ProjectRepo
 
 
 EMBEDDED: list[str] = []
@@ -131,7 +133,7 @@ def test_rename_and_delete(tmp_path, monkeypatch):
     with TestClient(api.app) as c:
         project = c.post("/projects", json={"name": "Old"}).json()
         pid = project["id"]
-        assert c.patch(f"/projects/{pid}", json={"name": "  New  "}).json() == {"id": pid, "name": "New"}
+        assert c.patch(f"/projects/{pid}", json={"name": "  New  "}).json() == {**project, "name": "New"}
         assert c.patch(f"/projects/{pid}", json={"name": " "}).status_code == 422
         assert c.patch("/projects/999", json={"name": "x"}).status_code == 404
 
@@ -186,6 +188,28 @@ def test_annotations(tmp_path, monkeypatch):
         assert c.delete(f"/pdfs/{pdf['id']}").status_code == 204  # takes its annotations with it
         with closing(api.library.connect()) as con:
             assert con.execute("SELECT count(*) FROM annotations").fetchone()[0] == 0
+
+
+def test_created_backfilled_for_old_libraries(tmp_path):
+    """A library from before `created` gets the column; old PDFs take their file's time, old projects their first PDF's."""
+    (tmp_path / "pdfs").mkdir()
+    with closing(sqlite3.connect(tmp_path / "library.db")) as con, con:
+        con.executescript("""
+            CREATE TABLE projects (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
+            CREATE TABLE pdfs (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL REFERENCES projects(id),
+              name TEXT NOT NULL, pages INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, error TEXT);
+            INSERT INTO projects (name) VALUES ('Old'), ('Empty');
+            INSERT INTO pdfs (project_id, name, pages) VALUES (1, 'a.pdf', 1), (1, 'b.pdf', 1);""")
+    for pdf_id, when in ((1, 1_700_000_000), (2, 1_700_086_400)):  # 2023-11-14 22:13:20 and a day later
+        (tmp_path / "pdfs" / f"{pdf_id}.pdf").write_bytes(b"%PDF")
+        os.utime(tmp_path / "pdfs" / f"{pdf_id}.pdf", (when, when))
+    lib = Library(tmp_path)
+    lib.init()
+    lib.init()  # a second start changes nothing
+    with closing(lib.connect()) as con:
+        old, empty = ProjectRepo(con).list()
+    assert (old["created"], old["active"], old["documents"]) == ("2023-11-14 22:13:20", "2023-11-15 22:13:20", 2)
+    assert (empty["created"], empty["active"]) == (None, None)
 
 
 def block(id, label, text, page=1, top=0.1):

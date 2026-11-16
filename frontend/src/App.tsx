@@ -5,7 +5,7 @@ import 'pdfjs-dist/web/pdf_viewer.css'
 import * as api from './api'
 import { ApiError, finished, documentName, status, type Annotation, type Block, type Color, type Pdf, type Project, type Rect } from './api'
 import { annotationY, blockSelection, byReadingOrder, regionSelection, textSelection, type Pending } from './annotate'
-import { CloseIcon, MoonIcon, SunIcon } from './icons'
+import { CloseIcon, MoonIcon, SidebarIcon, SunIcon } from './icons'
 import { Home } from './Home'
 import { Library, type Upload } from './Library'
 import { ConfirmDialog, NameDialog } from './Dialogs'
@@ -205,6 +205,9 @@ export default function App() {
   }, [loadId, annotationsAttempt])
 
   useEffect(() => { store('notesOpen', String(notesOpen)) }, [notesOpen])
+  // The sidebar starts hidden on narrow screens, until you choose.
+  const [libraryOpen, setLibraryOpen] = useState(() => { const s = stored('libraryOpen'); return s ? s === 'true' : innerWidth > 760 })
+  useEffect(() => { store('libraryOpen', String(libraryOpen)) }, [libraryOpen])
   useEffect(() => { store('notesMode', notesMode) }, [notesMode])
   useEffect(() => {
     if (flashId === undefined) return
@@ -479,16 +482,34 @@ export default function App() {
 
   return (
     <div
-      className={'app' + (notesShown ? ' withNotes' : '')}
+      className={'app' + (notesShown ? ' withNotes' : '') + (libraryOpen ? '' : ' noLibrary')}
       onDragEnter={e => { if (hasFiles(e)) { dragDepth.current++; setDragging(true) } }}
       onDragLeave={e => { if (hasFiles(e) && --dragDepth.current <= 0) { dragDepth.current = 0; setDragging(false) } }}
-      onDragOver={e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = projectId ? 'copy' : 'none' } }}
+      onDragOver={e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = project ? 'copy' : 'none' } }}
       onDrop={e => { e.preventDefault(); dragDepth.current = 0; setDragging(false); upload([...e.dataTransfer.files]) }}
     >
+      {libraryOpen && <Library
+          isHome={isHome} onHome={() => go({})}
+          projects={projects} projectId={projectKnown ? projectId : undefined} pdfs={pdfs} pdfsState={pdfsState} uploads={uploads} openId={openId}
+          onPickProject={pickProject} onNewProject={() => setDialog({ kind: 'newProject' })} onOpen={id => go({ projectId, documentId: id })}
+          onUpload={() => fileRef.current?.click()}
+          onRetryUpload={send}
+          onRemoveUpload={u => setUploads(us => us.filter(x => x.key !== u.key))}
+          onRetrySegment={retrySegment}
+          onRenameProject={project => setDialog({ kind: 'renameProject', project })}
+          onDeleteProject={project => setDialog({ kind: 'deleteProject', project })}
+          onRenamePdf={pdf => setDialog({ kind: 'renamePdf', pdf })}
+          onDeletePdf={pdf => setDialog({ kind: 'deletePdf', pdf })}
+      />}
+      <div className="main">
       <header className="titlebar">
-        <nav className="crumbs">
-          {isHome ? <span className="current">Document Reader</span> : <>
-            <a className="crumbLink" href="/" onClick={e => { if (plainClick(e)) { e.preventDefault(); go({}) } }}>Document Reader</a>
+        <button className="iconBtn ghost sidebarToggle" onClick={() => setLibraryOpen(v => !v)} aria-pressed={libraryOpen}
+          aria-label={libraryOpen ? 'Hide sidebar' : 'Show sidebar'} title={libraryOpen ? 'Hide sidebar' : 'Show sidebar'}>
+          <SidebarIcon />
+        </button>
+        <nav className="crumbs" aria-label="Breadcrumb">
+          {isHome ? <span className="current">Home</span> : <>
+            <a className="crumbLink" href="/" onClick={e => { if (plainClick(e)) { e.preventDefault(); go({}) } }}>Home</a>
             {project && <><span className="sep">/</span>{open
               ? <a className="crumbLink" href={routeUrl({ projectId })} onClick={e => { if (plainClick(e)) { e.preventDefault(); go({ projectId }) } }}>{project.name}</a>
               : <span className="current">{project.name}</span>}</>}
@@ -522,20 +543,6 @@ export default function App() {
           onOpen={id => go({ projectId: id })} onNew={() => setDialog({ kind: 'newProject' })} onRetry={() => setProjectsAttempt(n => n + 1)}
           onRename={project => setDialog({ kind: 'renameProject', project })} onDelete={project => setDialog({ kind: 'deleteProject', project })} />
       ) : <div className="body">
-        <Library
-          projects={projects} projectId={projectKnown ? projectId : undefined} pdfs={pdfs} pdfsState={pdfsState} uploads={uploads} openId={openId}
-          onPickProject={pickProject} onNewProject={() => setDialog({ kind: 'newProject' })} onOpen={id => go({ projectId, documentId: id })}
-          onUpload={() => fileRef.current?.click()}
-          onRetryUpload={send}
-          onRemoveUpload={u => setUploads(us => us.filter(x => x.key !== u.key))}
-          onRetrySegment={retrySegment}
-          onRenameProject={project => setDialog({ kind: 'renameProject', project })}
-          onDeleteProject={project => setDialog({ kind: 'deleteProject', project })}
-          onRenamePdf={pdf => setDialog({ kind: 'renamePdf', pdf })}
-          onDeletePdf={pdf => setDialog({ kind: 'deletePdf', pdf })}
-        />
-        <input ref={fileRef} type="file" accept="application/pdf" multiple hidden
-          onChange={e => { upload([...e.target.files ?? []]); e.target.value = '' }} />
 
         <main className="reader" ref={readerRef} onMouseUp={selectText}>
           {open && !doc && (
@@ -589,6 +596,7 @@ export default function App() {
           />
         )}
       </div>}
+      </div>
 
       {dragging && (
         <div className="dropOverlay" aria-hidden="true">
@@ -604,6 +612,8 @@ export default function App() {
         </div>
       )}
 
+      <input ref={fileRef} type="file" accept="application/pdf" multiple hidden
+        onChange={e => { upload([...e.target.files ?? []]); e.target.value = '' }} />
       {renderDialog()}
 
       <div className="floating">

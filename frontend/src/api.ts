@@ -2,8 +2,24 @@
 
 /** A segmented region of a page. `id` is "pdf:page:index"; `box` is [x0, y0, x1, y1] as page fractions, top-left origin. */
 export type Block = { id: string; page: number; label: string; text: string; box: [number, number, number, number] }
-/** `documents` and `notes` count what's in the project (notes = all highlights and underlines). */
-export type Project = { id: number; name: string; documents: number; notes: number }
+/**
+ * `documents` and `notes` count what's in the project (notes = all highlights and underlines). `created` and `active`
+ * (the latest creation, upload or annotation) are UTC "YYYY-MM-DD HH:MM:SS", or null for projects older than the field.
+ */
+export type Project = { id: number; name: string; documents: number; notes: number; created: string | null; active: string | null }
+
+/** A server time ("YYYY-MM-DD HH:MM:SS", UTC) as a Date. */
+export const serverTime = (t: string) => new Date(t.replace(' ', 'T') + 'Z')
+/** How long ago, briefly: "just now", "5m", "3h", "6d", then a date. */
+export function ago(t: string, now = Date.now()) {
+  const s = (now - serverTime(t).getTime()) / 1000
+  if (s < 60) return 'just now'
+  if (s < 3600) return `${Math.floor(s / 60)}m`
+  if (s < 86400) return `${Math.floor(s / 3600)}h`
+  if (s < 30 * 86400) return `${Math.floor(s / 86400)}d`
+  const d = serverTime(t)
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date(now).getFullYear() && { year: 'numeric' }) })
+}
 /** `done` counts the pages segmented so far; segmentation is finished when `done === pages` or `error` is set. */
 export type Pdf = { id: number; project_id: number; name: string; pages: number; done: number; error: string | null }
 

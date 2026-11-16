@@ -1,5 +1,5 @@
 import { finished, documentName, status, type Pdf, type Project } from './api'
-import { CloseIcon, PlusIcon, RetryIcon } from './icons'
+import { BrandMark, CloseIcon, HomeIcon, PlusIcon, RetryIcon } from './icons'
 import { Menu } from './Menu'
 import { plainClick, routeUrl } from './route'
 
@@ -8,12 +8,15 @@ export type Upload = { key: string; projectId: number; file: File; error?: strin
 
 type Props = {
   projects: Project[]
+  /** The open project, if any; it expands to list its documents. */
   projectId?: number
   pdfs: Pdf[]
   /** Whether `pdfs` has loaded; an empty list only means "no documents" once it has. */
   pdfsState: 'loading' | 'ok' | 'failed'
   uploads: Upload[]
   openId?: number
+  isHome: boolean
+  onHome: () => void
   onPickProject: (id: number) => void
   onNewProject: () => void
   onOpen: (id: number) => void
@@ -27,54 +30,50 @@ type Props = {
   onDeletePdf: (p: Pdf) => void
 }
 
-// Named .library, not .sidebar: pdf.js's pdf_viewer.css already styles .sidebar.
+/** A link the app follows itself on a plain click; other clicks (new tab, new window) are the browser's. */
+function NavLink({ href, onGo, className, current, title, children }: {
+  href: string; onGo: () => void; className: string; current?: boolean; title?: string; children: React.ReactNode
+}) {
+  return (
+    <a className={className} href={href} aria-current={current ? 'page' : undefined} title={title}
+      onClick={e => { if (plainClick(e)) { e.preventDefault(); onGo() } }}>{children}</a>
+  )
+}
+
+/**
+ * The app's sidebar, on every page: the brand, Home, then each project. The open project expands to list its
+ * documents and uploads. Named .library, not .sidebar: pdf.js's pdf_viewer.css already styles .sidebar.
+ */
 export function Library({
-  projects, projectId, pdfs, pdfsState, uploads, openId,
+  projects, projectId, pdfs, pdfsState, uploads, openId, isHome, onHome,
   onPickProject, onNewProject, onOpen, onUpload, onRetryUpload, onRemoveUpload, onRetrySegment,
   onRenameProject, onDeleteProject, onRenamePdf, onDeletePdf,
 }: Props) {
   const mine = uploads.filter(u => u.projectId === projectId)
-  const project = projects.find(p => p.id === projectId)
 
-  return (
-    <aside className="library">
-      <div className="projectPicker">
-        <div className="select">
-          <select value={projectId ?? ''} onChange={e => onPickProject(Number(e.target.value))} aria-label="Project" disabled={!projects.length}>
-            {!projects.length && <option value="">No projects</option>}
-            {projects.length > 0 && projectId === undefined && <option value="" disabled>Choose a project</option>}
-            {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-        </div>
-        {project && (
-          <Menu label={`Actions for project ${project.name}`} triggerClass="iconBtn" items={[
-            { label: 'Rename project', onSelect: () => onRenameProject(project) },
-            { label: 'Delete project', danger: true, onSelect: () => onDeleteProject(project) },
-          ]} />
-        )}
-        <button className="iconBtn" onClick={onNewProject} aria-label="New project" title="New project"><PlusIcon /></button>
-      </div>
-
-      {projectId && <div className="listHead"><span>Documents</span>{pdfsState === 'ok' && <span>{pdfs.length}</span>}</div>}
-
-      <ul className="pdfList">
-        {projectId && pdfsState === 'ok' && !pdfs.length && !mine.length && <li className="none">No documents yet.</li>}
-        {projectId && pdfsState === 'failed' && <li className="none error">Couldn't load documents.</li>}
+  function documents() {
+    return (
+      <ul className="pdfList" aria-label="Documents">
+        {pdfsState === 'loading' && !pdfs.length && <li className="none">Loading…</li>}
+        {pdfsState === 'ok' && !pdfs.length && !mine.length && <li className="none">No documents yet.</li>}
+        {pdfsState === 'failed' && <li className="none error">Couldn't load documents.</li>}
 
         {pdfs.map(p => {
           const on = p.id === openId
+          // Finished documents show just their name; the status line is for progress and problems.
+          const quiet = finished(p) && !p.error
           return (
             <li key={p.id} className={'row' + (on ? ' on' : '')}>
-              <a className="rowMain" href={routeUrl({ projectId: p.project_id, documentId: p.id })} aria-current={on || undefined} title={p.name}
-                onClick={e => { if (plainClick(e)) { e.preventDefault(); onOpen(p.id) } }}>
+              <NavLink className="rowMain" href={routeUrl({ projectId: p.project_id, documentId: p.id })} current={on}
+                title={`${p.name} · ${status(p)}`} onGo={() => onOpen(p.id)}>
                 <span className="name">{documentName(p.name)}</span>
-                <span className={'status' + (p.error ? ' error' : '')}>{status(p)}</span>
+                {!quiet && <span className={'status' + (p.error ? ' error' : '')}>{status(p)}</span>}
                 {!finished(p) && (
                   <span className="meter" role="progressbar" aria-label="Pages segmented" aria-valuemin={0} aria-valuemax={p.pages} aria-valuenow={p.done}>
                     <i style={{ width: `${Math.max(4, (p.done / p.pages) * 100)}%` }} />
                   </span>
                 )}
-              </a>
+              </NavLink>
               <div className="rowActions">
                 {p.error && (
                   <button className="iconBtn sm" onClick={() => onRetrySegment(p)} aria-label={`Retry finding blocks in ${documentName(p.name)}`} title="Retry"><RetryIcon /></button>
@@ -109,14 +108,57 @@ export function Library({
             )}
           </li>
         ))}
-      </ul>
 
-      {projectId && (
-        <button className="dropTarget" onClick={onUpload}>
-          <strong>Upload PDFs</strong>
-          <span>or drop them anywhere</span>
-        </button>
-      )}
+        <li>
+          <button className="addDocs" onClick={onUpload} title="Or drop PDFs anywhere on the page">
+            <PlusIcon /><span>Add documents</span>
+          </button>
+        </li>
+      </ul>
+    )
+  }
+
+  return (
+    <aside className="library" aria-label="Sidebar">
+      <div className="sideHead">
+        <NavLink className="brand" href="/" onGo={onHome} title="Home">
+          <BrandMark /><span>Document Reader</span>
+        </NavLink>
+        <button className="iconBtn ghost" onClick={onNewProject} aria-label="New project" title="New project"><PlusIcon /></button>
+      </div>
+
+      <nav className="sideNav" aria-label="Main">
+        <NavLink className="navItem" href="/" onGo={onHome} current={isHome}><HomeIcon /><span>Home</span></NavLink>
+      </nav>
+
+      <div className="sideScroll">
+        <div className="sideLabel">Projects</div>
+        {!projects.length && <p className="sideNone">No projects yet.</p>}
+        <ul className="projectNav">
+          {projects.map(p => {
+            const on = p.id === projectId
+            return (
+              <li key={p.id} className={on ? 'open' : undefined}>
+                <div className="navRow">
+                  <NavLink className="navItem" href={routeUrl({ projectId: p.id })} current={on && openId === undefined}
+                    onGo={() => onPickProject(p.id)} title={p.name}>
+                    <span className="projectMark xs" aria-hidden="true">{p.name.trim().charAt(0).toUpperCase()}</span>
+                    <span className="navName">{p.name}</span>
+                    <span className="navCount">{on && pdfsState === 'ok' ? pdfs.length : p.documents}</span>
+                  </NavLink>
+                  <span className="navMenu">
+                    <Menu label={`Actions for project ${p.name}`} items={[
+                      { label: 'Rename project', onSelect: () => onRenameProject(p) },
+                      { label: 'Delete project', danger: true, onSelect: () => onDeleteProject(p) },
+                    ]} />
+                  </span>
+                </div>
+                {on && documents()}
+              </li>
+            )
+          })}
+        </ul>
+      </div>
     </aside>
   )
 }

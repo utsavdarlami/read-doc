@@ -8,6 +8,7 @@ from __future__ import annotations  # lets `list[dict]` annotations sit beside m
 
 import json
 import re
+from datetime import datetime, timezone
 import sqlite3
 from pathlib import Path
 
@@ -15,14 +16,15 @@ from pathlib import Path
 # ("pdf:page:index"), file URLs, citations and the client's state all hold these ids, so a reused one would
 # silently point them at a different thing.
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS projects (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS projects (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created TEXT);  -- UTC 'YYYY-MM-DD HH:MM:SS'
 CREATE TABLE IF NOT EXISTS pdfs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   project_id INTEGER NOT NULL REFERENCES projects(id),
   name TEXT NOT NULL,
   pages INTEGER NOT NULL,
   done INTEGER NOT NULL DEFAULT 0,  -- segmented pages 1..done
-  error TEXT
+  error TEXT,
+  created TEXT  -- when it was uploaded, UTC
 );
 CREATE TABLE IF NOT EXISTS blocks (
   id TEXT PRIMARY KEY,  -- "pdf:page:index", index = reading order within the page
@@ -82,6 +84,7 @@ class Library:
             for table in ("projects", "pdfs", "annotations"):
                 self._autoincrement(con, table)
             con.executescript(SCHEMA)  # creates what's missing, including indexes dropped by a rebuild
+            self._add_created(con)
         finally:
             con.close()
 
@@ -107,6 +110,20 @@ class Library:
         finally:
             con.execute("PRAGMA foreign_keys = ON")
 
+    def _add_created(self, con: sqlite3.Connection) -> None:
+        """Adds `created` to projects and pdfs made before it existed. Old PDFs take their file's modified time,
+        old projects their first PDF's, so the home page's "last activity" is right for them too."""
+        with con:
+            for table in ("projects", "pdfs"):  # fixed names, never user input
+                if "created" not in {r[1] for r in con.execute(f"PRAGMA table_info({table})")}:
+                    con.execute(f"ALTER TABLE {table} ADD COLUMN created TEXT")
+            for (pdf_id,) in con.execute("SELECT id FROM pdfs WHERE created IS NULL").fetchall():
+                path = self.pdf_path(pdf_id)
+                if path.exists():
+                    when = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+                    con.execute("UPDATE pdfs SET created = ? WHERE id = ?", (when, pdf_id))
+            con.execute("UPDATE projects SET created = (SELECT MIN(created) FROM pdfs WHERE project_id = projects.id) WHERE created IS NULL")
+
     def connect(self) -> sqlite3.Connection:
         # check_same_thread=False: FastAPI may open a request's connection on one worker thread and use it
         # on another. Each connection is still used by one request or one segmenter at a time.
@@ -124,20 +141,28 @@ class ProjectRepo:
         self.con = con
 
     def list(self) -> list[dict]:
-        """Every project, with how many documents it holds and how many annotations those papers have."""
-        return [dict(r) for r in self.con.execute("""
-            SELECT p.id, p.name,
-              (SELECT COUNT(*) FROM pdfs d WHERE d.project_id = p.id) AS documents,
-              (SELECT COUNT(*) FROM annotations a JOIN pdfs d ON d.id = a.pdf_id WHERE d.project_id = p.id) AS notes
-            FROM projects p ORDER BY p.id""")]
+        """Every project, with how many documents it holds, how many annotations those have, and `active`: the
+        latest of its creation, an upload and an annotation (UTC, or None if none of them has a time)."""
+        return [dict(r) for r in self.con.execute(f"{self.SELECT} ORDER BY p.id")]
+
+    # MAX() of several values is NULL if any is, so missing times count as '' and an all-empty result as NULL.
+    SELECT = """
+        SELECT p.id, p.name, p.created,
+          (SELECT COUNT(*) FROM pdfs d WHERE d.project_id = p.id) AS documents,
+          (SELECT COUNT(*) FROM annotations a JOIN pdfs d ON d.id = a.pdf_id WHERE d.project_id = p.id) AS notes,
+          NULLIF(MAX(COALESCE(p.created, ''),
+            COALESCE((SELECT MAX(d.created) FROM pdfs d WHERE d.project_id = p.id), ''),
+            COALESCE((SELECT MAX(a.created) FROM annotations a JOIN pdfs d ON d.id = a.pdf_id WHERE d.project_id = p.id), '')
+          ), '') AS active
+        FROM projects p"""
 
     def get(self, project_id: int) -> dict | None:
-        row = self.con.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+        row = self.con.execute(f"{self.SELECT} WHERE p.id = ?", (project_id,)).fetchone()
         return dict(row) if row else None
 
     def create(self, name: str) -> dict:
-        cur = self.con.execute("INSERT INTO projects (name) VALUES (?)", (name,))
-        return {"id": cur.lastrowid, "name": name, "documents": 0, "notes": 0}
+        cur = self.con.execute("INSERT INTO projects (name, created) VALUES (?, CURRENT_TIMESTAMP)", (name,))
+        return self.get(cur.lastrowid)
 
     def rename(self, project_id: int, name: str) -> None:
         self.con.execute("UPDATE projects SET name = ? WHERE id = ?", (name, project_id))
@@ -161,9 +186,9 @@ class PdfRepo:
 
     def create(self, project_id: int, name: str, pages: int) -> dict:
         cur = self.con.execute(
-            "INSERT INTO pdfs (project_id, name, pages) VALUES (?, ?, ?)", (project_id, name, pages)
+            "INSERT INTO pdfs (project_id, name, pages, created) VALUES (?, ?, ?, CURRENT_TIMESTAMP)", (project_id, name, pages)
         )
-        return {"id": cur.lastrowid, "project_id": project_id, "name": name, "pages": pages, "done": 0, "error": None}
+        return self.get(cur.lastrowid)
 
     def ids(self, project_id: int) -> list[int]:
         return [r[0] for r in self.con.execute("SELECT id FROM pdfs WHERE project_id = ?", (project_id,))]

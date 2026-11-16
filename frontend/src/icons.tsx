@@ -29,3 +29,19 @@ export const NoteIcon = () => (
 export const ChevronUpIcon = () => <Svg><path d="M4 10l4-4 4 4" /></Svg>
 export const ChevronDownIcon = () => <Svg><path d="M4 6l4 4 4-4" /></Svg>
 export const TrashIcon = () => <Svg><path d="M3 4.5h10M6.5 4.5V3c0-.3.2-.5.5-.5h2c.3 0 .5.2.5.5v1.5M4.5 4.5l.6 8.1c0 .5.5.9 1 .9h3.8c.5 0 1-.4 1-.9l.6-8.1" /></Svg>
+export const SearchIcon = () => <Svg><circle cx="7" cy="7" r="4.25" /><path d="M10.2 10.2 13.5 13.5" /></Svg>
+export const UploadIcon = () => (
+  <Svg><path d="M9.5 1.8H4.3c-.6 0-1.1.5-1.1 1.1v10.2c0 .6.5 1.1 1.1 1.1h7.4c.6 0 1.1-.5 1.1-1.1V5.1z" /><path d="M9.5 1.8v3.3h3.3" /><path d="M8 12V7.6M6.2 9.4 8 7.6l1.8 1.8" /></Svg>
+)
+export const FolderIcon = () => <Svg><path d="M1.8 4.2c0-.7.5-1.2 1.2-1.2h3l1.5 1.6h5.5c.7 0 1.2.5 1.2 1.2v6.2c0 .7-.5 1.2-1.2 1.2H3c-.7 0-1.2-.5-1.2-1.2z" /></Svg>
+export const SidebarIcon = () => <Svg><rect x="2" y="2.75" width="12" height="10.5" rx="1.75" /><path d="M6.25 2.75v10.5" /></Svg>
+export const HomeIcon = () => <Svg><path d="M2.5 7 8 2.5 13.5 7v5.8c0 .4-.3.7-.7.7H9.8V10H6.2v3.5H3.2c-.4 0-.7-.3-.7-.7z" /></Svg>
+/** The app's mark: a page with lines of text, one of them highlighted. Follows the theme's ink and highlighter. */
+export const BrandMark = () => (
+  <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" focusable="false">
+    <rect width="22" height="22" rx="6" fill="var(--fg)" />
+    <rect x="5" y="6" width="12" height="2" rx="1" fill="var(--bg)" opacity="0.55" />
+    <rect x="4.5" y="9.5" width="13" height="3" rx="1" fill="var(--hl)" />
+    <rect x="5" y="14" width="8" height="2" rx="1" fill="var(--bg)" opacity="0.55" />
+  </svg>
+)
