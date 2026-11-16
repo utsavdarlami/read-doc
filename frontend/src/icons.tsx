@@ -39,9 +39,9 @@ export const HomeIcon = () => <Svg><path d="M2.5 7 8 2.5 13.5 7v5.8c0 .4-.3.7-.7
 /** The app's mark: a page with lines of text, one of them highlighted. Follows the theme's ink and highlighter. */
 export const BrandMark = () => (
   <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" focusable="false">
-    <rect width="22" height="22" rx="6" fill="var(--fg)" />
-    <rect x="5" y="6" width="12" height="2" rx="1" fill="var(--bg)" opacity="0.55" />
-    <rect x="4.5" y="9.5" width="13" height="3" rx="1" fill="var(--hl)" />
-    <rect x="5" y="14" width="8" height="2" rx="1" fill="var(--bg)" opacity="0.55" />
+    <rect width="22" height="22" rx="6" fill="var(--primary)" />
+    <rect x="5" y="6" width="12" height="2" rx="1" fill="var(--on-primary)" opacity="0.45" />
+    <rect x="4.5" y="9.5" width="13" height="3" rx="1" fill="var(--on-primary)" />
+    <rect x="5" y="14" width="8" height="2" rx="1" fill="var(--on-primary)" opacity="0.45" />
   </svg>
 )

@@ -5,6 +5,7 @@
   --bg-reader: #efeff0;
   --fg: #18181b;
   --muted: #6b6b73;
+  --faint: #a1a1aa;
   --border: #e4e4e7;
   --chip: #efeff1;
   --hover: #0000000a;
@@ -54,6 +55,7 @@
   --bg-reader: #111113;
   --fg: #ececec;
   --muted: #9a9a9a;
+  --faint: #63636b;
   --border: #2a2a2e;
   --chip: #26262a;
   --hover: #ffffff0f;
@@ -217,7 +219,7 @@ kbd {
 .navItem[aria-current='page'] svg { color: var(--fg); }
 .navItem:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--primary); }
 .sideScroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 12px; }
-.sideLabel { padding: 14px 10px 6px; font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: 0.01em; }
+.sideLabel { padding: 14px 10px 6px; font-size: 12px; font-weight: 500; color: var(--faint); letter-spacing: 0.01em; }
 .sideNone { margin: 0; padding: 4px 10px; font-size: 13.5px; color: var(--muted); }
 .projectNav { list-style: none; margin: 0; padding: 0; }
 .navRow { position: relative; display: flex; align-items: center; }
@@ -325,7 +327,7 @@ kbd {
 .homeInner { width: 100%; max-width: 1080px; margin: 0 auto; padding: 56px 40px 72px; }
 .homeHero h1 { margin: 0; font-size: 34px; font-weight: 400; letter-spacing: -0.03em; line-height: 1.15; }
 .homeHero p { margin: 8px 0 0; font-size: 14.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.faint { color: var(--muted); opacity: 0.6; }
+.faint { color: var(--faint); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Toolbar: search, sort, new. */
@@ -348,7 +350,8 @@ kbd {
 .projectName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .projectMark {
   flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px;
-  background: var(--hl); color: var(--hl-ink); font-size: 13px; font-weight: 500;
+  background: var(--chip); color: var(--fg); font-size: 13px; font-weight: 500;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 70%, transparent);
 }
 .projectGrid { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .projectCard {
