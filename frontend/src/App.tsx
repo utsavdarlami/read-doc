@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+// The legacy build: same API, plus polyfills for browsers a year or two old (the modern one needs e.g.
+// Map.prototype.getOrInsertComputed, and pages with images, like scanned receipts, render blank without it).
+import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import 'pdfjs-dist/web/pdf_viewer.css'
 import * as api from './api'
-import { ApiError, finished, documentName, status, type Annotation, type Block, type Color, type Pdf, type Project, type Rect } from './api'
+import { ApiError, DOCUMENT_TYPES, draggingFiles, droppedFiles, finished, documentName, isDocumentFile, status, type Annotation, type Block, type Color, type Pdf, type Project, type Rect } from './api'
 import { annotationY, blockSelection, byReadingOrder, regionSelection, textSelection, type Pending } from './annotate'
 import { CloseIcon, MoonIcon, SidebarIcon, SunIcon } from './icons'
 import { Home } from './Home'
@@ -107,6 +109,14 @@ export default function App() {
   }, [])
 
   useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
+
+  // A file dropped where React's handlers don't reach (or missed by them) must never replace the app with the file.
+  useEffect(() => {
+    const guard = (e: DragEvent) => { if (e.dataTransfer && draggingFiles(e.dataTransfer)) e.preventDefault() }
+    addEventListener('dragover', guard)
+    addEventListener('drop', guard)
+    return () => { removeEventListener('dragover', guard); removeEventListener('drop', guard) }
+  }, [])
   const toggleTheme = () => setTheme(t => {
     const next = t === 'ink' ? 'marginalia' : 'ink'
     store('theme', next)
@@ -395,7 +405,7 @@ export default function App() {
       }
       case 'renamePdf': {
         const { pdf } = dialog
-        return <NameDialog title="Rename document" description="Only the name shown here changes; the PDF stays as it is." initial={documentName(pdf.name)} submitLabel="Rename" busyLabel="Renaming…"
+        return <NameDialog title="Rename document" description="Only the name shown here changes; the file stays as it is." initial={documentName(pdf.name)} submitLabel="Rename" busyLabel="Renaming…"
           failure="Couldn't rename the document. Check that the backend is running, then try again."
           onSubmit={name => renamePdf(pdf, name)} onClose={close} />
       }
@@ -404,19 +414,19 @@ export default function App() {
         return <ConfirmDialog title={`Delete “${documentName(pdf.name)}”?`} confirmLabel="Delete document" busyLabel="Deleting…"
           failure="Couldn't delete the document. Check that the backend is running, then try again."
           onConfirm={() => deletePdf(pdf)} onClose={close}>
-          <p>This removes the PDF and its blocks from the project. This can't be undone.</p>
+          <p>This removes the document and its blocks from the project. This can't be undone.</p>
         </ConfirmDialog>
       }
     }
   }
 
   function upload(files: File[]) {
-    const pdfFiles = files.filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name))
-    const skipped = files.length - pdfFiles.length
-    if (skipped) setNotice({ kind: 'info', text: `Skipped ${skipped} ${skipped === 1 ? "file that isn't a PDF" : "files that aren't PDFs"}.` })
+    const docs = files.filter(isDocumentFile)
+    const skipped = files.length - docs.length
+    if (skipped) setNotice({ kind: 'info', text: `Skipped ${skipped} ${skipped === 1 ? 'file' : 'files'}: only PDFs and PNG, JPEG or WebP images can be added.` })
     if (!projectId) return
     // A counter, not crypto.randomUUID: that exists only on https or localhost, and the app is also served over plain http.
-    for (const file of pdfFiles) send({ key: `upload-${++uploadCount}`, projectId, file })
+    for (const file of docs) send({ key: `upload-${++uploadCount}`, projectId, file })
   }
 
   /** Uploads one file, showing it in the list as pending until the server has stored it. */
@@ -432,12 +442,12 @@ export default function App() {
       }
     } catch (e) {
       const unreadable = e instanceof ApiError && e.status === 422
-      const error = unreadable ? 'Not a readable PDF' : e instanceof ApiError && e.status === 0 ? "Upload failed: can't reach the server" : 'Upload failed'
+      const error = unreadable ? 'Not a readable PDF or image' : e instanceof ApiError && e.status === 0 ? "Upload failed: can't reach the server" : 'Upload failed'
       setUploads(us => us.map(x => x.key === u.key ? { ...x, error, retryable: !unreadable } : x))
     }
   }
 
-  const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes('Files')
+  const hasFiles = (e: React.DragEvent) => draggingFiles(e.dataTransfer)
   const project = projects.find(p => p.id === projectId)
   const blockById = useMemo(() => new Map([...byPage.values()].flat().map(b => [b.id, b])), [byPage])
   const marksByPage = useMemo(() => {
@@ -485,8 +495,10 @@ export default function App() {
       className={'app' + (notesShown ? ' withNotes' : '') + (libraryOpen ? '' : ' noLibrary')}
       onDragEnter={e => { if (hasFiles(e)) { dragDepth.current++; setDragging(true) } }}
       onDragLeave={e => { if (hasFiles(e) && --dragDepth.current <= 0) { dragDepth.current = 0; setDragging(false) } }}
-      onDragOver={e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = project ? 'copy' : 'none' } }}
-      onDrop={e => { e.preventDefault(); dragDepth.current = 0; setDragging(false); upload([...e.dataTransfer.files]) }}
+      // dropEffect is left to the browser inside a project: forcing 'copy' refuses drags that only offer 'move',
+      // which some file managers do, and then no drop event fires at all.
+      onDragOver={e => { if (hasFiles(e)) { e.preventDefault(); if (!project) e.dataTransfer.dropEffect = 'none' } }}
+      onDrop={e => { e.preventDefault(); dragDepth.current = 0; setDragging(false); upload(droppedFiles(e.dataTransfer)) }}
     >
       {libraryOpen && <Library
           isHome={isHome} onHome={() => go({})}
@@ -567,7 +579,7 @@ export default function App() {
                 <button className="pill primary" onClick={() => go({ projectId })}>Back to {project?.name}</button>
               </> : <>
                 <h1>Open a document</h1>
-                <p>Drop PDFs anywhere, or use <em>Upload PDFs</em>. Each document is segmented once, on upload, and its blocks are stored.</p>
+                <p>Drop PDFs or images anywhere, or use <em>Add documents</em>. Each document is segmented once, on upload, and its blocks are stored; text in images is read with OCR.</p>
               </>}
             </div>
           )}
@@ -603,7 +615,7 @@ export default function App() {
           <div className="dropCard">
             {project ? <>
               <strong>Drop to upload</strong>
-              <span>PDFs go into {project.name}</span>
+              <span>PDFs and images go into {project.name}</span>
             </> : <>
               <strong>{projects.length ? 'Open a project first' : 'Create a project first'}</strong>
               <span>Documents are uploaded into a project.</span>
@@ -612,7 +624,7 @@ export default function App() {
         </div>
       )}
 
-      <input ref={fileRef} type="file" accept="application/pdf" multiple hidden
+      <input ref={fileRef} type="file" accept={DOCUMENT_TYPES} multiple hidden
         onChange={e => { upload([...e.target.files ?? []]); e.target.value = '' }} />
       {renderDialog()}
 

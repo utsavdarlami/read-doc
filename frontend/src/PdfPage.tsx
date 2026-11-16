@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { TextLayer, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist'
+import { TextLayer, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { Annotation, Block, Rect } from './api'
 import { annotationAt, blockAt } from './annotate'
 

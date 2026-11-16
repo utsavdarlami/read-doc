@@ -107,7 +107,7 @@ export function Home(props: Props) {
           <div className="homeEmpty">
             <span className="homeEmptyIcon" aria-hidden="true"><UploadIcon /></span>
             <h2>Create your first project</h2>
-            <p>Group the documents you read together, a literature review or a month of receipts, then upload PDFs into it.</p>
+            <p>Group the documents you read together, a literature review or a month of receipts, then add PDFs or images into it.</p>
             <button className="pill primary" onClick={onNew}><PlusIcon /> New project <kbd>N</kbd></button>
           </div>
         ) : <>

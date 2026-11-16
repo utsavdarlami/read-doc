@@ -91,6 +91,28 @@ def test_upload_segments_in_background_with_unique_ids(tmp_path, monkeypatch):
         assert c.get(f"/pdfs/{pdf['id']}/file").content.startswith(b"%PDF")
 
 
+def image(fmt: str, mode="RGB", size=(850, 1100), **save) -> bytes:
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new(mode, size, "white" if mode == "RGB" else (0, 0, 0, 0)).save(buf, fmt, **save)
+    return buf.getvalue()
+
+
+def test_images_are_stored_as_one_page_pdfs(tmp_path, monkeypatch):
+    monkeypatch.setattr(api, "library", Library(tmp_path))
+    monkeypatch.setattr(segmenter, "start", lambda *a: None)
+    with TestClient(api.app) as c:
+        pid = c.post("/projects", json={"name": "Receipts"}).json()["id"]
+        for name, data in [("r.png", image("PNG", "RGBA")), ("r.jpg", image("JPEG")), ("r.webp", image("WEBP"))]:
+            pdf = c.post(f"/projects/{pid}/pdfs", files={"file": (name, data)}).json()
+            assert (pdf["name"], pdf["pages"]) == (name, 1)
+            res = c.get(f"/pdfs/{pdf['id']}/file")
+            assert res.content.startswith(b"%PDF") and 'filename="r.pdf"' in res.headers["content-disposition"]
+            page = pypdfium2.PdfDocument(res.content)[0]
+            assert [round(x) for x in page.get_size()] == [612, 792]  # 850px over 8.5in: letter-sized
+        assert c.post(f"/projects/{pid}/pdfs", files={"file": ("r.gif", image("GIF"))}).status_code == 422
+
+
 def wait_finished(c, pdf_id):
     for _ in range(100):
         res = c.get(f"/pdfs/{pdf_id}/blocks").json()

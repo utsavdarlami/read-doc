@@ -110,7 +110,7 @@ export function Library({
         ))}
 
         <li>
-          <button className="addDocs" onClick={onUpload} title="Or drop PDFs anywhere on the page">
+          <button className="addDocs" onClick={onUpload} title="PDFs or PNG, JPEG and WebP images. Or drop them anywhere on the page">
             <PlusIcon /><span>Add documents</span>
           </button>
         </li>

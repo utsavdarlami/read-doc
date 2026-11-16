@@ -2,7 +2,7 @@
 
 A document reader for your browser that understands how each document is built.
 
-Drop in a stack of PDFs and it splits every page into its parts: headings, paragraphs, figures, tables and equations. You can then read, highlight, take notes in the margin, and jump around a document by its sections. Every passage has a permanent address, so you can link straight to a sentence or have Claude read, search and quote your library for you.
+Drop in a stack of PDFs, or photos and scans of receipts, and it splits every page into its parts: headings, paragraphs, figures, tables and equations. You can then read, highlight, take notes in the margin, and jump around a document by its sections. Every passage has a permanent address, so you can link straight to a sentence or have Claude read, search and quote your library for you.
 
 It works well with research papers today. Next come receipts, invoices and other financial documents, with extraction, analysis and generated results built on the same blocks.
 
@@ -10,7 +10,7 @@ Everything runs on your own machine. Your documents, notes and the AI models tha
 
 ## What you can do
 
-- **Organise documents into projects.** A project is a set of documents you work on together: a literature review, a course, a month of expenses. Drag PDFs onto the page to add them.
+- **Organise documents into projects.** A project is a set of documents you work on together: a literature review, a course, a month of expenses. Drag PDFs or images onto the page to add them.
 - **See how each document is built.** Every page is split into labelled blocks (title, heading, paragraph, figure, table, equation, reference…), each outlined in its own colour. Turn the outlines off with **Blocks** when you just want to read.
 - **Highlight and underline.** Select text, click a block (Shift-click to add more), or Alt-drag a box around part of a figure. Pick one of four colours, underline it, or add a note.
 - **Write notes in the margin.** Notes line up beside the passage they belong to. Switch to **List** to see every highlight in reading order (filter by colour, or show only those with notes), or to **Outline** to jump between sections.
@@ -46,7 +46,7 @@ The first time a document is processed, the backend downloads its AI models (abo
 
 ### Adding documents
 
-Drop PDFs anywhere on the page, or use **Upload PDFs** in the sidebar. Each document is processed once, a few pages at a time, and its progress shows in the sidebar. You can start reading straight away: blocks appear on the pages as they're found. If processing stops partway, **Retry** picks up where it left off.
+Drop PDFs anywhere on the page, or use **Add documents** in the sidebar. PNG, JPEG and WebP images (a photographed receipt, a scan) work too: each becomes a one-page document, and its text is read with OCR. Each document is processed once, a few pages at a time, and its progress shows in the sidebar. You can start reading straight away: blocks appear on the pages as they're found. If processing stops partway, **Retry** picks up where it left off.
 
 ### Highlights and notes
 

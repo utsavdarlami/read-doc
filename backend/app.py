@@ -1,5 +1,6 @@
 """Document Reader API: projects of PDFs, segmented once on upload with docling and stored in SQLite."""
 
+import io
 import logging
 import os
 import sqlite3
@@ -8,6 +9,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import pypdfium2
+from PIL import Image, ImageOps, UnidentifiedImageError
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -149,10 +151,34 @@ def list_pdfs(project_id: int, con: Con):
     return PdfRepo(con).list(project_id)
 
 
+IMAGE_FORMATS = {"PNG", "JPEG", "WEBP"}
+
+
+def image_to_pdf(data: bytes) -> bytes:
+    """A one-page PDF of a PNG, JPEG or WebP (a receipt, a scan), so every document is stored and segmented the same
+    way; docling OCRs its text. Photos are turned upright and transparency goes white."""
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            if im.format not in IMAGE_FORMATS:
+                raise HTTPException(422, f"not a PDF or a PNG, JPEG or WebP image (got {im.format})")
+            im = ImageOps.exif_transpose(im)
+            if im.mode in ("RGBA", "LA", "P"):
+                im = im.convert("RGBA")
+                im = Image.alpha_composite(Image.new("RGBA", im.size, "white"), im)
+            buf = io.BytesIO()
+            # Never narrower than 72 dpi nor wider than a letter page (8.5in), so the page has a sensible size.
+            im.convert("RGB").save(buf, "PDF", resolution=max(72.0, im.width / 8.5))
+            return buf.getvalue()
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as e:
+        raise HTTPException(422, "not a readable PDF or image") from e
+
+
 @app.post("/projects/{project_id}/pdfs")
 def upload_pdf(project_id: int, con: Con, file: UploadFile = File(...)):
-    """Store the PDF and start segmenting it in the background. Poll GET /pdfs/{id}/blocks for progress."""
+    """Store the PDF (or image, as a PDF) and start segmenting it in the background. Poll GET /pdfs/{id}/blocks for progress."""
     data = file.file.read()
+    if b"%PDF-" not in data[:1024]:  # where readers look for a PDF's header
+        data = image_to_pdf(data)
     try:
         pages = len(pypdfium2.PdfDocument(data))
     except pypdfium2.PdfiumError as e:
@@ -168,7 +194,8 @@ def upload_pdf(project_id: int, con: Con, file: UploadFile = File(...)):
 @app.get("/pdfs/{pdf_id}/file")
 def pdf_file(pdf_id: int, con: Con):
     pdf = get_pdf(con, pdf_id)
-    return FileResponse(library.pdf_path(pdf_id), media_type="application/pdf", filename=pdf["name"])
+    name = pdf["name"] if pdf["name"].lower().endswith(".pdf") else Path(pdf["name"]).stem + ".pdf"  # images are stored as PDFs
+    return FileResponse(library.pdf_path(pdf_id), media_type="application/pdf", filename=name)
 
 
 @app.get("/pdfs/{pdf_id}/blocks")
