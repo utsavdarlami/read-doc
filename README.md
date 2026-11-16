@@ -59,8 +59,9 @@ Drop PDFs anywhere on the page, or use **Upload PDFs** in the sidebar. Each docu
 | Save a note | Click away, or press ⌘/Ctrl + Enter |
 | Go to the next / previous highlight | `]` / `[` |
 | Clear the selection | Esc |
+| Copy a block's text | Click the block, then **Copy text** or ⌘/Ctrl + C |
 
-Clicking a block also opens a card with its text and a reference such as `@[7:5:3]`, which you can copy into your notes.
+Clicking a block also opens a card with its text and a reference such as `@[7:5:3]`. **Copy text** copies the block's text; **Copy reference** copies the reference, to paste into your notes.
 
 ### Links
 

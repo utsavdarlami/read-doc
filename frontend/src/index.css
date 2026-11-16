@@ -428,6 +428,7 @@ kbd {
 .refText.none { color: var(--muted); }
 .refFoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .refId { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.refActions { display: flex; gap: 6px; flex: none; }
 .pill.sm { gap: 6px; height: 28px; padding: 0 10px; font-size: 13px; }
 
 .zoom { position: absolute; right: 20px; display: flex; align-items: center; gap: 2px; padding: 3px; }
