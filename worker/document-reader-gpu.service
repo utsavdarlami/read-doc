@@ -1,0 +1,20 @@
+# Document Reader's GPU worker (docling + document embeddings), as a systemd user service. See README, "Worker".
+#   systemctl --user link ~/Desktop/homeServer/apps/paper-reader/worker/document-reader-gpu.service
+#   systemctl --user enable --now document-reader-gpu
+#   journalctl --user -u document-reader-gpu -f
+# Linger (loginctl enable-linger) makes it start at boot without logging in.
+
+[Unit]
+Description=Document Reader GPU worker: docling and document embeddings, jobs from Redis
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/Desktop/homeServer/apps/paper-reader/worker
+EnvironmentFile=%h/Desktop/homeServer/apps/paper-reader/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=%h/Desktop/homeServer/apps/paper-reader/worker/.venv/bin/python serve.py gpu
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -1,10 +1,11 @@
-"""Document Reader API: projects of PDFs, segmented once on upload with docling and stored in SQLite."""
+"""Document Reader API: projects of PDFs, segmented once on upload with docling (by the worker, through Redis; see
+pipeline.py) and stored in SQLite. This process is the only writer to the database."""
 
 import io
 import logging
 import os
 import sqlite3
-from contextlib import asynccontextmanager, closing
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -15,22 +16,31 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
+import pipeline
 import retrieval
-import segmenter
+import status
 from db import AnnotationRepo, BlockRepo, ChunkRepo, Library, PdfRepo, ProjectRepo
 
+# Our own loggers (pipeline, results, scheduler, ...) print through the root logger, like the workers do. uvicorn's
+# loggers keep their own handlers; its access log skips the healthcheck, which Docker calls every 30 s.
+logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+                    format="%(asctime)s %(name)s %(levelname)s %(message)s")
+logging.getLogger("uvicorn.access").addFilter(lambda record: "/health " not in record.getMessage())
+
 library = Library(Path(os.environ.get("DATA_DIR", Path(__file__).parent / "data")))
+pipe: pipeline.Pipeline  # set in lifespan
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    global pipe
     library.init()
-    with closing(library.connect()) as con:
-        unfinished = PdfRepo(con).unfinished()
-    for pdf_id in unfinished:  # resume work interrupted by a restart
-        segmenter.start(library, pdf_id)
-    segmenter.index_missing(library)  # documents segmented before search existed, or before a model change
+    pipe = pipeline.create(library)
+    # Saves results from the workers, and re-enqueues unfinished or unindexed PDFs (now and on a timer): ones
+    # interrupted by a restart, segmented before search existed, or indexed with a previous model.
+    pipe.start()
     yield
+    pipe.stop()
 
 
 app = FastAPI(title="Document Reader API", lifespan=lifespan)
@@ -97,6 +107,12 @@ def health():
     return {"ok": True}
 
 
+@app.get("/status")
+def get_status():
+    """The pipeline right now: results stream, queues, workers, dropped results, documents in progress or failed."""
+    return status.snapshot(library, pipe.r)
+
+
 @app.get("/projects")
 def list_projects(con: Con):
     return ProjectRepo(con).list()
@@ -137,11 +153,14 @@ def search(
     project_id: int, con: Con, q: Annotated[str, Query(min_length=1, max_length=2000)],
     pdf_id: int | None = None, limit: Annotated[int, Query(ge=1, le=50)] = 10,
 ):
-    """Chunks matching `q` by meaning and by keyword, best first, each citing its block ids. `unindexed` lists the
-    project's PDFs that search can't see yet (still segmenting or indexing, failed, or without text)."""
+    """Chunks matching `q` by meaning and by keyword, best first, each citing its block ids. `semantic` is false when
+    the query worker didn't answer in time and results are by keyword alone. `unindexed` lists the project's PDFs
+    that search can't see yet (still segmenting or indexing, failed, or without text)."""
     get_project(con, project_id)
+    qvec = pipe.embed_query(q)
     return {
-        "results": retrieval.search(con, project_id, q, pdf_id, limit),
+        "results": retrieval.search(con, project_id, q, qvec, pdf_id=pdf_id, limit=limit),
+        "semantic": qvec is not None,
         "unindexed": ChunkRepo(con).unindexed(retrieval.MODEL, project_id),
     }
 
@@ -175,7 +194,7 @@ def image_to_pdf(data: bytes) -> bytes:
 
 @app.post("/projects/{project_id}/pdfs")
 def upload_pdf(project_id: int, con: Con, file: UploadFile = File(...)):
-    """Store the PDF (or image, as a PDF) and start segmenting it in the background. Poll GET /pdfs/{id}/blocks for progress."""
+    """Store the PDF (or image, as a PDF) and queue it for segmenting. Poll GET /pdfs/{id}/blocks for progress."""
     data = file.file.read()
     if b"%PDF-" not in data[:1024]:  # where readers look for a PDF's header
         data = image_to_pdf(data)
@@ -183,11 +202,11 @@ def upload_pdf(project_id: int, con: Con, file: UploadFile = File(...)):
         pages = len(pypdfium2.PdfDocument(data))
     except pypdfium2.PdfiumError as e:
         raise HTTPException(422, f"not a readable PDF: {e}") from e
-    with con:  # commit before the segmenter starts, so its own connection sees the row
+    with con:  # commit before enqueueing: the database is the truth, the queue only a trigger
         get_project(con, project_id)
         pdf = PdfRepo(con).create(project_id, file.filename or "untitled.pdf", pages)
         library.pdf_path(pdf["id"]).write_bytes(data)  # inside the transaction: a failed write leaves no row
-    segmenter.start(library, pdf["id"])
+    pipe.submit(pdf["id"])  # if Redis is down, the reconciler enqueues it later
     return pdf
 
 
@@ -212,9 +231,9 @@ def retry_segment(pdf_id: int, con: Con):
     pdf = get_pdf(con, pdf_id)
     if pdf["error"] is None:
         raise HTTPException(409, "segmentation hasn't failed")
-    with con:  # commit before the segmenter starts, so it doesn't see the old error
+    with con:  # commit before enqueueing, so the pipeline doesn't see the old error
         PdfRepo(con).set_error(pdf_id, None)
-    segmenter.start(library, pdf_id)
+    pipe.retry(pdf_id)
     return {**pdf, "error": None}
 
 
@@ -229,8 +248,7 @@ def rename_pdf(pdf_id: int, body: Named, con: Con):
 
 @app.delete("/pdfs/{pdf_id}", status_code=204)
 def delete_pdf(pdf_id: int, con: Con):
-    """Delete the PDF, its blocks and its file. If it is still being segmented, the segmenter's next
-    write fails on the foreign key and it stops."""
+    """Delete the PDF, its blocks and its file. A chunk still in the worker is dropped when its result arrives."""
     with con:
         get_pdf(con, pdf_id)
         PdfRepo(con).delete(pdf_id)
@@ -285,9 +303,7 @@ def create_annotation(pdf_id: int, body: NewAnnotation, con: Con):
     if any(a.page > pdf["pages"] for a in body.anchors):
         raise HTTPException(422, "anchor page is past the end of the pdf")
     with con:
-        return AnnotationRepo(con).create(
-            pdf_id, body.kind, body.color, body.note, body.quote, [a.model_dump() for a in body.anchors]
-        )
+        return AnnotationRepo(con).create(pdf_id, body.model_dump())
 
 
 @app.patch("/annotations/{annotation_id}")

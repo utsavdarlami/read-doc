@@ -1,0 +1,19 @@
+[project]
+name = "document-reader-worker"
+version = "0.1.0"
+description = "Document Reader's workers: docling and search embeddings, jobs from Redis (RQ), results to the stream pr:results"
+requires-python = ">=3.12"
+dependencies = [
+    "docling>=2.148.0",
+    "numpy>=2.5.5",
+    "redis>=5",
+    "rq>=2",
+    "sentence-transformers>=6.3.0",
+    "torchvision>=0.29.2",  # the embedder's processor needs it
+]
+
+[dependency-groups]
+dev = [
+    "fakeredis>=2.41.0",
+    "pytest>=9.2.0",
+]

@@ -1,0 +1,15 @@
+# Serves the built app and forwards /api/* to the backend container. HTTPS and hostnames are the job of the
+# server-wide proxy in front of this, so this listens on plain :80.
+:80 {
+	handle_path /api/* {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		root * /srv
+		encode gzip zstd
+		# Client-side routes (/projects/1/documents/7) all load index.html.
+		try_files {path} /index.html
+		file_server
+	}
+}

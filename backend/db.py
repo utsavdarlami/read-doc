@@ -80,7 +80,7 @@ class Library:
         (self.dir / "pdfs").mkdir(parents=True, exist_ok=True)
         con = self.connect()
         try:
-            con.execute("PRAGMA journal_mode = WAL")  # readers poll while the segmenter writes
+            con.execute("PRAGMA journal_mode = WAL")  # readers poll while the results consumer writes
             for table in ("projects", "pdfs", "annotations"):
                 self._autoincrement(con, table)
             con.executescript(SCHEMA)  # creates what's missing, including indexes dropped by a rebuild
@@ -126,7 +126,7 @@ class Library:
 
     def connect(self) -> sqlite3.Connection:
         # check_same_thread=False: FastAPI may open a request's connection on one worker thread and use it
-        # on another. Each connection is still used by one request or one segmenter at a time.
+        # on another. Each connection is still used by one request or one pipeline task at a time.
         con = sqlite3.connect(self.dir / "library.db", timeout=30, check_same_thread=False)
         con.row_factory = sqlite3.Row
         con.execute("PRAGMA foreign_keys = ON")
@@ -253,12 +253,15 @@ class AnnotationRepo:
         row = self.con.execute("SELECT * FROM annotations WHERE id = ?", (annotation_id,)).fetchone()
         return self._row(row) if row else None
 
-    def create(self, pdf_id: int, kind: str, color: str, note: str, quote: str, anchors: list[dict]) -> dict:
+    def create(self, pdf_id: int, fields: dict) -> dict:
+        """Add an annotation from {kind, color, note, quote, anchors}. It sorts by its topmost rect on its first page."""
+        anchors = fields["anchors"]
         page = min(a["page"] for a in anchors)
         top = min(r[1] for a in anchors if a["page"] == page for r in a["rects"])
         cur = self.con.execute(
-            "INSERT INTO annotations (pdf_id, kind, color, note, quote, anchors, page, top) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (pdf_id, kind, color, note, quote, json.dumps(anchors), page, top),
+            "INSERT INTO annotations (pdf_id, kind, color, note, quote, anchors, page, top) "
+            "VALUES (:pdf_id, :kind, :color, :note, :quote, :anchors, :page, :top)",
+            {**fields, "pdf_id": pdf_id, "anchors": json.dumps(anchors), "page": page, "top": top},
         )
         return self.get(cur.lastrowid)
 

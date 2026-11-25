@@ -20,27 +20,69 @@ Everything runs on your own machine. Your documents, notes and the AI models tha
 
 ## Getting started
 
-You need [uv](https://docs.astral.sh/uv/) (which installs Python 3.12+ for you) and [Node.js](https://nodejs.org/) 20.19+ or 22.12+.
+You need [uv](https://docs.astral.sh/uv/) (which installs Python 3.12+ for you), [Node.js](https://nodejs.org/) 20.19+ or 22.12+, and Docker (for Redis).
 
-Start the backend, which stores and processes your documents:
+The AI work happens in two **workers**, which take jobs from a Redis queue: the **GPU worker** segments documents with docling and embeds them for search, and the **query worker** embeds search queries (on the CPU, so a search never waits behind a document). The backend loads no models: it stores your documents, serves the app and saves what the workers send back.
 
-```bash
-cd backend
-uv sync
-uv run uvicorn app:app --port 8000
-```
+1. Create `.env` with a Redis password, then start Redis:
 
-Then, in a second terminal, start the app:
+   ```bash
+   cp .env.example .env        # then set REDIS_PASSWORD to a long random string
+   docker compose up -d redis
+   ```
 
-```bash
-cd frontend
-npm install
-npm run dev
-```
+2. Start the two workers, each in its own terminal (the GPU worker uses the CPU if PyTorch sees no GPU):
+
+   ```bash
+   cd worker
+   uv sync
+   uv run --env-file ../.env python serve.py gpu      # and in another terminal: ... python serve.py query
+   ```
+
+3. In another terminal, start the backend:
+
+   ```bash
+   cd backend
+   uv sync
+   uv run --env-file ../.env uvicorn app:app --port 8000
+   ```
+
+4. In another terminal, start the app:
+
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
 
 Open **http://localhost:5173**, create a project, and drop in a PDF.
 
-The first time a document is processed, the backend downloads its AI models (about 1.5 GB). After that it works offline. A GPU is used if PyTorch can see one, but isn't required.
+The first time they start, the workers download docling's models and the search model (about 1.5 GB). After that it works offline. Uploads are accepted while a worker or Redis is down and are processed once they're back; while the query worker is down, search finds passages by keyword only.
+
+### Or run it with Docker
+
+To run it as a background service on a home server, use [Docker Compose](https://docs.docker.com/compose/) for Redis, the backend and the app, and run the two workers on the host as systemd user services, where the GPU worker can use the GPU without the NVIDIA Container Toolkit:
+
+```bash
+cp .env.example .env               # set REDIS_PASSWORD
+docker compose up -d --build
+(cd worker && uv sync)
+for w in gpu query; do
+  systemctl --user link "$PWD/worker/document-reader-$w.service"
+  systemctl --user enable --now "document-reader-$w"
+done
+```
+
+Open **http://localhost:8080**. From your other devices, over Tailscale only: `sudo tailscale serve --bg --http 8080 http://127.0.0.1:8080` once (and `--http 9181 http://127.0.0.1:9181` for the job dashboard), then `http://<your-machine>:8080`. Every port is published on 127.0.0.1 only: Docker skips the host firewall, so `0.0.0.0` would reach the LAN, and over IPv6 possibly the internet. Everything starts with the machine and restarts if it crashes; the workers need `loginctl enable-linger` to start at boot without logging in.
+
+- **Four containers.** `redis` holds the job queues and the results stream; `backend` runs the API (a small image: no models); `web` serves the built app and forwards `/api/*` to the backend, so the app needs only one port; `rq-dashboard` shows the queues (below).
+- **Two workers on the host.** `worker/` has its own environment with docling, the embedder and CUDA PyTorch. The workers read PDFs from `backend/data/pdfs/` and send results through Redis; only the backend writes the database. The unit files assume the repo is at `~/Desktop/homeServer/apps/paper-reader`; edit their paths if not. Logs: `journalctl --user -u document-reader-gpu -f` (or `-query`).
+- **Your data stays where it was.** The library is `backend/data/`, shared with a local run, and the workers keep their models in `~/.cache/huggingface`. Don't run both at once: stop one before starting the other.
+- **The MCP server still works.** The backend is also published on `localhost:8000`, as before. Redis is on `localhost:6379`, never on the network.
+- **Pipeline status:** `curl -s localhost:8000/status | python3 -m json.tool`, or `http://<your-machine>:8080/api/status` from another device: the results stream (`undelivered`: not yet read; `pending`: read but not saved, and how old), queue depths, workers, the last results the API dropped and why, and documents in progress or failed. Backend logs: `docker compose logs -f backend` (`LOG_LEVEL=DEBUG` for more).
+- **Job dashboard:** http://localhost:9181, or `:9181` on the tailnet (rq-dashboard) shows the `gpu` and `query` queues, the workers, and failed jobs with their tracebacks. Local only: it can delete and requeue jobs.
+
+After changing the code, run `docker compose up -d --build` again, or `systemctl --user restart document-reader-gpu document-reader-query` for the workers. Logs: `docker compose logs -f`.
 
 ## Using it
 
@@ -116,13 +158,13 @@ The app works from any device that can reach your machine, e.g. over [Tailscale]
 
 - `frontend/`: React, TypeScript and Vite. pdf.js draws the pages and handles text selection; blocks and highlights are drawn on top.
 - `backend/`: FastAPI, [docling](https://github.com/docling-project/docling) and SQLite.
-  - Uploading a PDF stores it and segments it in the background, 10 pages at a time.
-  - Once segmented, it's indexed for search with a local embedding model (EmbeddingGemma 2) plus SQLite full-text search; results merge both rankings.
+  - Uploading a PDF stores it and queues it (Redis + RQ). The worker segments it 10 pages per job and adds each result to the Redis Stream `pr:results`; the backend's `db-writer` consumer saves it, then queues the next chunk, so several uploads take turns. A reconciler re-queues anything unfinished, so nothing is lost if Redis, a worker or the backend restarts. Backend: `scheduler.py` (what each PDF needs next), `results.py` (saving what the workers send), `jobqueue.py` (queue, stream and job names), `pipeline.py` (wiring and background loops). Worker: `jobs.py` (docling), `embedder.py`, `results.py` (the stream), `serve.py`; its tests check both sides agree on names and the model.
+  - Once segmented, it's indexed for search: the backend groups blocks into section chunks, the GPU worker embeds the new ones with a local model (EmbeddingGemma 2), and SQLite full-text search covers keywords; results merge both rankings. Each query is embedded by the query worker; if it doesn't answer within 2 seconds, search ranks by keyword alone and says so (`"semantic": false`).
   - Block ids are `pdf:page:index` and never change, so links, notes and citations stay valid.
 - `backend/mcp_server.py`: the MCP server. It talks to the backend over HTTP and declares its own dependencies.
 
 Main API routes: `GET/POST /projects`, `GET/POST /projects/{id}/pdfs`, `GET /projects/{id}/search?q=`, `GET /pdfs/{id}/blocks`, `GET /pdfs/{id}/file`, `GET/POST /pdfs/{id}/annotations`, `PATCH/DELETE /annotations/{id}`. Interactive docs are at http://localhost:8000/docs while the backend runs.
 
-Run the tests with `cd backend && uv run pytest`.
+Run the tests with `cd backend && uv run pytest` and `cd worker && uv run pytest` (Redis is faked; nothing needs to be running).
 
 [NOTES.md](NOTES.md) records how things work and why; [IDEAS.md](IDEAS.md) holds the roadmap.

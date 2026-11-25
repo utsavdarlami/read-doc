@@ -18,6 +18,7 @@ backend on another PC: DOCUMENT_READER_API=http://that-pc:8000.
 
 import logging
 import os
+from typing import Any
 from collections import defaultdict
 
 import httpx
@@ -51,18 +52,19 @@ DESTRUCTIVE = ToolAnnotations(read_only_hint=False, destructive_hint=True, open_
 COLORS, KINDS = ("yellow", "green", "blue", "pink"), ("highlight", "underline")
 
 
-def call(method: str, path: str, params: dict | None = None, body: dict | None = None) -> dict | list | None:
+def call(method: str, path: str, params: dict | None = None, body: dict | None = None) -> Any:
     try:
         res = client.request(method, path, params={k: v for k, v in (params or {}).items() if v is not None}, json=body)
     except httpx.HTTPError as e:
         raise ToolError(f"Can't reach the Document Reader backend at {API}: {e}") from e
-    if res.status_code >= 400:
+    if res.is_error:
         detail = res.json().get("detail") if res.headers.get("content-type", "").startswith("application/json") else res.text
         raise ToolError(f"{path}: {detail or res.status_code}")
     return res.json() if res.content else None
 
 
-def get(path: str, **params) -> dict | list:
+def get(path: str, **params) -> Any:
+    """The parsed JSON of a GET; its shape depends on the endpoint."""
     return call("GET", path, params)
 
 
@@ -177,6 +179,9 @@ def search(query: str, project_id: int, doc_id: int | None = None, limit: int = 
     out = []
     for n, r in enumerate(res["results"], 1):
         out.append(f"#{n} {r['pdf_name']} (doc {r['pdf_id']}), p{r['page']}, blocks {', '.join(r['block_ids'])}\n{r['text']}")
+    if not res.get("semantic", True):
+        out.append("(Keyword matches only: the search model isn't available right now, so passages that say the same "
+                   "thing in other words were missed. Try again shortly, or search with the exact terms.)")
     if res["unindexed"]:
         out.append(f"(Not searchable yet: doc {', '.join(map(str, res['unindexed']))}, still segmenting, indexing or failed.)")
     return "\n\n".join(out) or "No matches."

@@ -1,0 +1,71 @@
+# Document Reader: `docker compose up -d --build`, then open http://localhost:8080.
+# Needs `.env` (copy `.env.example`) and the two workers on the host (worker/, systemd user services): the containers
+# store, serve and search documents; the GPU worker segments and embeds them, the query worker embeds searches.
+# See README, "Or run it with Docker".
+name: document-reader
+
+services:
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    # Jobs (RQ) and results in transit (stream pr:results). appendonly: a restart keeps both.
+    command: ["sh", "-c", 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env (see .env.example)}
+    volumes:
+      - redis-data:/data
+    ports:
+      - "127.0.0.1:6379:6379"   # loopback only: the bridge to the worker on the host. Never 0.0.0.0.
+    healthcheck:
+      test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping | grep -q PONG']
+      interval: 10s
+      timeout: 3s
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      redis: { condition: service_healthy }
+    # Run as you, so files in backend/data stay yours and the app still runs outside Docker.
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    volumes:
+      - ./backend/data:/data    # the library: library.db + pdfs/ (the GPU worker reads pdfs/). No models in here.
+    ports:
+      - "127.0.0.1:8000:8000"   # local only: for the MCP server and /docs; the app goes through web
+
+  # RQ's queues, workers and jobs (incl. failed, with tracebacks): http://localhost:9181. Not the stream pr:results;
+  # RQ doesn't know about it. The Docker Hub image is from 2020, so build one pinned to our rq.
+  rq-dashboard:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM python:3.12-slim
+        RUN pip install --no-cache-dir rq-dashboard==0.9.1 rq==3.0.0
+    restart: unless-stopped
+    depends_on:
+      redis: { condition: service_healthy }
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    # The password is URL-quoted, so any character in it is safe in the Redis URL.
+    command:
+      - sh
+      - -c
+      - >-
+        exec rq-dashboard -b 0.0.0.0 -p 9181 -u "redis://:$$(python -c 'import os,urllib.parse as u;
+        print(u.quote(os.environ["REDIS_PASSWORD"], safe=""))')@redis:6379/0"
+    ports:
+      - "127.0.0.1:9181:9181"   # loopback only: it can delete and requeue jobs, and has no login
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on: [backend]
+    ports:
+      - "127.0.0.1:8080:80"   # loopback only; the tailnet reaches it via `tailscale serve` (README). Never 0.0.0.0:
+                              # Docker skips firewalld, and this machine has a public IPv6 address.
+
+volumes:
+  redis-data:

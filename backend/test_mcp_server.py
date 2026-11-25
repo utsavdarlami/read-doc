@@ -6,16 +6,13 @@ from fastapi.testclient import TestClient
 
 import app as api
 import mcp_server as tools
-from db import AnnotationRepo, Library
-from test_app import block, fake_embedder, seed  # noqa: F401  (fixture used by autouse)
+from db import AnnotationRepo
+from test_app import block, seed
 from mcp.server.mcpserver.exceptions import ToolError
 
 
 @pytest.fixture
-def lib(tmp_path, monkeypatch):
-    library = Library(tmp_path)
-    monkeypatch.setattr(api, "library", library)
-    library.init()
+def lib(library, monkeypatch):
     p, d = seed(library, "Vis", "Vistribute.pdf", [
         block("P:1:0", "page_header", "CHI 2019"),
         block("P:1:1", "title", "Vistribute"),
@@ -24,9 +21,9 @@ def lib(tmp_path, monkeypatch):
         block("P:2:1", "text", "Participants arranged layouts.", page=2),
         block("P:2:2", "caption", "Figure 2: Layouts.", page=2),
     ])
-    with api.library.connect() as con:
-        AnnotationRepo(con).create(d, "highlight", "green", "key claim", "We distribute views",
-                                   [{"page": 1, "block_id": f"{d}:1:2", "rects": [[0, 0.1, 1, 0.2]]}])
+    with library.connect() as con:
+        AnnotationRepo(con).create(d, {"kind": "highlight", "color": "green", "note": "key claim", "quote": "We distribute views",
+                                       "anchors": [{"page": 1, "block_id": f"{d}:1:2", "rects": [[0, 0.1, 1, 0.2]]}]})
     with TestClient(api.app) as c:
         monkeypatch.setattr(tools, "client", c)
         yield p, d

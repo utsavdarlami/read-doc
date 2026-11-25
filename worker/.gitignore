@@ -1,0 +1,7 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+.pytest_cache/
+
+# Virtual environment (its own, separate from backend/)
+.venv

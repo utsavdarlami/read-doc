@@ -1,1 +1,4 @@
 demo/
+
+# Secrets for compose and the host worker (REDIS_PASSWORD); see .env.example
+.env

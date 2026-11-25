@@ -1,0 +1,117 @@
+import importlib
+import importlib.util
+import json
+import re
+from pathlib import Path
+from types import SimpleNamespace
+
+import fakeredis
+import pytest
+from docling_core.types.doc import BoundingBox, CoordOrigin, DocItemLabel, DoclingDocument, ProvenanceItem, Size
+from rq import Queue, SimpleWorker
+
+import jobs
+import results
+
+HALF = 0.5  # any constant vector value, to check it arrives unchanged
+
+
+def fake_doc(pages: range) -> DoclingDocument:
+    """Two blocks per page: a title (bottom-left origin) and a paragraph."""
+    doc = DoclingDocument(name="t")
+    for p in pages:
+        doc.add_page(page_no=p, size=Size(width=600, height=800))
+        bbox = BoundingBox(l=60, t=760, r=300, b=720, coord_origin=CoordOrigin.BOTTOMLEFT)
+        doc.add_text(label=DocItemLabel.TITLE, text=f"T{p}", prov=ProvenanceItem(page_no=p, bbox=bbox, charspan=(0, 2)))
+        bbox = BoundingBox(l=0, t=100, r=600, b=200, coord_origin=CoordOrigin.TOPLEFT)
+        doc.add_text(label=DocItemLabel.TEXT, text=f"P{p}", prov=ProvenanceItem(page_no=p, bbox=bbox, charspan=(0, 2)))
+    doc.add_text(label=DocItemLabel.TEXT, text="no prov")  # skipped: nothing to draw
+    return doc
+
+
+def test_to_blocks_ids_and_boxes():
+    blocks = jobs.to_blocks(fake_doc(range(3, 5)), pdf_id=7)
+    assert [b["id"] for b in blocks] == ["7:3:0", "7:3:1", "7:4:0", "7:4:1"]
+    assert blocks[0]["box"] == [0.1, 0.05, 0.5, 0.1] and blocks[0]["label"] == "title"
+
+
+@pytest.fixture
+def run(tmp_path, monkeypatch):
+    """Runs one segment_chunk job through a real RQ SimpleWorker on fakeredis; returns the stream's entries."""
+    monkeypatch.setattr(jobs, "DATA_DIR", tmp_path)
+    (tmp_path / "pdfs").mkdir()
+    r = fakeredis.FakeRedis()
+
+    def run(pdf_id, start, end):
+        q = Queue("gpu", connection=r)
+        q.enqueue("jobs.segment_chunk", pdf_id, start, end)
+        SimpleWorker([q], connection=r).work(burst=True)
+        return [{k.decode(): v.decode() for k, v in f.items()} for _, f in r.xrange(results.STREAM)]
+    return run
+
+
+def test_segment_chunk_adds_blocks_to_the_stream(run, tmp_path, monkeypatch):
+    (tmp_path / "pdfs" / "7.pdf").write_bytes(b"%PDF")
+    calls = []
+    def convert(_path, page_range):
+        calls.append(page_range)
+        return SimpleNamespace(document=fake_doc(range(page_range[0], page_range[1] + 1)))
+    monkeypatch.setattr(jobs, "converter", lambda: SimpleNamespace(convert=convert))
+
+    [entry] = run(7, 11, 12)
+    assert calls == [(11, 12)]
+    assert {k: entry[k] for k in ("v", "type", "pdf_id", "start", "end")} == {"v": "1", "type": "blocks", "pdf_id": "7", "start": "11", "end": "12"}
+    assert [b["id"] for b in json.loads(entry["blocks"])] == ["7:11:0", "7:11:1", "7:12:0", "7:12:1"]
+
+
+def test_segment_chunk_reports_errors_and_skips_deleted_pdfs(run, tmp_path, monkeypatch):
+    (tmp_path / "pdfs" / "7.pdf").write_bytes(b"%PDF")
+    def convert(*_, **__):
+        raise RuntimeError("model crashed")
+    monkeypatch.setattr(jobs, "converter", lambda: SimpleNamespace(convert=convert))
+    [entry] = run(7, 1, 10)
+    assert (entry["type"], entry["error"]) == ("error", "model crashed")
+    assert len(run(8, 1, 10)) == 1  # no file for pdf 8: nothing new in the stream
+
+
+def test_embed_texts_adds_vectors_to_the_stream(monkeypatch):
+    import numpy as np
+    import embedder
+    monkeypatch.setattr(embedder, "embed", lambda texts, **_: np.full((len(texts), embedder.DIM), HALF, np.float32))
+    r = fakeredis.FakeRedis()
+    q = Queue("gpu", connection=r)
+    q.enqueue("embedder.embed_texts", 7, [("h1", "title: a | text: one"), ("h2", "title: a | text: two")])
+    job = q.enqueue("embedder.embed_query", "what")
+    SimpleWorker([q], connection=r).work(burst=True)
+
+    [(_, f)] = r.xrange(results.STREAM)
+    assert (f[b"type"], f[b"pdf_id"], f[b"model"]) == (b"embeddings", b"7", embedder.MODEL.encode())
+    assert json.loads(f[b"hashes"]) == ["h1", "h2"]
+    vecs = np.frombuffer(f[b"vecs"], np.float32).reshape(2, embedder.DIM)
+    assert (vecs == HALF).all()
+    assert np.frombuffer(job.latest_result().return_value, np.float32).shape == (embedder.DIM,)
+
+
+def backend_module(name: str):
+    """A module from ../backend, loaded by path (the backend has its own environment)."""
+    path = Path(__file__).parent.parent / "backend" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(f"backend_{name}", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_worker_and_backend_agree():
+    """The contract between the two sides, which have no shared package: same stream, same queues, job names that
+    exist here, and the same embedding model and size (stored and query vectors must match)."""
+    import embedder
+    import serve
+    queue = backend_module("jobqueue")
+    assert queue.STREAM == results.STREAM
+    assert {queue.GPU_QUEUE, queue.QUERY_QUEUE} == set(serve.QUEUES)
+    for name in (queue.SEGMENT_CHUNK, queue.EMBED_TEXTS, queue.EMBED_QUERY):
+        module, func = name.rsplit(".", 1)
+        assert callable(getattr(importlib.import_module(module), func)), name
+    retrieval = (Path(__file__).parent.parent / "backend" / "retrieval.py").read_text()  # needs the backend's db.py
+    assert re.search(r'^MODEL = "(.+)"', retrieval, re.M).group(1) == embedder.MODEL
+    assert int(re.search(r"^DIM = (\d+)", retrieval, re.M).group(1)) == embedder.DIM

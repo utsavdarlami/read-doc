@@ -2,50 +2,18 @@ import io
 import os
 import sqlite3
 from contextlib import closing
-import time
-import zlib
-from types import SimpleNamespace
 
-import numpy as np
 import pypdfium2
 import pytest
-from docling_core.types.doc import BoundingBox, CoordOrigin, DocItemLabel, DoclingDocument, ProvenanceItem, Size
 from fastapi.testclient import TestClient
 
 import app as api
+from conftest import EMBEDDED, index_now
 import retrieval
-import segmenter
-from db import ChunkRepo, Library, ProjectRepo
+import scheduler
+from db import ChunkRepo, Library, PdfRepo, ProjectRepo
 
 
-EMBEDDED: list[str] = []
-
-
-@pytest.fixture(autouse=True)
-def fake_embedder(monkeypatch):
-    """Hashed bag of words instead of the real model: texts sharing words point the same way."""
-    def embed(texts, query=False):
-        EMBEDDED.extend([] if query else texts)
-        out = np.zeros((len(texts), retrieval.DIM), dtype=np.float32)
-        for row, text in zip(out, texts):
-            for w in text.lower().split():
-                row[zlib.crc32(w.encode()) % retrieval.DIM] += 1  # stable, unlike hash(), so runs agree
-        return out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
-    EMBEDDED.clear()
-    monkeypatch.setattr(retrieval, "embed", embed)
-
-
-def fake_doc(pages: range) -> DoclingDocument:
-    """Two blocks per page: a title (bottom-left origin) and a paragraph."""
-    doc = DoclingDocument(name="t")
-    for p in pages:
-        doc.add_page(page_no=p, size=Size(width=600, height=800))
-        bbox = BoundingBox(l=60, t=760, r=300, b=720, coord_origin=CoordOrigin.BOTTOMLEFT)
-        doc.add_text(label=DocItemLabel.TITLE, text=f"T{p}", prov=ProvenanceItem(page_no=p, bbox=bbox, charspan=(0, 2)))
-        bbox = BoundingBox(l=0, t=100, r=600, b=200, coord_origin=CoordOrigin.TOPLEFT)
-        doc.add_text(label=DocItemLabel.TEXT, text=f"P{p}", prov=ProvenanceItem(page_no=p, bbox=bbox, charspan=(0, 2)))
-    doc.add_text(label=DocItemLabel.TEXT, text="no prov")  # skipped: nothing to draw
-    return doc
 
 
 def blank_pdf(pages: int) -> bytes:
@@ -57,17 +25,9 @@ def blank_pdf(pages: int) -> bytes:
     return buf.getvalue()
 
 
-def test_to_blocks_ids_and_boxes():
-    blocks = segmenter.to_blocks(fake_doc(range(3, 5)), pdf_id=7)
-    assert [b["id"] for b in blocks] == ["7:3:0", "7:3:1", "7:4:0", "7:4:1"]
-    assert blocks[0]["box"] == [0.1, 0.05, 0.5, 0.1] and blocks[0]["label"] == "title"
-
-
-def test_upload_segments_in_background_with_unique_ids(tmp_path, monkeypatch):
-    monkeypatch.setattr(api, "library", Library(tmp_path))
-    monkeypatch.setattr(segmenter, "CHUNK", 2)  # 3 pages -> chunks (1,2) and (3,3)
-    fake = SimpleNamespace(convert=lambda path, page_range: SimpleNamespace(document=fake_doc(range(page_range[0], page_range[1] + 1))))
-    monkeypatch.setattr(segmenter, "converter", lambda: fake)
+@pytest.mark.usefixtures("library")
+def test_upload_segments_through_the_queue_with_unique_ids(monkeypatch, worker):
+    monkeypatch.setattr(scheduler, "CHUNK", 2)  # 3 pages -> chunks (1,2) and (3,3)
 
     with TestClient(api.app) as c:
         project = c.post("/projects", json={"name": "Papers"}).json()
@@ -76,14 +36,11 @@ def test_upload_segments_in_background_with_unique_ids(tmp_path, monkeypatch):
 
         pdf = c.post(f"/projects/{project['id']}/pdfs", files={"file": ("x.pdf", blank_pdf(3))}).json()
         assert pdf["pages"] == 3
-        res = {}
-        for _ in range(100):
-            res = c.get(f"/pdfs/{pdf['id']}/blocks").json()
-            if res["pdf"]["done"] == 3:
-                break
-            time.sleep(0.05)
+        assert api.pipe.scheduler.queue.count == 1  # only the first chunk; the next is queued once it is saved
+        worker.drain()
+        res = c.get(f"/pdfs/{pdf['id']}/blocks").json()
 
-        assert res["pdf"]["error"] is None
+        assert res["pdf"]["error"] is None and res["pdf"]["done"] == 3 and worker.calls == [(1, 2), (3, 3)]
         ids = [b["id"] for b in res["blocks"]]
         assert ids == [f"{pdf['id']}:{p}:{i}" for p in (1, 2, 3) for i in (0, 1)]  # unique across chunks
         assert [b["page"] for b in c.get(f"/pdfs/{pdf['id']}/blocks?after_page=2").json()["blocks"]] == [3, 3]
@@ -98,9 +55,8 @@ def image(fmt: str, mode="RGB", size=(850, 1100), **save) -> bytes:
     return buf.getvalue()
 
 
-def test_images_are_stored_as_one_page_pdfs(tmp_path, monkeypatch):
-    monkeypatch.setattr(api, "library", Library(tmp_path))
-    monkeypatch.setattr(segmenter, "start", lambda *a: None)
+@pytest.mark.usefixtures("library")
+def test_images_are_stored_as_one_page_pdfs():
     with TestClient(api.app) as c:
         pid = c.post("/projects", json={"name": "Receipts"}).json()["id"]
         for name, data in [("r.png", image("PNG", "RGBA")), ("r.jpg", image("JPEG")), ("r.webp", image("WEBP"))]:
@@ -113,45 +69,37 @@ def test_images_are_stored_as_one_page_pdfs(tmp_path, monkeypatch):
         assert c.post(f"/projects/{pid}/pdfs", files={"file": ("r.gif", image("GIF"))}).status_code == 422
 
 
-def wait_finished(c, pdf_id):
-    for _ in range(100):
-        res = c.get(f"/pdfs/{pdf_id}/blocks").json()
-        if res["pdf"]["done"] == res["pdf"]["pages"] or res["pdf"]["error"]:
-            return res
-        time.sleep(0.05)
-    raise AssertionError("segmentation did not finish")
+def wait_finished(c, worker, pdf_id):
+    worker.drain()
+    return c.get(f"/pdfs/{pdf_id}/blocks").json()
 
 
-def test_retry_resumes_after_failure(tmp_path, monkeypatch):
-    monkeypatch.setattr(api, "library", Library(tmp_path))
-    monkeypatch.setattr(segmenter, "CHUNK", 2)
-    calls = []
+@pytest.mark.usefixtures("library")
+def test_retry_resumes_after_failure(monkeypatch, worker):
+    monkeypatch.setattr(scheduler, "CHUNK", 2)
+    from conftest import fake_blocks
 
-    def convert(path, page_range):
-        calls.append(page_range)
-        if len(calls) == 2:  # second chunk fails once
+    def convert(pdf_id, start, end):
+        if len(worker.calls) == 2:  # second chunk fails once
             raise RuntimeError("model crashed")
-        return SimpleNamespace(document=fake_doc(range(page_range[0], page_range[1] + 1)))
+        return fake_blocks(pdf_id, start, end)
 
-    monkeypatch.setattr(segmenter, "converter", lambda: SimpleNamespace(convert=convert))
+    worker.convert = convert
     with TestClient(api.app) as c:
         project = c.post("/projects", json={"name": "P"}).json()
         pdf = c.post(f"/projects/{project['id']}/pdfs", files={"file": ("x.pdf", blank_pdf(3))}).json()
-        res = wait_finished(c, pdf["id"])
+        res = wait_finished(c, worker, pdf["id"])
         assert res["pdf"]["error"] == "model crashed" and res["pdf"]["done"] == 2 and len(res["blocks"]) == 4
 
         assert c.post(f"/pdfs/{pdf['id']}/retry").json()["error"] is None
-        res = wait_finished(c, pdf["id"])
+        res = wait_finished(c, worker, pdf["id"])
         assert res["pdf"]["error"] is None and res["pdf"]["done"] == 3 and len(res["blocks"]) == 6
-        assert calls == [(1, 2), (3, 3), (3, 3)]  # resumed at the failed chunk, didn't redo pages 1-2
+        assert worker.calls == [(1, 2), (3, 3), (3, 3)]  # resumed at the failed chunk, didn't redo pages 1-2
         assert c.post(f"/pdfs/{pdf['id']}/retry").status_code == 409
         assert c.post("/pdfs/999/retry").status_code == 404
 
 
-def test_rename_and_delete(tmp_path, monkeypatch):
-    monkeypatch.setattr(api, "library", Library(tmp_path))
-    fake = SimpleNamespace(convert=lambda path, page_range: SimpleNamespace(document=fake_doc(range(page_range[0], page_range[1] + 1))))
-    monkeypatch.setattr(segmenter, "converter", lambda: fake)
+def test_rename_and_delete(library, worker):
     with TestClient(api.app) as c:
         project = c.post("/projects", json={"name": "Old"}).json()
         pid = project["id"]
@@ -161,26 +109,24 @@ def test_rename_and_delete(tmp_path, monkeypatch):
 
         a = c.post(f"/projects/{pid}/pdfs", files={"file": ("a.pdf", blank_pdf(1))}).json()
         b = c.post(f"/projects/{pid}/pdfs", files={"file": ("b.pdf", blank_pdf(1))}).json()
-        wait_finished(c, a["id"]); wait_finished(c, b["id"])
+        worker.drain()
         assert c.patch(f"/pdfs/{a['id']}", json={"name": "Paper A"}).json()["name"] == "Paper A"
 
         assert c.delete(f"/pdfs/{a['id']}").status_code == 204
-        assert not api.library.pdf_path(a["id"]).exists()
+        assert not library.pdf_path(a["id"]).exists()
         assert c.get(f"/pdfs/{a['id']}/blocks").status_code == 404
         assert [p["id"] for p in c.get(f"/projects/{pid}/pdfs").json()] == [b["id"]]
         assert c.delete(f"/pdfs/{a['id']}").status_code == 404
 
         assert c.delete(f"/projects/{pid}").status_code == 204
         assert c.get("/projects").json() == []
-        assert not api.library.pdf_path(b["id"]).exists()
-        with closing(api.library.connect()) as con:
+        assert not library.pdf_path(b["id"]).exists()
+        with closing(library.connect()) as con:
             assert con.execute("SELECT COUNT(*) FROM blocks").fetchone()[0] == 0
 
 
 
-def test_annotations(tmp_path, monkeypatch):
-    monkeypatch.setattr(api, "library", Library(tmp_path))
-    monkeypatch.setattr(segmenter, "start", lambda library, pdf_id: None)  # blocks aren't needed here
+def test_annotations(library):
 
     with TestClient(api.app) as c:
         project = c.post("/projects", json={"name": "Papers"}).json()
@@ -208,7 +154,7 @@ def test_annotations(tmp_path, monkeypatch):
         assert c.patch(f"/annotations/{upper['id']}", json={"note": "x"}).status_code == 404
 
         assert c.delete(f"/pdfs/{pdf['id']}").status_code == 204  # takes its annotations with it
-        with closing(api.library.connect()) as con:
+        with closing(library.connect()) as con:
             assert con.execute("SELECT count(*) FROM annotations").fetchone()[0] == 0
 
 
@@ -259,20 +205,17 @@ def test_chunk_groups_blocks_under_headings():
 
 def seed(library, project_name, pdf_name, blocks):
     """A fully segmented PDF with the given blocks, indexed. Returns (project id, pdf id)."""
-    from db import BlockRepo, PdfRepo, ProjectRepo
+    from db import BlockRepo, ProjectRepo
     with closing(library.connect()) as con, con:
         project = next((p for p in ProjectRepo(con).list() if p["name"] == project_name), None) or ProjectRepo(con).create(project_name)
         pdf = PdfRepo(con).create(project["id"], pdf_name, 2)
         PdfRepo(con).set_done(pdf["id"], 2)
         BlockRepo(con).save(pdf["id"], [{**b, "id": b["id"].replace("P", str(pdf["id"]))} for b in blocks])
-    retrieval.index(library, pdf["id"])
+    index_now(library, pdf["id"])
     return project["id"], pdf["id"]
 
 
-def test_search_ranks_by_meaning_and_keyword_and_cites_blocks(tmp_path, monkeypatch):
-    library = Library(tmp_path)
-    monkeypatch.setattr(api, "library", library)
-    library.init()
+def test_search_ranks_by_meaning_and_keyword_and_cites_blocks(library):
     p, a = seed(library, "Vis", "Vistribute.pdf", [
         block("P:1:0", "section_header", "Heuristics"),
         block("P:1:1", "text", "Views are distributed across devices by heuristics H1 to H6."),
@@ -284,7 +227,7 @@ def test_search_ranks_by_meaning_and_keyword_and_cites_blocks(tmp_path, monkeypa
 
     with TestClient(api.app) as c:
         res = c.get(f"/projects/{p}/search", params={"q": "participants study"}).json()
-        assert res["unindexed"] == []
+        assert res["unindexed"] == [] and res["semantic"]
         top = res["results"][0]
         assert (top["pdf_id"], top["pdf_name"], top["page"]) == (a, "Vistribute.pdf", 2)
         assert top["block_ids"] == [f"{a}:2:0", f"{a}:2:1"]
@@ -298,32 +241,29 @@ def test_search_ranks_by_meaning_and_keyword_and_cites_blocks(tmp_path, monkeypa
         assert c.get("/projects/999/search", params={"q": "x"}).status_code == 404
 
         # Indexing again embeds only text that changed; deleting a PDF drops its chunks.
-        EMBEDDED.clear()
-        retrieval.index(library, a)
-        assert EMBEDDED == []
+        with closing(library.connect()) as con:
+            assert retrieval.index(con, a) == []  # nothing left to embed
         assert c.delete(f"/pdfs/{b}").status_code == 204
         assert {r["pdf_id"] for r in c.get(f"/projects/{p}/search", params={"q": "participants"}).json()["results"]} == {a}
         with closing(library.connect()) as con:
             assert con.execute("SELECT count(*) FROM chunks_fts WHERE chunks_fts MATCH 'tablets'").fetchone()[0] == 0
 
 
-def test_startup_indexes_segmented_pdfs_without_chunks(tmp_path, monkeypatch):
-    library = Library(tmp_path)
-    monkeypatch.setattr(api, "library", library)
-    library.init()
+def test_startup_indexes_segmented_pdfs_without_chunks(library, worker):
     p, a = seed(library, "Vis", "A.pdf", [block("P:1:0", "text", "Old paper text.")])
     with closing(library.connect()) as con, con:
         con.execute("UPDATE chunks SET model = 'old-model'")  # as if indexed with a previous model
         assert ChunkRepo(con).unindexed(retrieval.MODEL) == [a]
+    EMBEDDED.clear()
     with TestClient(api.app) as c:
-        for _ in range(100):
-            if not c.get(f"/projects/{p}/search", params={"q": "old"}).json()["unindexed"]:
-                break
-            time.sleep(0.05)
+        assert c.get(f"/projects/{p}/search", params={"q": "old"}).json()["unindexed"] == [a]
+        worker.drain()  # the startup reconcile queued it for the worker
+        assert c.get(f"/projects/{p}/search", params={"q": "old"}).json()["unindexed"] == []
+        assert EMBEDDED == ["title: A | text: Old paper text."]
         assert c.get(f"/projects/{p}/search", params={"q": "old"}).json()["results"][0]["pdf_id"] == a
 
 
-def test_ids_are_never_reused(tmp_path, monkeypatch):
+def test_ids_are_never_reused(tmp_path, monkeypatch, worker):
     """A deleted project's, PDF's or annotation's id isn't given to the next one, or old block ids, URLs, cached
     files and client state would point at it. An older database, made before AUTOINCREMENT, is rebuilt with its
     rows and references intact."""
@@ -346,15 +286,13 @@ def test_ids_are_never_reused(tmp_path, monkeypatch):
     """)
     old.commit(); old.close()
     monkeypatch.setattr(api, "library", Library(tmp_path))
-    monkeypatch.setattr(segmenter, "converter", lambda: SimpleNamespace(
-        convert=lambda path, page_range: SimpleNamespace(document=fake_doc(range(1, 2)))))
     with TestClient(api.app) as c:
         assert [p["name"] for p in c.get("/projects/1/pdfs").json()] == ["a.pdf", "b.pdf"]
         assert c.get("/pdfs/2/blocks").json()["blocks"][0]["text"] == "B"
         assert c.delete("/pdfs/2").status_code == 204  # the newest one
         new = c.post("/projects/1/pdfs", files={"file": ("c.pdf", blank_pdf(1))}).json()
         assert new["id"] == 3
-        wait_finished(c, 3)
+        wait_finished(c, worker, 3)
 
         assert c.get("/pdfs/1/annotations").json()[0]["note"] == "kept"
         mark = {"anchors": [{"page": 1, "rects": [[0, 0, 0.5, 0.5]]}]}
@@ -367,9 +305,9 @@ def test_ids_are_never_reused(tmp_path, monkeypatch):
         assert c.post("/projects", json={"name": "R"}).json()["id"] == project + 1
 
 
-def test_crash_returns_readable_500_with_cors(tmp_path, monkeypatch):
-    monkeypatch.setattr(api, "library", Library(tmp_path))
-    def boom(*a):
+@pytest.mark.usefixtures("library")
+def test_crash_returns_readable_500_with_cors(monkeypatch):
+    def boom(*_):
         raise RuntimeError("disk on fire")
     monkeypatch.setattr(api.ProjectRepo, "list", boom)
     with TestClient(api.app, raise_server_exceptions=False) as c:
