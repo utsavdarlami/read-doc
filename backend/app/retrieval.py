@@ -26,6 +26,13 @@ MAX_CHARS = 2000  # a chunk grows block by block up to this; a single longer blo
 SKIP = {"page_header", "page_footer"}
 HEADINGS = {"title", "section_header"}
 RRF_K = 60  # the usual constant: damps the weight of the very top ranks
+# Left out of keyword search: they match nearly every chunk. Common English function words only; the porter
+# tokenizer stems the rest, so content words like "space" or "people" stay.
+STOPWORDS = frozenset("""a about above after again all am an and any are as at be because been before being below
+between both but by can could did do does doing down during each few for from further had has have having he her here
+hers how i if in into is it its itself just me more most my no nor not of off on once only or other our ours out over
+own same she should so some such than that the their theirs them then there these they this those through to too under
+until up us very was we were what when where which while who whom why will with would you your yours""".split())
 POOL = 50  # candidates taken from each ranking before merging
 
 # Headings. docling labels every heading section_header with no level, so the level comes from the text: "4.2 …" is
@@ -153,31 +160,45 @@ def index(con: sqlite3.Connection, pdf_id: int, new_vectors: dict[str, bytes] | 
 def search(con: sqlite3.Connection, project_id: int, q: str, qvec: np.ndarray | None, *, pdf_id: int | None = None,
            limit: int = 10) -> list[dict]:
     """The best chunks for `q` in a project (or one PDF of it), by meaning (when there is a query vector `qvec`) and
-    by keyword, merged by rank."""
+    by keyword, merged by rank. With a query vector, a keyword match stays only if its cosine is at least the median
+    over the chunks searched: an exact term the meaning ranking missed is kept, a passage that merely shares common
+    words is dropped. Each result carries its cosine as `similarity` (None without a query vector)."""
     repo = ChunkRepo(con)
-    rankings = [by_keyword(repo, project_id, q, pdf_id)]
+    keyword = by_keyword(repo, project_id, q, pdf_id)
+    rankings, sims = [keyword], {}
     if qvec is not None:
-        rankings.append(by_meaning(repo, project_id, qvec, pdf_id))
+        sims = similarities(repo, project_id, qvec, pdf_id)
+        if sims:
+            floor = float(np.median(list(sims.values())))
+            # A chunk with no vector yet (being re-indexed) can't be vetted, so it stays.
+            rankings = [[cid for cid in keyword if sims.get(cid, floor) >= floor],
+                        sorted(sims, key=lambda cid: -sims[cid])[:POOL]]
     score = fuse(rankings)
     top = sorted(score, key=lambda cid: -score[cid])[:limit]
     rows = repo.get_many(top) if top else {}
-    return [{**rows[cid], "score": round(score[cid], 5)} for cid in top]
+    return [{**rows[cid], "score": round(score[cid], 5),
+             "similarity": round(sims[cid], 4) if cid in sims else None} for cid in top]
 
 
-def by_meaning(repo: ChunkRepo, project_id: int, qvec: np.ndarray, pdf_id: int | None) -> list[int]:
-    """Chunk ids, most similar to the query vector first."""
+def similarities(repo: ChunkRepo, project_id: int, qvec: np.ndarray, pdf_id: int | None) -> dict[int, float]:
+    """Cosine of the query vector with every chunk in scope, by chunk id (all vectors are unit length)."""
     ids, vecs = repo.vectors(project_id, INDEX, pdf_id)
     if not ids:
-        return []
+        return {}
     # ponytail: brute-force scan of every vector in the project; fine to ~100k chunks, then sqlite-vec or FAISS.
     matrix = np.frombuffer(b"".join(vecs), dtype=np.float32).reshape(len(ids), DIM)
-    sims = matrix @ qvec
-    return [ids[i] for i in np.argsort(-sims)[:POOL]]
+    return dict(zip(ids, (matrix @ qvec).tolist()))
+
+
+def keywords(q: str) -> list[str]:
+    """The words of `q` worth matching: stopwords dropped, unless that leaves nothing ("the who")."""
+    words = re.findall(r"\w+", q)
+    return [w for w in words if w.lower() not in STOPWORDS] or words
 
 
 def by_keyword(repo: ChunkRepo, project_id: int, q: str, pdf_id: int | None) -> list[int]:
-    """Chunk ids matching any word of `q` (full-text search), best first."""
-    words = re.findall(r"\w+", q)
+    """Chunk ids matching any keyword of `q` (full-text search), best BM25 first."""
+    words = keywords(q)
     if not words:
         return []
     # Each word quoted, so FTS5 operators and punctuation in the query are taken literally.

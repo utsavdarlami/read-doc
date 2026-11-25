@@ -3,6 +3,7 @@ import os
 import sqlite3
 from contextlib import closing
 
+import numpy as np
 import pypdfium2
 import pytest
 from fastapi.testclient import TestClient
@@ -230,6 +231,29 @@ def seed(library, project_name, pdf_name, blocks):
     return project["id"], pdf["id"]
 
 
+def test_keywords_drop_stopwords_unless_nothing_is_left():
+    assert retrieval.keywords("How do people arrange documents in space?") == ["people", "arrange", "documents", "space"]
+    assert retrieval.keywords("the who") == ["the", "who"]
+
+
+def test_keyword_matches_need_a_median_cosine(library):
+    """A keyword hit counts only if the meaning ranking finds it at least averagely similar."""
+    unit = lambda *xs: (np.eye(retrieval.DIM)[list(xs)].sum(axis=0) / np.sqrt(len(xs))).astype(np.float32)
+    with closing(library.connect()) as con, con:
+        project = ProjectRepo(con).create("P")
+        pdf = PdfRepo(con).create(project["id"], "a.pdf", 1)
+        ChunkRepo(con).replace(pdf["id"], retrieval.INDEX, [
+            {"page": 1, "top": 0, "block_ids": [f"{pdf['id']}:1:{i}"], "text": text, "hash": str(i), "vec": vec.tobytes()}
+            for i, (text, vec) in enumerate([("alpha", unit(0)), ("beta tablets", unit(1)), ("gamma tablets", unit(0, 1))])
+        ])
+        res = {r["text"]: r for r in retrieval.search(con, project["id"], "tablets", unit(0))}
+    # cosines 1, 0, 0.71: median 0.71. "beta tablets" matches the word but sits below it, so only its meaning rank
+    # (3rd) counts; "gamma tablets" keeps its keyword rank too.
+    assert res["beta tablets"]["similarity"] == 0 and res["beta tablets"]["score"] == round(1 / 63, 5)
+    assert res["gamma tablets"]["score"] > res["alpha"]["score"]
+    assert res["alpha"]["similarity"] == 1
+
+
 def test_search_ranks_by_meaning_and_keyword_and_cites_blocks(library):
     p, a = seed(library, "Vis", "Vistribute.pdf", [
         block("P:1:0", "section_header", "Heuristics"),
@@ -245,7 +269,7 @@ def test_search_ranks_by_meaning_and_keyword_and_cites_blocks(library):
         assert res["unindexed"] == [] and res["semantic"]
         top = res["results"][0]
         assert (top["pdf_id"], top["pdf_name"], top["page"]) == (a, "Vistribute.pdf", 2)
-        assert top["block_ids"] == [f"{a}:2:0", f"{a}:2:1"]
+        assert top["block_ids"] == [f"{a}:2:0", f"{a}:2:1"] and 0 < top["similarity"] <= 1
         assert {r["pdf_id"] for r in res["results"]} == {a, b}  # never the other project's PDF
 
         only = c.get(f"/projects/{p}/search", params={"q": "participants", "pdf_id": b}).json()["results"]
