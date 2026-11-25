@@ -22,7 +22,7 @@ Everything runs on your own machine. Your documents, notes and the AI models tha
 
 You need [uv](https://docs.astral.sh/uv/) (which installs Python 3.12+ for you), [Node.js](https://nodejs.org/) 20.19+ or 22.12+, and Docker (for Redis).
 
-The AI work happens in two **workers**, which take jobs from a Redis queue: the **GPU worker** segments documents with docling and embeds them for search, and the **query worker** embeds search queries (on the CPU, so a search never waits behind a document). The backend loads no models: it stores your documents, serves the app and saves what the workers send back.
+The AI work happens in three **workers**, which take jobs from Redis queues: the **GPU worker** segments documents with docling and embeds them for search, the **query worker** embeds search queries (on the CPU, so a search never waits behind a document), and the **rerank worker** re-scores each search's best candidates with a reranker model (on the GPU, in its own queue for the same reason). The backend loads no models: it stores your documents, serves the app and saves what the workers send back.
 
 1. Create `.env` with a Redis password, then start Redis:
 
@@ -31,12 +31,12 @@ The AI work happens in two **workers**, which take jobs from a Redis queue: the 
    docker compose up -d redis
    ```
 
-2. Start the two workers, each in its own terminal (the GPU worker uses the CPU if PyTorch sees no GPU):
+2. Start the three workers, each in its own terminal (the GPU and rerank workers use the CPU if PyTorch sees no GPU):
 
    ```bash
    cd worker
    uv sync
-   uv run --env-file ../.env python -m worker.serve gpu   # and in another terminal: ... -m worker.serve query
+   uv run --env-file ../.env python -m worker.serve gpu   # and in two more terminals: ... query, ... rerank
    ```
 
 3. In another terminal, start the backend:
@@ -57,17 +57,17 @@ The AI work happens in two **workers**, which take jobs from a Redis queue: the 
 
 Open **http://localhost:5173**, create a project, and drop in a PDF.
 
-The first time they start, the workers download docling's models and the search model (about 1.5 GB). After that it works offline. Uploads are accepted while a worker or Redis is down and are processed once they're back; while the query worker is down, search finds passages by keyword only.
+The first time they start, the workers download docling's models, the search model and the reranker (about 2 GB). After that it works offline. Uploads are accepted while a worker or Redis is down and are processed once they're back; while the query worker is down, search finds passages by keyword only, and while the rerank worker is down (or busy for more than 5 seconds) it returns them unreranked.
 
 ### Or run it with Docker
 
-To run it as a background service on a home server, use [Docker Compose](https://docs.docker.com/compose/) for Redis, the backend and the app, and run the two workers on the host as systemd user services, where the GPU worker can use the GPU without the NVIDIA Container Toolkit:
+To run it as a background service on a home server, use [Docker Compose](https://docs.docker.com/compose/) for Redis, the backend and the app, and run the three workers on the host as systemd user services, where the GPU and rerank workers can use the GPU without the NVIDIA Container Toolkit:
 
 ```bash
 cp .env.example .env               # set REDIS_PASSWORD
 docker compose up -d --build
 (cd worker && uv sync)
-for w in gpu query; do
+for w in gpu query rerank; do
   systemctl --user link "$PWD/worker/document-reader-$w.service"
   systemctl --user enable --now "document-reader-$w"
 done
@@ -76,13 +76,13 @@ done
 Open **http://localhost:8080**. From your other devices, over Tailscale only: `sudo tailscale serve --bg --http 8080 http://127.0.0.1:8080` once (and `--http 9181 http://127.0.0.1:9181` for the job dashboard), then `http://<your-machine>:8080`. Every port is published on 127.0.0.1 only: Docker skips the host firewall, so `0.0.0.0` would reach the LAN, and over IPv6 possibly the internet. Everything starts with the machine and restarts if it crashes; the workers need `loginctl enable-linger` to start at boot without logging in.
 
 - **Four containers.** `redis` holds the job queues and the results stream; `backend` runs the API (a small image: no models); `web` serves the built app and forwards `/api/*` to the backend, so the app needs only one port; `rq-dashboard` shows the queues (below).
-- **Two workers on the host.** `worker/` has its own environment with docling, the embedder and CUDA PyTorch. The workers read PDFs from `backend/data/pdfs/` and send results through Redis; only the backend writes the database. The unit files assume the repo is at `~/Desktop/homeServer/apps/paper-reader`; edit their paths if not. Logs: `journalctl --user -u document-reader-gpu -f` (or `-query`).
+- **Three workers on the host.** `worker/` has its own environment with docling, the embedder, the reranker and CUDA PyTorch. The workers read PDFs from `backend/data/pdfs/` and send results through Redis; only the backend writes the database. The unit files assume the repo is at `~/Desktop/homeServer/apps/paper-reader`; edit their paths if not. Logs: `journalctl --user -u document-reader-gpu -f` (or `-query`, `-rerank`). On a 6 GB GPU the GPU worker (up to ~3 GB after embedding) and the rerank worker (~1 GB) share it.
 - **Your data stays where it was.** The library is `backend/data/`, shared with a local run, and the workers keep their models in `~/.cache/huggingface`. Don't run both at once: stop one before starting the other.
 - **The MCP server still works.** The backend is also published on `localhost:8000`, as before. Redis is on `localhost:6379`, never on the network.
 - **Pipeline status:** `curl -s localhost:8000/status | python3 -m json.tool`, or `http://<your-machine>:8080/api/status` from another device: the results stream (`undelivered`: not yet read; `pending`: read but not saved, and how old), queue depths, workers, the last results the API dropped and why, and documents in progress or failed. Backend logs: `docker compose logs -f backend` (`LOG_LEVEL=DEBUG` for more).
-- **Job dashboard:** http://localhost:9181, or `:9181` on the tailnet (rq-dashboard) shows the `gpu` and `query` queues, the workers, and failed jobs with their tracebacks. Local only: it can delete and requeue jobs.
+- **Job dashboard:** http://localhost:9181, or `:9181` on the tailnet (rq-dashboard) shows the `gpu`, `query` and `rerank` queues, the workers, and failed jobs with their tracebacks. Local only: it can delete and requeue jobs.
 
-After changing the code, run `docker compose up -d --build` again, or `systemctl --user restart document-reader-gpu document-reader-query` for the workers. Logs: `docker compose logs -f`.
+After changing the code, run `docker compose up -d --build` again, or `systemctl --user restart document-reader-gpu document-reader-query document-reader-rerank` for the workers. Logs: `docker compose logs -f`.
 
 ## Using it
 
@@ -149,7 +149,8 @@ The app works from any device that can reach your machine, e.g. over [Tailscale]
 | --- | --- | --- | --- |
 | `DATA_DIR` | backend | `backend/data/` | Where your library lives: `library.db` plus the PDFs in `pdfs/`. Back this folder up to keep your work. |
 | `CORS_ORIGINS` | backend | `http://localhost:5173` | Addresses the app may be opened from, comma-separated |
-| `EMBED_DEVICE` | backend | automatic | Force the search model onto `cpu` or `cuda` |
+| `EMBED_DEVICE` | workers | automatic (query worker: `cpu`) | Force the search model onto `cpu` or `cuda` |
+| `RERANK_DEVICE` | rerank worker | automatic | Force the reranker onto `cpu` or `cuda` |
 | `VITE_API_URL` | frontend | port 8000 on the same host | Where the app finds the backend |
 | `VITE_ALLOWED_HOSTS` | frontend | none | Extra hostnames the dev server answers to |
 | `DOCUMENT_READER_API` | MCP server | `http://localhost:8000` | Where the MCP server finds the backend |
@@ -159,7 +160,7 @@ The app works from any device that can reach your machine, e.g. over [Tailscale]
 - `frontend/`: React, TypeScript and Vite. pdf.js draws the pages and handles text selection; blocks and highlights are drawn on top.
 - `backend/`: FastAPI, [docling](https://github.com/docling-project/docling) and SQLite.
   - Uploading a PDF stores it and queues it (Redis + RQ). The worker segments it 10 pages per job and adds each result to the Redis Stream `pr:results`; the backend's `db-writer` consumer saves it, then queues the next chunk, so several uploads take turns. A reconciler re-queues anything unfinished, so nothing is lost if Redis, a worker or the backend restarts.
-  - Once segmented, it's indexed for search: the backend groups blocks into section chunks, the GPU worker embeds the new ones with a local model (EmbeddingGemma 2), and SQLite full-text search covers keywords; results merge both rankings. Each query is embedded by the query worker; if it doesn't answer within 2 seconds, search ranks by keyword alone and says so (`"semantic": false`).
+  - Once segmented, it's indexed for search: the backend groups blocks into section chunks, the GPU worker embeds the new ones with a local model (EmbeddingGemma 2), and SQLite full-text search covers keywords; results merge both rankings. Each query is embedded by the query worker; if it doesn't answer within 2 seconds, search ranks by keyword alone and says so (`"semantic": false`). A keyword match counts only if it is at least averagely similar in meaning. The best 20 are then re-scored by the rerank worker (gte-reranker-modernbert-base, which reads the question and each passage together) and re-sorted by its `relevance`; if it doesn't answer within 5 seconds, the order stays (`"reranked": false`). `rerank=false` skips it.
   - Block ids are `pdf:page:index` and never change, so links, notes and citations stay valid.
 
 Where things are:
@@ -183,8 +184,9 @@ backend/
                          status (GET /status)
   tests/                 pytest; Redis is fakeredis, the workers are fakes run by a real RQ worker
 worker/
-  worker/serve.py        `python -m worker.serve gpu|query`
+  worker/serve.py        `python -m worker.serve gpu|query|rerank`
   worker/jobs.py         docling segmentation;  worker/embedder.py: search embeddings
+  worker/reranker.py     search reranking (gte-reranker-modernbert-base, fp32)
   worker/results.py      the results stream
   tests/                 pytest; also checks worker and backend agree on job names and the model
 ```

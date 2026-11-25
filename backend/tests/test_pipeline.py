@@ -229,3 +229,27 @@ def test_search_uses_the_query_worker_and_falls_back_to_keywords(library, redis,
         worker.run_jobs(jobqueue.QUERY_QUEUE)
         search.join()
         assert out["semantic"] is True and out["results"][0]["pdf_id"] == a
+
+
+def test_search_reranks_through_the_rerank_worker_or_keeps_its_order(library, redis, monkeypatch, worker):
+    monkeypatch.setattr(InlinePipeline, "rerank", pipeline.Pipeline.rerank)  # the real request/reply
+    monkeypatch.setattr(jobqueue, "RERANK_WAIT", 1)
+    p, _ = seed(library, "Vis", "A.pdf", [block("P:1:0", "text", "Participants arranged layouts.")])
+    seed(library, "Vis", "B.pdf", [block("P:1:0", "text", "Participants rated tablets.")])
+    rerank_queue = Queue(jobqueue.RERANK_QUEUE, connection=redis)
+    with TestClient(api.app) as c:
+        # No rerank worker: after RERANK_WAIT the search answers in its own order, and says so.
+        res = c.get(f"/projects/{p}/search", params={"q": "participants rated"}).json()
+        assert res["reranked"] is False and len(res["results"]) == 2
+
+        redis.delete(rerank_queue.key)  # that search's job, expired unanswered
+        out = {}
+        search = threading.Thread(target=lambda: out.update(c.get(f"/projects/{p}/search", params={"q": "participants rated"}).json()))
+        search.start()
+        while not rerank_queue.count:
+            pass
+        worker.run_jobs(jobqueue.RERANK_QUEUE)
+        search.join()
+        assert out["reranked"] is True
+        assert [r["relevance"] for r in out["results"]] == [1.0, 0.5]  # fake_rerank: share of the query's words
+        assert out["results"][0]["text"] == "Participants rated tablets."

@@ -151,16 +151,23 @@ def delete_project(project_id: int, con: Con):
 @app.get("/projects/{project_id}/search")
 def search(
     project_id: int, con: Con, q: Annotated[str, Query(min_length=1, max_length=2000)],
-    pdf_id: int | None = None, limit: Annotated[int, Query(ge=1, le=50)] = 10,
+    pdf_id: int | None = None, limit: Annotated[int, Query(ge=1, le=50)] = 10, rerank: bool = True,
 ):
-    """Chunks matching `q` by meaning and by keyword, best first, each citing its block ids. `semantic` is false when
-    the query worker didn't answer in time and results are by keyword alone. `unindexed` lists the project's PDFs
-    that search can't see yet (still segmenting or indexing, failed, or without text)."""
+    """Chunks matching `q` by meaning and by keyword, best first, each citing its block ids. With `rerank` (default)
+    the best RERANK_CANDIDATES go through the reranker, which reads the question and each passage together, and are
+    re-sorted by its `relevance` (0..1). `reranked` is false when it was off or didn't answer in time (then the order
+    is the fused one and `relevance` is None). `semantic` is false when the query worker didn't answer in time and
+    results are by keyword alone. `unindexed` lists the project's PDFs that search can't see yet (still segmenting
+    or indexing, failed, or without text)."""
     get_project(con, project_id)
     qvec = pipe.embed_query(q)
+    hits = retrieval.search(con, project_id, q, qvec, pdf_id=pdf_id,
+                            limit=max(limit, retrieval.RERANK_CANDIDATES) if rerank else limit)
+    scores = pipe.rerank(q, [h["text"] for h in hits]) if rerank and len(hits) > 1 else None
     return {
-        "results": retrieval.search(con, project_id, q, qvec, pdf_id=pdf_id, limit=limit),
+        "results": retrieval.reranked(hits, scores)[:limit],
         "semantic": qvec is not None,
+        "reranked": scores is not None,
         "unindexed": ChunkRepo(con).unindexed(retrieval.INDEX, project_id),
     }
 

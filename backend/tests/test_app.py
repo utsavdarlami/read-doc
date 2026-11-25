@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import main as api
-from conftest import EMBEDDED, index_now
+from conftest import EMBEDDED, InlinePipeline, index_now
 from app import retrieval
 from app.pipeline import scheduler
 from app.db import ChunkRepo, Library, PdfRepo, ProjectRepo
@@ -286,6 +286,24 @@ def test_search_ranks_by_meaning_and_keyword_and_cites_blocks(library):
         assert {r["pdf_id"] for r in c.get(f"/projects/{p}/search", params={"q": "participants"}).json()["results"]} == {a}
         with closing(library.connect()) as con:
             assert con.execute("SELECT count(*) FROM chunks_fts WHERE chunks_fts MATCH 'tablets'").fetchone()[0] == 0
+
+
+def test_search_reranks_its_best_candidates(library, monkeypatch):
+    p, a = seed(library, "Vis", "A.pdf", [block("P:1:0", "text", "Participants arranged layouts on tablets.")])
+    _, b = seed(library, "Vis", "B.pdf", [block("P:1:0", "text", "Participants arranged layouts.")])
+    with TestClient(api.app) as c:
+        plain = c.get(f"/projects/{p}/search", params={"q": "participants arranged layouts"}).json()
+        assert plain["reranked"] is False and all(r["relevance"] is None for r in plain["results"])
+
+        # The reranker prefers the passage about tablets, whatever the fused order was.
+        monkeypatch.setattr(InlinePipeline, "rerank",
+                            lambda self, q, passages: np.array([0.9 if "tablets" in t else 0.2 for t in passages], np.float32))
+        res = c.get(f"/projects/{p}/search", params={"q": "participants arranged layouts", "limit": 1}).json()
+        assert res["reranked"] is True
+        assert [(r["pdf_id"], r["relevance"]) for r in res["results"]] == [(a, pytest.approx(0.9))]
+
+        off = c.get(f"/projects/{p}/search", params={"q": "participants arranged layouts", "rerank": False}).json()
+        assert off["reranked"] is False and [r["pdf_id"] for r in off["results"]] == [r["pdf_id"] for r in plain["results"]]
 
 
 def test_startup_indexes_segmented_pdfs_without_chunks(library, worker):

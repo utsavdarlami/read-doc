@@ -108,10 +108,20 @@ def test_worker_and_backend_agree():
     from worker import serve
     queue = backend_module("pipeline/jobqueue")
     assert queue.STREAM == results.STREAM
-    assert {queue.GPU_QUEUE, queue.QUERY_QUEUE} == set(serve.QUEUES)
-    for name in (queue.SEGMENT_CHUNK, queue.EMBED_TEXTS, queue.EMBED_QUERY):
+    assert {queue.GPU_QUEUE, queue.QUERY_QUEUE, queue.RERANK_QUEUE} == set(serve.QUEUES)
+    for name in (queue.SEGMENT_CHUNK, queue.EMBED_TEXTS, queue.EMBED_QUERY, queue.RERANK):
         module, func = name.rsplit(".", 1)
         assert callable(getattr(importlib.import_module(module), func)), name
     retrieval = (BACKEND / "retrieval.py").read_text()  # needs the backend's db.py
     assert re.search(r'^MODEL = "(.+)"', retrieval, re.M).group(1) == embedder.MODEL
     assert int(re.search(r"^DIM = (\d+)", retrieval, re.M).group(1)) == embedder.DIM
+
+
+def test_rerank_returns_one_float32_score_per_passage_in_order(monkeypatch):
+    import numpy as np
+    from worker import reranker
+    monkeypatch.setattr(reranker, "score", lambda q, passages: np.array([len(p) / 10 for p in passages], np.float64))
+    q = Queue("rerank", connection=fakeredis.FakeRedis())
+    job = q.enqueue("worker.reranker.rerank", "what", ["a", "bbb", "cc"])
+    SimpleWorker([q], connection=q.connection).work(burst=True)
+    assert np.frombuffer(job.latest_result().return_value, dtype=np.float32).tolist() == pytest.approx([0.1, 0.3, 0.2])

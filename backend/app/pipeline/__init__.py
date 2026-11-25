@@ -6,6 +6,7 @@ process hands them work and saves what they send back. See brainstorm/job-queue.
     library.db ◄── ResultWriter (group db-writer): save, XACK, submit the next step ◄── stream pr:results
 
     search ──► embed_query ──queue "query"──► query worker (CPU) ──RQ job result──► vector, or keyword-only
+           ──► rerank ──queue "rerank"──► rerank worker (GPU) ──RQ job result──► scores, or the fused order
 
 `Pipeline` wires these together and runs the two background loops: the results consumer, and the reconciler.
 """
@@ -18,6 +19,7 @@ import redis
 
 from app import retrieval
 from app.db import Library
+from app.pipeline import jobqueue
 from app.pipeline.jobqueue import connect, embed_query
 from app.pipeline.results import ResultWriter
 from app.pipeline.scheduler import Scheduler
@@ -44,6 +46,9 @@ class Pipeline:
 
     def embed_query(self, q: str) -> np.ndarray | None:
         return embed_query(self.r, q, retrieval.DIM)
+
+    def rerank(self, q: str, passages: list[str]) -> np.ndarray | None:
+        return jobqueue.rerank(self.r, q, passages)
 
     def start(self) -> None:
         threading.Thread(target=self._consume_forever, name="db-writer", daemon=True).start()

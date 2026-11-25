@@ -1,0 +1,20 @@
+# Document Reader's rerank worker (search reranking, on the GPU), as a systemd user service. See README, "Worker".
+#   systemctl --user link ~/Desktop/homeServer/apps/paper-reader/worker/document-reader-rerank.service
+#   systemctl --user enable --now document-reader-rerank
+#   journalctl --user -u document-reader-rerank -f
+# Linger (loginctl enable-linger) makes it start at boot without logging in.
+
+[Unit]
+Description=Document Reader rerank worker: re-scores search candidates on the GPU, jobs from Redis
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/Desktop/homeServer/apps/paper-reader/worker
+EnvironmentFile=%h/Desktop/homeServer/apps/paper-reader/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=%h/Desktop/homeServer/apps/paper-reader/worker/.venv/bin/python -m worker.serve rerank
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -58,6 +58,12 @@ def fake_blocks(pdf_id: int, start: int, end: int) -> list[dict]:
     ]
 
 
+def fake_rerank(q: str, passages: list[str]) -> np.ndarray:
+    """A stand-in reranker: the share of the query's words each passage contains."""
+    words = set(q.lower().split())
+    return np.array([len(words & set(p.lower().split())) / len(words) for p in passages], dtype=np.float32)
+
+
 class InlinePipeline(pipeline.Pipeline):
     def start(self) -> None:
         self.results.ensure_group()
@@ -66,9 +72,12 @@ class InlinePipeline(pipeline.Pipeline):
     def embed_query(self, q: str) -> np.ndarray:
         return fake_embed([q])[0]
 
+    def rerank(self, q: str, passages: list[str]) -> None:
+        return None  # as if no rerank worker were running; tests that rerank replace this
+
 
 class FakeWorker:
-    """Stands in for worker/worker/jobs.py and worker/worker/embedder.py. Set `convert` to change what a chunk returns, or make it
+    """Stands in for worker/worker/jobs.py, embedder.py and reranker.py. Set `convert` to change what a chunk returns, or make it
     raise."""
 
     def __init__(self, r):
@@ -78,6 +87,8 @@ class FakeWorker:
         jobs.segment_chunk = self.segment_chunk
         embedder = sys.modules["worker.embedder"] = types.ModuleType("worker.embedder")
         embedder.embed_texts = self.embed_texts
+        reranker = sys.modules["worker.reranker"] = types.ModuleType("worker.reranker")
+        reranker.rerank = lambda q, passages: fake_rerank(q, passages).tobytes()
         embedder.embed_query = lambda q: fake_embed([q])[0].tobytes()
 
     def segment_chunk(self, pdf_id, start, end):
@@ -112,7 +123,7 @@ def redis(monkeypatch):
     monkeypatch.setattr(pipeline, "create", lambda library: InlinePipeline(library, r))
     EMBEDDED.clear()
     yield r
-    for name in ("worker", "worker.jobs", "worker.embedder"):
+    for name in ("worker", "worker.jobs", "worker.embedder", "worker.reranker"):
         sys.modules.pop(name, None)
 
 

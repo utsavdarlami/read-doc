@@ -10,7 +10,7 @@ import redis
 from rq import Queue, Worker
 
 from app.db import Library
-from app.pipeline.jobqueue import DROPPED, GPU_QUEUE, GROUP, QUERY_QUEUE, STREAM
+from app.pipeline.jobqueue import DROPPED, GPU_QUEUE, GROUP, QUERY_QUEUE, RERANK_QUEUE, STREAM
 
 RECENT_DROPS = 5
 
@@ -41,7 +41,7 @@ def stream(r: redis.Redis) -> dict:
 
 def queues(r: redis.Redis) -> dict:
     out = {}
-    for name in (GPU_QUEUE, QUERY_QUEUE):
+    for name in (GPU_QUEUE, QUERY_QUEUE, RERANK_QUEUE):
         q = Queue(name, connection=r)
         out[name] = {"queued": q.count, "started": q.started_job_registry.count, "failed": q.failed_job_registry.count,
                      "scheduled": q.scheduled_job_registry.count, "deferred": q.deferred_job_registry.count}

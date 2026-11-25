@@ -34,6 +34,7 @@ hers how i if in into is it its itself just me more most my no nor not of off on
 own same she should so some such than that the their theirs them then there these they this those through to too under
 until up us very was we were what when where which while who whom why will with would you your yours""".split())
 POOL = 50  # candidates taken from each ranking before merging
+RERANK_CANDIDATES = 20  # the fused top this many go to the reranker: ~1.3 s on the GTX 1660 (30 took 1.9 s)
 
 # Headings. docling labels every heading section_header with no level, so the level comes from the text: "4.2 …" is
 # level 2, "Abstract" or "References" level 1. In a paper with numbered sections, other unnumbered headings ("Case 1:
@@ -178,6 +179,15 @@ def search(con: sqlite3.Connection, project_id: int, q: str, qvec: np.ndarray | 
     rows = repo.get_many(top) if top else {}
     return [{**rows[cid], "score": round(score[cid], 5),
              "similarity": round(sims[cid], 4) if cid in sims else None} for cid in top]
+
+
+def reranked(hits: list[dict], scores: np.ndarray | None) -> list[dict]:
+    """`hits` sorted by the reranker's scores, best first, each with its score as `relevance` (0..1); without scores
+    (reranking off or unavailable) the order stays and `relevance` is None."""
+    if scores is None:
+        return [{**h, "relevance": None} for h in hits]
+    order = np.argsort(-scores, kind="stable")
+    return [{**hits[i], "relevance": round(float(scores[i]), 4)} for i in order]
 
 
 def similarities(repo: ChunkRepo, project_id: int, qvec: np.ndarray, pdf_id: int | None) -> dict[int, float]:

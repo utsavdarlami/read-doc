@@ -542,6 +542,7 @@ dependencies = [
     { name = "rq" },
     { name = "sentence-transformers" },
     { name = "torchvision" },
+    { name = "transformers" },
 ]
 
 [package.dev-dependencies]
@@ -558,6 +559,7 @@ requires-dist = [
     { name = "rq", specifier = ">=2" },
     { name = "sentence-transformers", specifier = ">=6.3.0" },
     { name = "torchvision", specifier = ">=0.29.2" },
+    { name = "transformers", specifier = ">=4.48" },
 ]
 
 [package.metadata.requires-dev]

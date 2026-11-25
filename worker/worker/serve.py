@@ -1,7 +1,10 @@
-"""Start a worker: `python -m worker.serve gpu` (docling + document embeddings, the only GPU user) or
-`python -m worker.serve query` (search queries only: the embedder, on CPU by default).
+"""Start a worker: `python -m worker.serve gpu|query|rerank`.
 
-Models load before the first job, so the first search after a restart doesn't time out while the embedder loads.
+- gpu: docling and document embeddings, one job at a time.
+- query: search query embeddings, on CPU by default, so a search never waits behind docling.
+- rerank: re-scores a search's candidates with the reranker, on the GPU (~1 GB), in its own queue for the same reason.
+
+Models load before the first job, so the first search after a restart doesn't time out while a model loads.
 Jobs run with SimpleWorker, in this process: the models stay loaded, and CUDA can't be used in a forked child.
 Redis comes from REDIS_HOST, REDIS_PORT and REDIS_PASSWORD (the app's `.env`), never the command line.
 """
@@ -13,18 +16,22 @@ import os
 import redis
 from rq import Queue, SimpleWorker
 
-QUEUES = {"gpu": ["gpu"], "query": ["query"]}
+QUEUES = {"gpu": ["gpu"], "query": ["query"], "rerank": ["rerank"]}
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run one of Document Reader's workers.")
-    parser.add_argument("kind", choices=QUEUES, help="gpu: docling and document embeddings; query: search queries")
+    parser.add_argument("kind", choices=QUEUES, help="gpu: docling and document embeddings; query: search queries; rerank: search reranking")
     kind = parser.parse_args().kind
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     if kind == "query":
         os.environ.setdefault("EMBED_DEVICE", "cpu")  # one query is fast on CPU; the 6 GB GPU stays docling's
-    from worker import embedder
-    embedder.model()
+    if kind == "rerank":
+        from worker import reranker
+        reranker.model()
+    else:
+        from worker import embedder
+        embedder.model()
     if kind == "gpu":
         from worker import jobs
         from docling.datamodel.base_models import InputFormat

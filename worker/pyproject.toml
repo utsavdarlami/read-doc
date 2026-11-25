@@ -10,6 +10,7 @@ dependencies = [
     "rq>=2",
     "sentence-transformers>=6.3.0",
     "torchvision>=0.29.2",  # the embedder's processor needs it
+    "transformers>=4.48",
 ]
 
 [dependency-groups]
