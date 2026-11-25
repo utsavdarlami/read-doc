@@ -161,7 +161,7 @@ def search(
     return {
         "results": retrieval.search(con, project_id, q, qvec, pdf_id=pdf_id, limit=limit),
         "semantic": qvec is not None,
-        "unindexed": ChunkRepo(con).unindexed(retrieval.MODEL, project_id),
+        "unindexed": ChunkRepo(con).unindexed(retrieval.INDEX, project_id),
     }
 
 
@@ -243,6 +243,8 @@ def rename_pdf(pdf_id: int, body: Named, con: Con):
     with con:
         pdf = get_pdf(con, pdf_id)
         PdfRepo(con).rename(pdf_id, name)
+    if name != pdf["name"]:
+        pipe.submit(pdf_id)  # the title is part of what each chunk's vector was made from: re-index for search
     return {**pdf, "name": name}
 
 

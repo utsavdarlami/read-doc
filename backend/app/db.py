@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS chunks (
   block_ids TEXT NOT NULL,  -- JSON, in reading order: what a search result cites
   text TEXT NOT NULL,
   hash TEXT NOT NULL,  -- of the text: unchanged text keeps its vector when a document is indexed again
-  model TEXT NOT NULL,  -- the embedding model; a different one means re-embedding
+  model TEXT NOT NULL,  -- retrieval.INDEX: embedding model + chunker version; a different one means re-indexing
   vec BLOB NOT NULL  -- float32 embedding, unit length
 );
 CREATE INDEX IF NOT EXISTS chunks_pdf ON chunks(pdf_id);

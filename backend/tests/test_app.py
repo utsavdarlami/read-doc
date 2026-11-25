@@ -192,15 +192,30 @@ def test_chunk_groups_blocks_under_headings():
         block("1:1:3", "text", "Abstract text."),
         block("1:1:4", "picture", ""),
         block("1:1:5", "section_header", "1 Introduction", top=0.5),
-        block("1:2:0", "text", "x" * 1500, page=2),
-        block("1:2:1", "text", "y" * 800, page=2, top=0.6),  # too long together: a new chunk, heading repeated
-        block("1:2:2", "text", "y" * 800, page=2, top=0.6),  # the same paragraph's other column: id only
+        block("1:2:0", "text", "x" * 1500 + ".", page=2),
+        block("1:2:1", "text", "y" * 800 + ".", page=2, top=0.6),  # too long together: a new chunk, path repeated
+        block("1:2:2", "text", "y" * 800 + ".", page=2, top=0.6),  # the same paragraph's other column: id only
+        block("1:3:0", "section_header", "2 Study", page=3),
+        block("1:3:1", "section_header", "2.1 Design", page=3),  # no body yet: the same chunk, deeper path
+        block("1:3:2", "text", "z" * 1990 + " and the", page=3),
+        block("1:3:3", "page_footer", "Manuscript", page=3),
+        block("1:3:4", "text", "rest of the sentence.", page=3),  # too long, but mid-sentence: kept together
+        block("1:3:5", "section_header", "Case 1: tiles", page=3),  # unnumbered in a numbered paper: text
+        block("1:3:6", "text", "Tiles.", page=3),
+        block("1:3:7", "section_header", "2.2 Results", page=3),  # replaces 2.1 and its case
+        block("1:3:8", "text", "Found.", page=3),
+        *[block(f"1:{p}:9", "footnote", "Submitted to ACM", page=p) for p in (1, 2, 3)],  # furniture: dropped
     ]
     chunks = retrieval.chunk(blocks)
-    assert [c["block_ids"] for c in chunks] == [["1:1:1", "1:1:2", "1:1:3"], ["1:1:5", "1:2:0"], ["1:2:1", "1:2:2"]]
+    assert [c["block_ids"] for c in chunks] == [
+        ["1:1:1", "1:1:2", "1:1:3"], ["1:1:5", "1:2:0"], ["1:2:1", "1:2:2"],
+        ["1:3:0", "1:3:1", "1:3:2", "1:3:4"], ["1:3:5", "1:3:6"], ["1:3:7", "1:3:8"]]
     assert chunks[0]["text"] == "Vistribute\nTom Horak\nAbstract text."
     assert (chunks[1]["page"], chunks[1]["top"]) == (1, 0.5)
-    assert chunks[2]["text"] == "1 Introduction\n" + "y" * 800 and chunks[2]["page"] == 2
+    assert chunks[2]["text"] == "1 Introduction\n" + "y" * 800 + "." and chunks[2]["page"] == 2
+    assert chunks[3]["text"].startswith("2 Study > 2.1 Design\nzzz") and chunks[3]["text"].endswith("the sentence.")
+    assert chunks[4]["text"] == "2 Study > 2.1 Design\nCase 1: tiles\nTiles."  # too long for chunk 3
+    assert chunks[5]["text"] == "2 Study > 2.2 Results\nFound."
 
 
 def seed(library, project_name, pdf_name, blocks):
@@ -253,7 +268,7 @@ def test_startup_indexes_segmented_pdfs_without_chunks(library, worker):
     p, a = seed(library, "Vis", "A.pdf", [block("P:1:0", "text", "Old paper text.")])
     with closing(library.connect()) as con, con:
         con.execute("UPDATE chunks SET model = 'old-model'")  # as if indexed with a previous model
-        assert ChunkRepo(con).unindexed(retrieval.MODEL) == [a]
+        assert ChunkRepo(con).unindexed(retrieval.INDEX) == [a]
     EMBEDDED.clear()
     with TestClient(api.app) as c:
         assert c.get(f"/projects/{p}/search", params={"q": "old"}).json()["unindexed"] == [a]

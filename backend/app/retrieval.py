@@ -18,42 +18,103 @@ from app.db import BlockRepo, ChunkRepo, PdfRepo
 # Must match worker/worker/embedder.py: stored vectors and query vectors have to come from the same model.
 MODEL = "google/embeddinggemma-2"
 DIM = 256  # Matryoshka truncation: near full quality (68.5 -> 67.8 on English MTEB) at a third of the size
+# Bump CHUNKER when chunk() or embed_input() changes. Chunks are stored under INDEX, so after a bump every PDF
+# counts as unindexed and the reconciler re-chunks and re-embeds it once; search uses only chunks under INDEX.
+CHUNKER = 2  # 2: heading paths, page furniture dropped, sentences kept whole
+INDEX = f"{MODEL}+chunker{CHUNKER}"
 MAX_CHARS = 2000  # a chunk grows block by block up to this; a single longer block stays whole
 SKIP = {"page_header", "page_footer"}
 HEADINGS = {"title", "section_header"}
 RRF_K = 60  # the usual constant: damps the weight of the very top ranks
 POOL = 50  # candidates taken from each ranking before merging
 
+# Headings. docling labels every heading section_header with no level, so the level comes from the text: "4.2 …" is
+# level 2, "Abstract" or "References" level 1. In a paper with numbered sections, other unnumbered headings ("Case 1:
+# …", but also figure labels docling calls headings) stay text; in a paper without numbers, every heading is level 1.
+NUMBERED = re.compile(r"^(\d+(?:\.\d+)*|[A-Z](?:\.\d+)+)\.?(?:\s|$)")
+TOP_LEVEL = {"abstract", "introduction", "relatedwork", "background", "method", "methods", "methodology", "results",
+             "discussion", "conclusion", "conclusions", "limitations", "futurework", "acknowledgments",
+             "acknowledgements", "references", "bibliography", "appendix", "appendices", "keywords", "ccsconcepts"}
+# Page furniture docling misses ("Manuscript submitted to ACM" as a footnote, the running title as a heading): short
+# text repeated on this many pages of a document.
+FURNITURE_PAGES = 3
+FURNITURE_LEN = 120
+SENTENCE_END = re.compile(r"[.!?:;)\]\"”']$")
+
 log = logging.getLogger(__name__)
 
 
-def chunk(blocks: list[dict]) -> list[dict]:
-    """Groups blocks (in reading order) into {page, top, block_ids, text}. A heading starts a chunk, unless the
-    current one holds only headings (a title over author names, say); a chunk that gets too long continues in a
-    new one, which repeats the heading so it still says what it is about. docling gives a paragraph split across
-    columns as several blocks with the same text; the repeats only add their ids, so the text appears once."""
-    out: list[dict] = []
-    cur: dict | None = None
-    heading = last = ""
+def furniture(blocks: list[dict]) -> set[str]:
+    """Texts that repeat on FURNITURE_PAGES or more pages: running heads and footers, not content."""
+    pages: dict[str, set[int]] = {}
     for b in blocks:
         text = b["text"].strip()
-        if b["label"] in SKIP or not text:
+        if text and len(text) <= FURNITURE_LEN:
+            pages.setdefault(text, set()).add(b["page"])
+    return {t for t, p in pages.items() if len(p) >= FURNITURE_PAGES}
+
+
+def heading_level(text: str, path: list[tuple[int, str]], front: bool, numbered_doc: bool) -> int | None:
+    """The heading's level (1 = top) given the headings above it as (level, text), or None for a heading
+    that names no section and is kept as text: on the first page (`front`), the title and author names before the
+    first real section; and in a document with numbered sections (`numbered_doc`), every other unnumbered heading,
+    because docling also labels figure labels and stray lines as headings."""
+    if m := NUMBERED.match(text):
+        return m.group(1).count(".") + 1
+    if re.sub(r"[^a-z]", "", text.lower()) in TOP_LEVEL:
+        return 1
+    if numbered_doc or (front and not path):
+        return None
+    return 1
+
+
+def chunk(blocks: list[dict]) -> list[dict]:
+    """Groups blocks (in reading order) into {page, top, block_ids, text}.
+
+    Each chunk is a section's heading path ("4 Results > 4.2 Strategies") and the blocks under it. A heading starts a
+    new chunk unless the current one has no body yet; then the chunk just takes the deeper path. A chunk that grows
+    past MAX_CHARS continues in a new one with the same path, but never between two halves of a sentence (docling
+    splits a paragraph at a page or column break). Headings that name no section (see heading_level)
+    are kept as text. Page furniture is dropped. docling gives a paragraph split across columns as several blocks
+    with the same text; the repeats only add their ids, so the text appears once."""
+    skip = furniture(blocks)
+    numbered_doc = sum(1 for b in blocks if b["label"] in HEADINGS and NUMBERED.match(b["text"].strip())) >= 2
+    out: list[dict] = []
+    cur: dict | None = None
+    path: list[tuple[int, str]] = []
+    last = ""
+
+    def start(b: dict) -> dict:
+        c = {"page": b["page"], "top": b["box"][1], "block_ids": [], "head": " > ".join(t for _, t in path),
+             "body": [], "size": 0}
+        out.append(c)
+        return c
+
+    for b in blocks:
+        text = b["text"].strip()
+        if b["label"] in SKIP or not text or text in skip:
             continue
         if text == last and cur:
             cur["block_ids"].append(b["id"])
             continue
         last = text
-        is_heading = b["label"] in HEADINGS
-        if cur is None or (is_heading and cur["body"]) or len(cur["text"]) + len(text) > MAX_CHARS:
-            cur = {"page": b["page"], "top": b["box"][1], "block_ids": [], "text": "" if is_heading else heading, "body": False}
-            out.append(cur)
-        if is_heading:
-            heading = text
-        else:
-            cur["body"] = True
+        level = heading_level(text, path, b["page"] == blocks[0]["page"], numbered_doc) if b["label"] in HEADINGS else None
+        if level is not None:
+            path = [p for p in path if p[0] < level] + [(level, text)]
+            if cur is None or cur["body"]:
+                cur = start(b)
+            cur["head"] = " > ".join(t for _, t in path)
+            cur["block_ids"].append(b["id"])
+            continue
+        continues = bool(cur and cur["body"]) and not SENTENCE_END.search(cur["body"][-1]) and text[:1].islower()
+        too_long = cur is not None and cur["size"] + len(text) > (2 * MAX_CHARS if continues else MAX_CHARS)
+        if cur is None or too_long:
+            cur = start(b)
+        cur["body"].append(text)
+        cur["size"] += len(text)
         cur["block_ids"].append(b["id"])
-        cur["text"] = f"{cur['text']}\n{text}".strip()
-    return [{k: v for k, v in c.items() if k != "body"} for c in out]
+    return [{"page": c["page"], "top": c["top"], "block_ids": c["block_ids"],
+             "text": "\n".join(filter(None, [c["head"], *c["body"]]))} for c in out]
 
 
 def title(name: str) -> str:
@@ -66,25 +127,26 @@ def embed_input(pdf_name: str, text: str) -> str:
 
 
 def index(con: sqlite3.Connection, pdf_id: int, new_vectors: dict[str, bytes] | None = None) -> list[tuple[str, str]]:
-    """(Re)builds the PDF's search chunks. Text that hasn't changed keeps its stored vector, and `new_vectors` (by
-    hash of the chunk text, from the worker) fill in the rest. If every chunk has a vector the chunks are saved and
-    this returns []; otherwise nothing is written and it returns the (hash, embedder input) still to embed.
-    The caller commits."""
+    """(Re)builds the PDF's search chunks. A chunk whose embedder input hasn't changed keeps its stored vector, and
+    `new_vectors` (by hash of the embedder input, from the worker) fill in the rest. The hash covers the title too,
+    so renaming a document re-embeds its chunks. If every chunk has a vector the chunks are saved and this returns
+    []; otherwise nothing is written and it returns the (hash, embedder input) still to embed. The caller commits."""
     pdf = PdfRepo(con).get(pdf_id)
     if pdf is None:
         return []
     chunks = chunk(BlockRepo(con).list(pdf_id))
-    known = ChunkRepo(con).vectors_by_hash(pdf_id, MODEL) | (new_vectors or {})
+    known = ChunkRepo(con).vectors_by_hash(pdf_id, INDEX) | (new_vectors or {})
     missing: dict[str, str] = {}
     for c in chunks:
-        c["hash"] = hashlib.sha1(c["text"].encode()).hexdigest()
+        text = embed_input(pdf["name"], c["text"])
+        c["hash"] = hashlib.sha1(text.encode()).hexdigest()
         if c["hash"] in known:
             c["vec"] = known[c["hash"]]
         else:
-            missing[c["hash"]] = embed_input(pdf["name"], c["text"])
+            missing[c["hash"]] = text
     if missing:
         return list(missing.items())
-    ChunkRepo(con).replace(pdf_id, MODEL, chunks)
+    ChunkRepo(con).replace(pdf_id, INDEX, chunks)
     return []
 
 
@@ -104,7 +166,7 @@ def search(con: sqlite3.Connection, project_id: int, q: str, qvec: np.ndarray | 
 
 def by_meaning(repo: ChunkRepo, project_id: int, qvec: np.ndarray, pdf_id: int | None) -> list[int]:
     """Chunk ids, most similar to the query vector first."""
-    ids, vecs = repo.vectors(project_id, MODEL, pdf_id)
+    ids, vecs = repo.vectors(project_id, INDEX, pdf_id)
     if not ids:
         return []
     # ponytail: brute-force scan of every vector in the project; fine to ~100k chunks, then sqlite-vec or FAISS.

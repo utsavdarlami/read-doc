@@ -74,7 +74,7 @@ class Scheduler:
         crash, lost Redis data, or a change of embedding model."""
         self.queue.started_job_registry.cleanup()  # moves jobs of dead workers to failed
         with closing(self.library.connect()) as con:
-            todo = PdfRepo(con).unfinished() + ChunkRepo(con).unindexed(retrieval.MODEL)
+            todo = PdfRepo(con).unfinished() + ChunkRepo(con).unindexed(retrieval.INDEX)
         for pdf_id in dict.fromkeys(todo):
             try:
                 self.submit(pdf_id)
