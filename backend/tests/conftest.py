@@ -17,11 +17,11 @@ import numpy as np
 import pytest
 from rq import Queue, SimpleWorker, get_current_job
 
-import app as api
-import jobqueue
-from db import Library
-import pipeline
-import retrieval
+from app import main as api
+from app.pipeline import jobqueue
+from app.db import Library
+from app import pipeline
+from app import retrieval
 
 EMBEDDED: list[str] = []  # every document text the fake embedder was given, to check what gets re-embedded
 
@@ -68,14 +68,15 @@ class InlinePipeline(pipeline.Pipeline):
 
 
 class FakeWorker:
-    """Stands in for worker/jobs.py and worker/embedder.py. Set `convert` to change what a chunk returns, or make it
+    """Stands in for worker/worker/jobs.py and worker/worker/embedder.py. Set `convert` to change what a chunk returns, or make it
     raise."""
 
     def __init__(self, r):
         self.r, self.calls, self.convert = r, [], fake_blocks
-        jobs = sys.modules["jobs"] = types.ModuleType("jobs")
+        sys.modules["worker"] = types.ModuleType("worker")
+        jobs = sys.modules["worker.jobs"] = types.ModuleType("worker.jobs")
         jobs.segment_chunk = self.segment_chunk
-        embedder = sys.modules["embedder"] = types.ModuleType("embedder")
+        embedder = sys.modules["worker.embedder"] = types.ModuleType("worker.embedder")
         embedder.embed_texts = self.embed_texts
         embedder.embed_query = lambda q: fake_embed([q])[0].tobytes()
 
@@ -111,8 +112,8 @@ def redis(monkeypatch):
     monkeypatch.setattr(pipeline, "create", lambda library: InlinePipeline(library, r))
     EMBEDDED.clear()
     yield r
-    sys.modules.pop("jobs", None)
-    sys.modules.pop("embedder", None)
+    for name in ("worker", "worker.jobs", "worker.embedder"):
+        sys.modules.pop(name, None)
 
 
 @pytest.fixture

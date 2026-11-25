@@ -13,10 +13,10 @@ from contextlib import closing
 import numpy as np
 import redis
 
-import retrieval
-from db import BlockRepo, Library, PdfRepo
-from jobqueue import GROUP, STREAM, record_drop
-from scheduler import Scheduler, chunk_job, index_job
+from app import retrieval
+from app.db import BlockRepo, Library, PdfRepo
+from app.pipeline.jobqueue import GROUP, STREAM, record_drop
+from app.pipeline.scheduler import Scheduler, chunk_job, index_job
 
 log = logging.getLogger(__name__)
 

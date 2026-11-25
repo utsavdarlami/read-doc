@@ -5,7 +5,7 @@
 - `embed_query` (queue `query`, the small CPU worker): one search query; the vector is the RQ job's result, which the
   API waits for (request/reply, so not the stream).
 
-MODEL and DIM must match backend/retrieval.py: stored vectors and query vectors have to come from the same model.
+MODEL and DIM must match backend/app/retrieval.py: stored vectors and query vectors have to come from the same model.
 """
 
 import json
@@ -15,7 +15,7 @@ import threading
 
 import numpy as np
 
-from results import publish
+from worker.results import publish
 
 log = logging.getLogger(__name__)
 

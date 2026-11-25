@@ -8,8 +8,8 @@ Document Reader API instead of opening the PDFs, and highlight blocks and write 
 It calls the running backend over HTTP (DOCUMENT_READER_API, default http://localhost:8000), so the API stays the one
 source of truth, and turns its JSON into compact text: one line per block, led by the block id to cite.
 
-    uv run backend/mcp_server.py                      # stdio: the agent starts it
-    uv run backend/mcp_server.py --http --host 0.0.0.0 --allow-host my-pc
+    uv run backend/app/mcp_server.py                  # stdio: the agent starts it
+    uv run backend/app/mcp_server.py --http --host 0.0.0.0 --allow-host my-pc
                                                       # HTTP at http://my-pc:8765/mcp, for agents on other machines
 
 Only mcp and httpx are needed (declared above), so `uv run` sets it up on any machine, e.g. a laptop reaching the

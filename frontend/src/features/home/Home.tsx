@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ago, serverTime, type Project } from './api'
-import { PlusIcon, SearchIcon, UploadIcon } from './icons'
-import { Menu } from './Menu'
-import { plainClick, routeUrl } from './route'
+import { ago, serverTime, type Project } from '../../lib/api'
+import { PlusIcon, SearchIcon, UploadIcon } from '../../components/icons'
+import { Menu } from '../../components/Menu'
+import { plainClick, routeUrl } from '../../lib/route'
 
 type Props = {
   projects: Project[]

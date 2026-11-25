@@ -1,5 +1,5 @@
 """Where the worker's jobs send what they produce: the Redis Stream `pr:results`, read by the API's `db-writer`
-consumer group (backend/results.py). Every entry carries `v` (format version), `type` and `pdf_id`."""
+consumer group (backend/app/pipeline/results.py). Every entry carries `v` (format version), `type` and `pdf_id`."""
 
 from rq import get_current_job
 

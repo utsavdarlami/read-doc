@@ -1,7 +1,7 @@
-import { finished, documentName, status, type Pdf, type Project } from './api'
-import { BrandMark, CloseIcon, HomeIcon, PlusIcon, RetryIcon } from './icons'
-import { Menu } from './Menu'
-import { plainClick, routeUrl } from './route'
+import { finished, documentName, status, type Pdf, type Project } from '../../lib/api'
+import { BrandMark, CloseIcon, HomeIcon, PlusIcon, RetryIcon } from '../../components/icons'
+import { Menu } from '../../components/Menu'
+import { plainClick, routeUrl } from '../../lib/route'
 
 /** A file being sent to the server. `error` is set when the upload failed; `retryable` says whether trying again can help. */
 export type Upload = { key: string; projectId: number; file: File; error?: string; retryable?: boolean }

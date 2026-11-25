@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { labelOf, type Block } from './api'
-import { CheckIcon, CloseIcon, CopyIcon } from './icons'
+import { labelOf, type Block } from '../../lib/api'
+import { CheckIcon, CloseIcon, CopyIcon } from '../../components/icons'
 
 type What = 'text' | 'ref'
 

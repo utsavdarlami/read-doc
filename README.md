@@ -36,7 +36,7 @@ The AI work happens in two **workers**, which take jobs from a Redis queue: the 
    ```bash
    cd worker
    uv sync
-   uv run --env-file ../.env python serve.py gpu      # and in another terminal: ... python serve.py query
+   uv run --env-file ../.env python -m worker.serve gpu   # and in another terminal: ... -m worker.serve query
    ```
 
 3. In another terminal, start the backend:
@@ -44,7 +44,7 @@ The AI work happens in two **workers**, which take jobs from a Redis queue: the 
    ```bash
    cd backend
    uv sync
-   uv run --env-file ../.env uvicorn app:app --port 8000
+   uv run --env-file ../.env uvicorn app.main:app --port 8000
    ```
 
 4. In another terminal, start the app:
@@ -132,7 +132,7 @@ Claude cites the passages it relies on by their block ids (like `[7:5:3]`), so y
 **From anywhere else on the same machine:**
 
 ```bash
-claude mcp add document-reader -- uv run /path/to/paper-reader/backend/mcp_server.py
+claude mcp add document-reader -- uv run /path/to/paper-reader/backend/app/mcp_server.py
 ```
 
 What Claude can do with it: `list_documents`, `outline`, `read`, `get_blocks`, `search` and `notes` to read; `annotate`, `edit_annotation` and `delete_annotation` to write.
@@ -158,10 +158,36 @@ The app works from any device that can reach your machine, e.g. over [Tailscale]
 
 - `frontend/`: React, TypeScript and Vite. pdf.js draws the pages and handles text selection; blocks and highlights are drawn on top.
 - `backend/`: FastAPI, [docling](https://github.com/docling-project/docling) and SQLite.
-  - Uploading a PDF stores it and queues it (Redis + RQ). The worker segments it 10 pages per job and adds each result to the Redis Stream `pr:results`; the backend's `db-writer` consumer saves it, then queues the next chunk, so several uploads take turns. A reconciler re-queues anything unfinished, so nothing is lost if Redis, a worker or the backend restarts. Backend: `scheduler.py` (what each PDF needs next), `results.py` (saving what the workers send), `jobqueue.py` (queue, stream and job names), `pipeline.py` (wiring and background loops). Worker: `jobs.py` (docling), `embedder.py`, `results.py` (the stream), `serve.py`; its tests check both sides agree on names and the model.
+  - Uploading a PDF stores it and queues it (Redis + RQ). The worker segments it 10 pages per job and adds each result to the Redis Stream `pr:results`; the backend's `db-writer` consumer saves it, then queues the next chunk, so several uploads take turns. A reconciler re-queues anything unfinished, so nothing is lost if Redis, a worker or the backend restarts.
   - Once segmented, it's indexed for search: the backend groups blocks into section chunks, the GPU worker embeds the new ones with a local model (EmbeddingGemma 2), and SQLite full-text search covers keywords; results merge both rankings. Each query is embedded by the query worker; if it doesn't answer within 2 seconds, search ranks by keyword alone and says so (`"semantic": false`).
   - Block ids are `pdf:page:index` and never change, so links, notes and citations stay valid.
-- `backend/mcp_server.py`: the MCP server. It talks to the backend over HTTP and declares its own dependencies.
+
+Where things are:
+
+```
+frontend/src/
+  main.tsx, App.tsx      entry point and the app shell (routing, state, drag and drop)
+  lib/                   api.ts (backend client and types), annotate.ts (selections, anchors), route.ts (URLs)
+  components/            shared UI: Dialogs, Menu, icons
+  features/home/         the project list
+  features/library/      the documents sidebar
+  features/reader/       PdfPage, Notes (margin, list, outline), SelectionBar, RefCard
+  styles/index.css       themes and all styles
+backend/
+  app/main.py            FastAPI routes; `uvicorn app.main:app`
+  app/db.py              SQLite: Library and the Project/Pdf/Block/Chunk/Annotation repos
+  app/retrieval.py       search chunks, embeddings, FTS5, ranking
+  app/mcp_server.py      the MCP server: talks to the backend over HTTP, declares its own dependencies
+  app/pipeline/          the job pipeline: __init__ (wiring, background loops), scheduler (what each PDF needs
+                         next), results (saving what the workers send), jobqueue (queue, stream and job names),
+                         status (GET /status)
+  tests/                 pytest; Redis is fakeredis, the workers are fakes run by a real RQ worker
+worker/
+  worker/serve.py        `python -m worker.serve gpu|query`
+  worker/jobs.py         docling segmentation;  worker/embedder.py: search embeddings
+  worker/results.py      the results stream
+  tests/                 pytest; also checks worker and backend agree on job names and the model
+```
 
 Main API routes: `GET/POST /projects`, `GET/POST /projects/{id}/pdfs`, `GET /projects/{id}/search?q=`, `GET /pdfs/{id}/blocks`, `GET /pdfs/{id}/file`, `GET/POST /pdfs/{id}/annotations`, `PATCH/DELETE /annotations/{id}`. Interactive docs are at http://localhost:8000/docs while the backend runs.
 

@@ -1,6 +1,6 @@
-import { COLORS, type Color } from './api'
-import type { Pending } from './annotate'
-import { NoteIcon, UnderlineIcon } from './icons'
+import { COLORS, type Color } from '../../lib/api'
+import type { Pending } from '../../lib/annotate'
+import { NoteIcon, UnderlineIcon } from '../../components/icons'
 
 type Props = {
   pending: Pending

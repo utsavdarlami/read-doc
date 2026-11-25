@@ -4,9 +4,9 @@ import asyncio
 import pytest
 from fastapi.testclient import TestClient
 
-import app as api
-import mcp_server as tools
-from db import AnnotationRepo
+from app import main as api
+from app import mcp_server as tools
+from app.db import AnnotationRepo
 from test_app import block, seed
 from mcp.server.mcpserver.exceptions import ToolError
 

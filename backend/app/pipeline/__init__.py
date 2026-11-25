@@ -16,11 +16,11 @@ import threading
 import numpy as np
 import redis
 
-import retrieval
-from db import Library
-from jobqueue import connect, embed_query
-from results import ResultWriter
-from scheduler import Scheduler
+from app import retrieval
+from app.db import Library
+from app.pipeline.jobqueue import connect, embed_query
+from app.pipeline.results import ResultWriter
+from app.pipeline.scheduler import Scheduler
 
 log = logging.getLogger(__name__)
 
@@ -78,5 +78,5 @@ class Pipeline:
 
 
 def create(library: Library) -> Pipeline:
-    """The app's pipeline. Tests replace this one function (see conftest.py)."""
+    """The app's pipeline. Tests replace this one function (see tests/conftest.py)."""
     return Pipeline(library, connect())

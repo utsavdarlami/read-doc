@@ -12,9 +12,9 @@ import redis
 from rq import Queue
 from rq.job import JobStatus
 
-import retrieval
-from db import ChunkRepo, Library, PdfRepo
-from jobqueue import DAY, EMBED_TEXTS, GPU_QUEUE, SEGMENT_CHUNK, delete_job, fetch_job
+from app import retrieval
+from app.db import ChunkRepo, Library, PdfRepo
+from app.pipeline.jobqueue import DAY, EMBED_TEXTS, GPU_QUEUE, SEGMENT_CHUNK, delete_job, fetch_job
 
 log = logging.getLogger(__name__)
 

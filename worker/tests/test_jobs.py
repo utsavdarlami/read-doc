@@ -10,9 +10,9 @@ import pytest
 from docling_core.types.doc import BoundingBox, CoordOrigin, DocItemLabel, DoclingDocument, ProvenanceItem, Size
 from rq import Queue, SimpleWorker
 
-import jobs
-import results
+from worker import jobs, results
 
+BACKEND = Path(__file__).resolve().parents[2] / "backend" / "app"
 HALF = 0.5  # any constant vector value, to check it arrives unchanged
 
 
@@ -44,7 +44,7 @@ def run(tmp_path, monkeypatch):
 
     def run(pdf_id, start, end):
         q = Queue("gpu", connection=r)
-        q.enqueue("jobs.segment_chunk", pdf_id, start, end)
+        q.enqueue("worker.jobs.segment_chunk", pdf_id, start, end)
         SimpleWorker([q], connection=r).work(burst=True)
         return [{k.decode(): v.decode() for k, v in f.items()} for _, f in r.xrange(results.STREAM)]
     return run
@@ -76,12 +76,12 @@ def test_segment_chunk_reports_errors_and_skips_deleted_pdfs(run, tmp_path, monk
 
 def test_embed_texts_adds_vectors_to_the_stream(monkeypatch):
     import numpy as np
-    import embedder
+    from worker import embedder
     monkeypatch.setattr(embedder, "embed", lambda texts, **_: np.full((len(texts), embedder.DIM), HALF, np.float32))
     r = fakeredis.FakeRedis()
     q = Queue("gpu", connection=r)
-    q.enqueue("embedder.embed_texts", 7, [("h1", "title: a | text: one"), ("h2", "title: a | text: two")])
-    job = q.enqueue("embedder.embed_query", "what")
+    q.enqueue("worker.embedder.embed_texts", 7, [("h1", "title: a | text: one"), ("h2", "title: a | text: two")])
+    job = q.enqueue("worker.embedder.embed_query", "what")
     SimpleWorker([q], connection=r).work(burst=True)
 
     [(_, f)] = r.xrange(results.STREAM)
@@ -93,9 +93,9 @@ def test_embed_texts_adds_vectors_to_the_stream(monkeypatch):
 
 
 def backend_module(name: str):
-    """A module from ../backend, loaded by path (the backend has its own environment)."""
-    path = Path(__file__).parent.parent / "backend" / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(f"backend_{name}", path)
+    """A module from the backend's app package, loaded by path (the backend has its own environment)."""
+    path = BACKEND / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(f"backend_{name.replace('/', '_')}", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -104,14 +104,14 @@ def backend_module(name: str):
 def test_worker_and_backend_agree():
     """The contract between the two sides, which have no shared package: same stream, same queues, job names that
     exist here, and the same embedding model and size (stored and query vectors must match)."""
-    import embedder
-    import serve
-    queue = backend_module("jobqueue")
+    from worker import embedder
+    from worker import serve
+    queue = backend_module("pipeline/jobqueue")
     assert queue.STREAM == results.STREAM
     assert {queue.GPU_QUEUE, queue.QUERY_QUEUE} == set(serve.QUEUES)
     for name in (queue.SEGMENT_CHUNK, queue.EMBED_TEXTS, queue.EMBED_QUERY):
         module, func = name.rsplit(".", 1)
         assert callable(getattr(importlib.import_module(module), func)), name
-    retrieval = (Path(__file__).parent.parent / "backend" / "retrieval.py").read_text()  # needs the backend's db.py
+    retrieval = (BACKEND / "retrieval.py").read_text()  # needs the backend's db.py
     assert re.search(r'^MODEL = "(.+)"', retrieval, re.M).group(1) == embedder.MODEL
     assert int(re.search(r"^DIM = (\d+)", retrieval, re.M).group(1)) == embedder.DIM

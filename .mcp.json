@@ -2,7 +2,7 @@
   "mcpServers": {
     "document-reader": {
       "command": "uv",
-      "args": ["run", "backend/mcp_server.py"],
+      "args": ["run", "backend/app/mcp_server.py"],
       "env": { "DOCUMENT_READER_API": "${DOCUMENT_READER_API:-http://localhost:8000}" }
     }
   }

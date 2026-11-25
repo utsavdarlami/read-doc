@@ -1,5 +1,5 @@
-"""Start a worker: `python serve.py gpu` (docling + document embeddings, the only GPU user) or `python serve.py query`
-(search queries only: the embedder, on CPU by default).
+"""Start a worker: `python -m worker.serve gpu` (docling + document embeddings, the only GPU user) or
+`python -m worker.serve query` (search queries only: the embedder, on CPU by default).
 
 Models load before the first job, so the first search after a restart doesn't time out while the embedder loads.
 Jobs run with SimpleWorker, in this process: the models stay loaded, and CUDA can't be used in a forked child.
@@ -23,10 +23,10 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     if kind == "query":
         os.environ.setdefault("EMBED_DEVICE", "cpu")  # one query is fast on CPU; the 6 GB GPU stays docling's
-    import embedder
+    from worker import embedder
     embedder.model()
     if kind == "gpu":
-        import jobs
+        from worker import jobs
         from docling.datamodel.base_models import InputFormat
         jobs.converter().initialize_pipeline(InputFormat.PDF)  # loads docling's layout and OCR models now
     r = redis.Redis(

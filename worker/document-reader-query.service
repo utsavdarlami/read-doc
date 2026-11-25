@@ -12,7 +12,7 @@ After=network-online.target
 WorkingDirectory=%h/Desktop/homeServer/apps/paper-reader/worker
 EnvironmentFile=%h/Desktop/homeServer/apps/paper-reader/.env
 Environment=PYTHONUNBUFFERED=1
-ExecStart=%h/Desktop/homeServer/apps/paper-reader/worker/.venv/bin/python serve.py query
+ExecStart=%h/Desktop/homeServer/apps/paper-reader/worker/.venv/bin/python -m worker.serve query
 Restart=always
 RestartSec=5
 

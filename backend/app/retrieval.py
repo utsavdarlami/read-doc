@@ -1,7 +1,7 @@
 """Search over documents by meaning and by keyword.
 
 Blocks are grouped into chunks (a heading and the blocks under it), embedded with EmbeddingGemma 2 by the worker
-(worker/embedder.py; this process loads no model) and stored in SQLite beside an FTS5 keyword index. A search ranks chunks both ways and merges the two lists by rank
+(worker/worker/embedder.py; this process loads no model) and stored in SQLite beside an FTS5 keyword index. A search ranks chunks both ways and merges the two lists by rank
 (reciprocal rank fusion), so exact terms and paraphrases both find their passage; without a query vector (the query
 worker is down or slow) it ranks by keyword alone. Results cite block ids.
 """
@@ -13,9 +13,9 @@ import sqlite3
 
 import numpy as np
 
-from db import BlockRepo, ChunkRepo, PdfRepo
+from app.db import BlockRepo, ChunkRepo, PdfRepo
 
-# Must match worker/embedder.py: stored vectors and query vectors have to come from the same model.
+# Must match worker/worker/embedder.py: stored vectors and query vectors have to come from the same model.
 MODEL = "google/embeddinggemma-2"
 DIM = 256  # Matryoshka truncation: near full quality (68.5 -> 67.8 on English MTEB) at a third of the size
 MAX_CHARS = 2000  # a chunk grows block by block up to this; a single longer block stays whole

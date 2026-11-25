@@ -1,6 +1,6 @@
 """Document Reader's worker: RQ jobs that run docling on the GPU. A pure function of the PDF file: it never touches
 library.db and never calls the API. Each result goes to the Redis Stream `pr:results`, which the API's `db-writer`
-consumer saves (backend/pipeline.py).
+consumer saves (backend/app/pipeline/).
 
 Run with `SimpleWorker` (see README): jobs run in the worker process itself, so models load once, on the first job,
 and stay loaded. The default worker forks a child per job, which would reload them every time, and CUDA can't be
@@ -16,11 +16,11 @@ from docling.datamodel.base_models import InputFormat
 from docling.document_converter import DocumentConverter
 from docling_core.types.doc import CoordOrigin, DoclingDocument
 
-from results import publish
+from worker.results import publish
 
 log = logging.getLogger(__name__)
 
-DATA_DIR = Path(os.environ.get("DATA_DIR", Path(__file__).parent.parent / "backend" / "data"))
+DATA_DIR = Path(os.environ.get("DATA_DIR", Path(__file__).resolve().parents[2] / "backend" / "data"))
 
 _converter: DocumentConverter | None = None
 

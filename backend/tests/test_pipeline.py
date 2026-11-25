@@ -10,15 +10,15 @@ from fastapi.testclient import TestClient
 from rq import Queue
 from rq.job import Job
 
-import app as api
-import jobqueue
-import pipeline
-import results
-import retrieval
-import scheduler
+from app import main as api
+from app.pipeline import jobqueue
+from app import pipeline
+from app.pipeline import results
+from app import retrieval
+from app.pipeline import scheduler
 from conftest import EMBEDDED, InlinePipeline, fake_blocks
-from db import BlockRepo, PdfRepo, ProjectRepo
-from jobqueue import GROUP, STREAM
+from app.db import BlockRepo, PdfRepo, ProjectRepo
+from app.pipeline.jobqueue import GROUP, STREAM
 from test_app import blank_pdf, block, seed
 
 

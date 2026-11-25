@@ -1,5 +1,5 @@
 """Document Reader API: projects of PDFs, segmented once on upload with docling (by the worker, through Redis; see
-pipeline.py) and stored in SQLite. This process is the only writer to the database."""
+app/pipeline/) and stored in SQLite. This process is the only writer to the database."""
 
 import io
 import logging
@@ -16,10 +16,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
-import pipeline
-import retrieval
-import status
-from db import AnnotationRepo, BlockRepo, ChunkRepo, Library, PdfRepo, ProjectRepo
+from app import pipeline
+from app import retrieval
+from app.pipeline import status
+from app.db import AnnotationRepo, BlockRepo, ChunkRepo, Library, PdfRepo, ProjectRepo
 
 # Our own loggers (pipeline, results, scheduler, ...) print through the root logger, like the workers do. uvicorn's
 # loggers keep their own handlers; its access log skips the healthcheck, which Docker calls every 30 s.
@@ -27,7 +27,7 @@ logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO").upper(),
                     format="%(asctime)s %(name)s %(levelname)s %(message)s")
 logging.getLogger("uvicorn.access").addFilter(lambda record: "/health " not in record.getMessage())
 
-library = Library(Path(os.environ.get("DATA_DIR", Path(__file__).parent / "data")))
+library = Library(Path(os.environ.get("DATA_DIR", Path(__file__).resolve().parents[1] / "data")))
 pipe: pipeline.Pipeline  # set in lifespan
 
 

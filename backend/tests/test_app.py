@@ -7,11 +7,11 @@ import pypdfium2
 import pytest
 from fastapi.testclient import TestClient
 
-import app as api
+from app import main as api
 from conftest import EMBEDDED, index_now
-import retrieval
-import scheduler
-from db import ChunkRepo, Library, PdfRepo, ProjectRepo
+from app import retrieval
+from app.pipeline import scheduler
+from app.db import ChunkRepo, Library, PdfRepo, ProjectRepo
 
 
 
@@ -205,7 +205,7 @@ def test_chunk_groups_blocks_under_headings():
 
 def seed(library, project_name, pdf_name, blocks):
     """A fully segmented PDF with the given blocks, indexed. Returns (project id, pdf id)."""
-    from db import BlockRepo, ProjectRepo
+    from app.db import BlockRepo, ProjectRepo
     with closing(library.connect()) as con, con:
         project = next((p for p in ProjectRepo(con).list() if p["name"] == project_name), None) or ProjectRepo(con).create(project_name)
         pdf = PdfRepo(con).create(project["id"], pdf_name, 2)

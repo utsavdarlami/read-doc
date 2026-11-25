@@ -21,9 +21,9 @@ log = logging.getLogger(__name__)
 # Queues, and the worker functions their jobs run (enqueued by name: the API never imports worker code).
 GPU_QUEUE = "gpu"  # the GPU worker: segmenting and document embeddings, one job at a time
 QUERY_QUEUE = "query"  # the query worker: search queries only, so a search never waits behind docling
-SEGMENT_CHUNK = "jobs.segment_chunk"
-EMBED_TEXTS = "embedder.embed_texts"
-EMBED_QUERY = "embedder.embed_query"
+SEGMENT_CHUNK = "worker.jobs.segment_chunk"
+EMBED_TEXTS = "worker.embedder.embed_texts"
+EMBED_QUERY = "worker.embedder.embed_query"
 
 # Results: the workers XADD to this stream; the API's consumer group saves them.
 STREAM = "pr:results"

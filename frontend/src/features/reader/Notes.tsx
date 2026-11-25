@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { COLORS, labelOf, type Annotation, type Block, type Color } from './api'
-import { annotationY } from './annotate'
-import { ChevronDownIcon, ChevronUpIcon, CloseIcon, TrashIcon, UnderlineIcon } from './icons'
+import { COLORS, labelOf, type Annotation, type Block, type Color } from '../../lib/api'
+import { annotationY } from '../../lib/annotate'
+import { ChevronDownIcon, ChevronUpIcon, CloseIcon, TrashIcon, UnderlineIcon } from '../../components/icons'
 
 export type Mode = 'margin' | 'list' | 'outline'
 type Filter = 'all' | 'notes' | Color
