@@ -28,6 +28,7 @@ type Dialog =
   | { kind: 'newProject' }
   | { kind: 'renameProject' | 'deleteProject'; project: Project }
   | { kind: 'renamePdf' | 'deletePdf'; pdf: Pdf }
+  | { kind: 'clearAsks'; project: Project; count: number }
 
 /** A message in the floating bar. Info notices dismiss themselves; errors stay until dismissed or acted on. */
 type Notice = { kind: 'info' | 'error'; text: string; action?: { label: string; run: () => void } }
@@ -428,6 +429,14 @@ export default function App() {
           <p>This removes the document and its blocks from the project. This can't be undone.</p>
         </ConfirmDialog>
       }
+      case 'clearAsks': {
+        const { project, count } = dialog
+        return <ConfirmDialog title="Clear questions?" confirmLabel="Clear questions" busyLabel="Clearing…"
+          failure="Couldn't clear the questions. Check that the backend is running, then try again."
+          onConfirm={ask.clear} onClose={close}>
+          <p>This deletes the {count === 1 ? 'question' : `${count} questions`} asked in {project.name}, with the passages found for {count === 1 ? 'it' : 'them'}. Your documents and notes stay. This can't be undone.</p>
+        </ConfirmDialog>
+      }
     }
   }
 
@@ -625,8 +634,10 @@ export default function App() {
         </main>
         {askShown && projectId !== undefined && (
           <AskPanel
-            projectId={projectId} turns={ask.turns} doc={open && doc ? open : undefined} documents={pdfs.length}
-            scope={askScope} onScope={setAskScope} onAsk={ask.ask} onRetry={ask.retry} onClear={ask.clear}
+            projectId={projectId} turns={ask.turns} history={ask.history} onReload={ask.reload}
+            doc={open && doc ? open : undefined} documents={pdfs.length}
+            scope={askScope} onScope={setAskScope} onAsk={ask.ask} onRetry={ask.retry}
+            onClear={() => project && setDialog({ kind: 'clearAsks', project, count: ask.turns.length })}
             onOpen={openPassage} onClose={() => setAskOpen(false)} focusKey={askFocus}
           />
         )}

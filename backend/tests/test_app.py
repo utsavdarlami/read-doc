@@ -358,6 +358,50 @@ def test_search_reranks_its_best_candidates(library, monkeypatch):
         assert off["reranked"] is False and [r["pdf_id"] for r in off["results"]] == [r["pdf_id"] for r in plain["results"]]
 
 
+def test_asks_are_saved_with_what_search_found(library, monkeypatch):
+    p, a = seed(library, "Vis", "A.pdf", [
+        block("P:1:0", "section_header", "Study"), block("P:1:1", "text", "Participants arranged layouts on tablets.")])
+    _, b = seed(library, "Vis", "B.pdf", [block("P:1:0", "text", "Participants rated phones.")])
+    other, elsewhere = seed(library, "Elsewhere", "C.pdf", [block("P:1:0", "text", "Participants elsewhere.")])
+    with TestClient(api.app) as c:
+        assert c.get(f"/projects/{p}/asks").json() == []
+        first = c.post(f"/projects/{p}/asks", json={"q": " participants tablets "}).json()
+        assert (first["q"], first["pdf_id"], first["pdf_name"]) == ("participants tablets", None, None)
+        assert len(first["id"]) == 36 and first["created"] == first["searched"]
+        found = next(r for r in first["result"]["results"] if r["pdf_id"] == a)
+        assert (found["heading"], found["body"], found["gone"]) == ("Study", "Participants arranged layouts on tablets.", False)
+        assert "text" not in found and "id" not in found  # stored once, as heading and body
+        only_b = c.post(f"/projects/{p}/asks", json={"q": "participants", "pdf_id": b}).json()
+        assert only_b["pdf_name"] == "B.pdf" and {r["pdf_id"] for r in only_b["result"]["results"]} == {b}
+        # Another project's document, a blank question or a missing project is refused.
+        assert c.post(f"/projects/{p}/asks", json={"q": "x", "pdf_id": elsewhere}).status_code == 404
+        assert c.post(f"/projects/{p}/asks", json={"q": "  "}).status_code == 422
+        assert c.post("/projects/999/asks", json={"q": "x"}).status_code == 404
+        assert [x["id"] for x in c.get(f"/projects/{p}/asks").json()] == [first["id"], only_b["id"]]
+        assert c.get(f"/projects/{other}/asks").json() == []
+
+        # Searching again keeps the question in its place and replaces its passages.
+        monkeypatch.setattr(InlinePipeline, "rerank", lambda self, q, passages: np.full(len(passages), 0.9, np.float32))
+        again = c.post(f"/asks/{first['id']}/rerun").json()
+        assert again["id"] == first["id"] and again["result"]["reranked"] and len(again["result"]["results"]) == 2
+        assert [x["id"] for x in c.get(f"/projects/{p}/asks").json()] == [first["id"], only_b["id"]]
+        assert c.post("/asks/nope/rerun").status_code == 404
+
+        # Passages show their document's current name. Deleting a document drops the questions asked of it alone
+        # and marks its passages in the others as gone.
+        assert c.patch(f"/pdfs/{a}", json={"name": "Renamed.pdf"}).status_code == 200
+        assert c.delete(f"/pdfs/{b}").status_code == 204
+        [kept] = c.get(f"/projects/{p}/asks").json()
+        assert kept["id"] == first["id"]
+        assert {(r["pdf_id"], r["pdf_name"], r["gone"]) for r in kept["result"]["results"]} == {(a, "Renamed.pdf", False), (b, "B.pdf", True)}
+
+        assert c.delete(f"/projects/{p}/asks").status_code == 204 and c.get(f"/projects/{p}/asks").json() == []
+        assert c.post(f"/projects/{other}/asks", json={"q": "participants"}).status_code == 200
+        assert c.delete(f"/projects/{other}").status_code == 204  # takes its questions with it
+        with closing(library.connect()) as con:
+            assert con.execute("SELECT count(*) FROM asks").fetchone()[0] == 0
+
+
 def test_startup_indexes_segmented_pdfs_without_chunks(library, worker):
     p, a = seed(library, "Vis", "A.pdf", [block("P:1:0", "text", "Old paper text.")])
     with closing(library.connect()) as con, con:

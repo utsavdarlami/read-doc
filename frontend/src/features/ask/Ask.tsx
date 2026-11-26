@@ -1,62 +1,97 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as api from '../../lib/api'
-import { ApiError, documentName, type Passage, type SearchResults } from '../../lib/api'
+import { ago, ApiError, documentName, serverTime, type Passage } from '../../lib/api'
 import { plainClick, routeUrl } from '../../lib/route'
 import { ArrowUpIcon, CloseIcon, RetryIcon, TrashIcon } from '../../components/icons'
 
 export type Scope = 'document' | 'project'
 
-/** One question and what search found for it. `pdfId` is set when it was asked of one document. */
-export type Turn = {
-  id: number; q: string; pdfId?: number; pdfName?: string
-  status: 'loading' | 'done' | 'failed'; res?: SearchResults; error?: string
-}
+/**
+ * One question in the thread. `ask` is the saved question with its passages, once the server has it; `busy` while a
+ * search runs; `error` when the last one failed. `pdfId` is set when it was asked of one document.
+ */
+export type Turn = { key: string; q: string; pdfId?: number; pdfName?: string; ask?: api.Ask; busy: boolean; error?: string }
+export type History = 'loading' | 'ok' | 'failed'
 
-let turnCount = 0
+let turnCount = 0 // keys for questions not saved yet
+
+const fromAsk = (a: api.Ask): Turn =>
+  ({ key: a.id, q: a.q, pdfId: a.pdf_id ?? undefined, pdfName: a.pdf_name ? documentName(a.pdf_name) : undefined, ask: a, busy: false })
 
 /**
- * The question thread for one project: ask() searches and adds a turn, retry() runs a failed one again. The thread
- * starts empty when the project changes, and requests still running for the old project are dropped.
+ * The question thread for one project, saved on the server: it loads when the project opens, ask() searches and
+ * saves a question, retry() searches for one again, clear() deletes them all. Requests still running for the old
+ * project are dropped when the project changes (the server may still save a question that was on its way).
  */
 export function useAsk(projectId: number | undefined) {
   const [turns, setTurns] = useState<Turn[]>([])
-  const running = useRef(new Map<number, AbortController>())
+  const [history, setHistory] = useState<History>('loading')
+  const [attempt, setAttempt] = useState(0)
+  const running = useRef(new Map<string, AbortController>())
 
   const stopAll = () => { running.current.forEach(c => c.abort()); running.current.clear() }
   useEffect(() => { setTurns([]); return stopAll }, [projectId])
+  useEffect(() => {
+    if (projectId === undefined) return
+    setHistory('loading')
+    const ctrl = new AbortController()
+    api.listAsks(projectId, ctrl.signal)
+      .then(asks => {
+        const saved = new Set(asks.map(a => a.id))
+        // Questions asked while it loaded go after the saved ones.
+        setTurns(ts => [...asks.map(fromAsk), ...ts.filter(t => !t.ask || !saved.has(t.ask.id))])
+        setHistory('ok')
+      })
+      .catch(() => { if (!ctrl.signal.aborted) setHistory('failed') })
+    return () => ctrl.abort()
+  }, [projectId, attempt])
 
+  const patch = (key: string, p: Partial<Turn>) => setTurns(ts => ts.map(x => x.key === key ? { ...x, ...p } : x))
+
+  /** Searches for `t`: saves it if it isn't saved yet, or replaces its saved passages. */
   function run(t: Turn) {
     if (projectId === undefined) return
+    running.current.get(t.key)?.abort()
     const ctrl = new AbortController()
-    running.current.set(t.id, ctrl)
-    const set = (patch: Partial<Turn>) => setTurns(ts => ts.map(x => x.id === t.id ? { ...x, ...patch } : x))
-    api.search(projectId, t.q, { pdfId: t.pdfId, signal: ctrl.signal })
-      .then(res => set({ status: 'done', res }))
+    running.current.set(t.key, ctrl)
+    patch(t.key, { busy: true, error: undefined })
+    const req = t.ask ? api.rerunAsk(t.ask.id, ctrl.signal) : api.createAsk(projectId, t.q, t.pdfId, ctrl.signal)
+    req
+      .then(ask => setTurns(ts => ts
+        .filter(x => x.key === t.key || x.ask?.id !== ask.id) // the history may have loaded it already
+        .map(x => x.key === t.key ? { ...x, ask, busy: false, pdfName: ask.pdf_name ? documentName(ask.pdf_name) : undefined } : x)))
       .catch(e => {
         if (ctrl.signal.aborted) return
-        set({ status: 'failed', error: e instanceof ApiError && e.status === 0 ? "Can't reach the server." : "Search didn't work." })
+        const unreachable = e instanceof ApiError && e.status === 0
+        patch(t.key, { busy: false, error: unreachable ? "Can't reach the server." : t.ask ? "Couldn't search again." : "Search didn't work." })
       })
-      .finally(() => running.current.delete(t.id))
+      .finally(() => { if (running.current.get(t.key) === ctrl) running.current.delete(t.key) })
   }
 
   return {
-    turns,
+    turns, history,
+    reload: () => setAttempt(n => n + 1),
     ask(q: string, pdf?: { id: number; name: string }) {
-      const t: Turn = { id: ++turnCount, q, pdfId: pdf?.id, pdfName: pdf && documentName(pdf.name), status: 'loading' }
+      const t: Turn = { key: `new-${++turnCount}`, q, pdfId: pdf?.id, pdfName: pdf && documentName(pdf.name), busy: true }
       setTurns(ts => [...ts, t])
       run(t)
     },
-    retry(t: Turn) {
-      setTurns(ts => ts.map(x => x.id === t.id ? { ...x, status: 'loading', error: undefined } : x))
-      run(t)
+    retry: run,
+    /** Deletes every saved question in the project. */
+    async clear() {
+      if (projectId === undefined) return
+      await api.clearAsks(projectId)
+      stopAll()
+      setTurns([])
     },
-    clear() { stopAll(); setTurns([]) },
   }
 }
 
 type Props = {
   projectId: number
   turns: Turn[]
+  /** Whether the saved questions have loaded; `onReload` tries again after a failure. */
+  history: History; onReload: () => void
   /** The open document, if any: questions can be asked of it alone. */
   doc?: { id: number; name: string }
   /** How many documents the project has, for the empty state. */
@@ -64,6 +99,7 @@ type Props = {
   scope: Scope; onScope: (s: Scope) => void
   onAsk: (q: string, pdf?: { id: number; name: string }) => void
   onRetry: (t: Turn) => void
+  /** Asks to delete every question (the caller confirms first). */
   onClear: () => void
   onOpen: (p: Passage) => void
   onClose: () => void
@@ -76,16 +112,17 @@ type Props = {
  * opens at its blocks in the document. Questions stack up as a thread, newest at the bottom, like a chat.
  */
 export function AskPanel(props: Props) {
-  const { turns, doc, scope, onScope, onAsk, onClear, onClose, focusKey } = props
+  const { turns, history, doc, scope, onScope, onAsk, onClear, onClose, focusKey } = props
   const [draft, setDraft] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const threadRef = useRef<HTMLDivElement>(null)
-  const turnRefs = useRef(new Map<number, HTMLElement>())
-  const lastId = turns.at(-1)?.id
+  const turnRefs = useRef(new Map<string, HTMLElement>())
+  const lastId = turns.at(-1)?.key
   const inDoc = !!doc && scope === 'document'
 
   useEffect(() => { inputRef.current?.focus({ preventScroll: true }) }, [focusKey])
-  // A new question scrolls to its top, so its first results show under it as they arrive.
+  // A new question scrolls to its top, so its first results show under it as they arrive; so does the latest saved
+  // one when the thread loads.
   useLayoutEffect(() => {
     if (lastId === undefined) return
     const el = turnRefs.current.get(lastId), thread = threadRef.current
@@ -116,15 +153,21 @@ export function AskPanel(props: Props) {
         </div>
       </header>
 
-      <div ref={threadRef} className="notesBody askThread" aria-live="polite">
-        {!turns.length ? (
+      <div ref={threadRef} className="notesBody askThread" aria-live="polite" aria-busy={history === 'loading'}>
+        {history === 'failed' && (
+          <div className="askError" role="alert">
+            <span>Couldn't load earlier questions.</span>
+            <button className="pill" onClick={props.onReload}><RetryIcon />Try again</button>
+          </div>
+        )}
+        {!turns.length ? history === 'ok' && (
           <div className="notesEmpty askEmpty">
             <strong>Ask about {inDoc ? 'this document' : 'your documents'}</strong>
             <p>Finds the passages that answer your question, by meaning and by keyword, best first. Click one to open it.</p>
             {!inDoc && props.documents === 0 && <p>Add documents to this project first.</p>}
           </div>
         ) : turns.map(t => (
-          <section key={t.id} className="askTurn" ref={el => { if (el) turnRefs.current.set(t.id, el); else turnRefs.current.delete(t.id) }}>
+          <section key={t.key} className="askTurn" ref={el => { if (el) turnRefs.current.set(t.key, el); else turnRefs.current.delete(t.key) }}>
             <p className="askQ">{t.q}</p>
             <TurnBody {...props} t={t} />
           </section>
@@ -149,24 +192,35 @@ export function AskPanel(props: Props) {
 
 function TurnBody({ t, projectId, onRetry, onOpen }: Props & { t: Turn }) {
   const [opened, setOpened] = useState<string>()
-  if (t.status === 'loading') return (
+  if (t.busy) return (
     <div className="askLoading" role="status" aria-label="Searching">
       {[0, 1, 2].map(i => <div key={i} className="passage skeleton"><span /><span /><span /></div>)}
     </div>
   )
-  if (t.status === 'failed') return (
+  const failed = t.error && (
     <div className="askError" role="alert">
       <span>{t.error}</span>
       <button className="pill" onClick={() => onRetry(t)}><RetryIcon />Try again</button>
     </div>
   )
-  const { results, semantic, reranked, weak, min_relevance, unindexed } = t.res!
+  if (!t.ask) return failed
+  const { results, semantic, reranked, weak, min_relevance, unindexed } = t.ask.result
   const where = t.pdfName ? `in ${t.pdfName}` : 'in this project'
+  const when = ago(t.ask.searched)
   return <>
-    <p className="askMeta">
-      {results.length ? `${results.length} ${results.length === 1 ? 'passage' : 'passages'} ${where}`
-        : weak ? `No strong matches ${where}.` : `Nothing found ${where}.`}
-    </p>
+    <div className="askMeta">
+      <span>
+        {results.length ? `${results.length} ${results.length === 1 ? 'passage' : 'passages'} ${where}`
+          : weak ? `No strong matches ${where}` : `Nothing found ${where}`}
+        <span className="askWhen" title={`Searched ${serverTime(t.ask.searched).toLocaleString()}`}> · {/^\d/.test(when) ? `${when} ago` : when}</span>
+      </span>
+      {!t.error && (
+        <button className="iconBtn sm askAgain" onClick={() => onRetry(t)} aria-label="Search again" title="Search again, for passages added or changed since">
+          <RetryIcon />
+        </button>
+      )}
+    </div>
+    {failed}
     {results.length > 0 && (
       <ol className="passages">
         {results.map(p => {
@@ -181,7 +235,7 @@ function TurnBody({ t, projectId, onRetry, onOpen }: Props & { t: Turn }) {
         {!semantic && <li>Matched by keyword only: the search model didn't answer in time, so passages that say it in other words were missed.</li>}
         {semantic && !reranked && results.length > 1 && <li>Not reranked: the reranker didn't answer in time, so the order is rougher.</li>}
         {weak > 0 && <li>{weak} weaker {weak === 1 ? 'match' : 'matches'} (relevance below {min_relevance.toFixed(2)}) left out.</li>}
-        {unindexed.length > 0 && <li>{unindexed.length} {unindexed.length === 1 ? "document isn't" : "documents aren't"} searchable yet (still being processed).</li>}
+        {unindexed.length > 0 && <li>{unindexed.length} {unindexed.length === 1 ? "document wasn't" : "documents weren't"} searchable yet (still being processed).</li>}
       </ul>
     )}
   </>
@@ -194,21 +248,29 @@ function PassageCard({ p, q, projectId, showDoc, active, onOpen }: {
   const [long, setLong] = useState(false)
   const bodyRef = useRef<HTMLParagraphElement>(null)
   const href = routeUrl({ projectId, documentId: p.pdf_id, blockId: p.block_ids[0] })
+  const open = p.gone ? undefined : onOpen
   // Only offer "More" when the text is actually cut off.
   useLayoutEffect(() => { const el = bodyRef.current; if (el && !more) setLong(el.scrollHeight > el.clientHeight + 1) }, [p.body, more])
 
   return (
-    <li className={'passage' + (active ? ' active' : '')}
-      onClick={e => {
+    <li className={'passage' + (active ? ' active' : '') + (p.gone ? ' gone' : '')}
+      onClick={open && (e => {
         // Not when the click was on a control, or ended a text selection inside the card.
         if ((e.target as HTMLElement).closest('a, button') || !getSelection()?.isCollapsed) return
-        onOpen()
-      }}>
+        open()
+      })}>
       <header className="passageHead">
-        <a href={href} className="passageWhere" onClick={e => { if (plainClick(e)) { e.preventDefault(); onOpen() } }}>
-          {showDoc && <span className="passageDoc">{documentName(p.pdf_name)}</span>}
-          <span className="passagePage">{showDoc ? `p. ${p.page}` : `Page ${p.page}`}</span>
-        </a>
+        {open ? (
+          <a href={href} className="passageWhere" onClick={e => { if (plainClick(e)) { e.preventDefault(); open() } }}>
+            {showDoc && <span className="passageDoc">{documentName(p.pdf_name)}</span>}
+            <span className="passagePage">{showDoc ? `p. ${p.page}` : `Page ${p.page}`}</span>
+          </a>
+        ) : (
+          <span className="passageWhere" title="This document has been deleted. The passage is kept as it was found.">
+            <span className="passageDoc">{documentName(p.pdf_name)}</span>
+            <span className="passageGone">Deleted</span>
+          </span>
+        )}
         {p.relevance !== null && <Relevance value={p.relevance} cosine={p.similarity} />}
       </header>
       {p.heading && <p className="passageHeading">{p.heading}</p>}

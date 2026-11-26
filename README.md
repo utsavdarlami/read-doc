@@ -112,7 +112,8 @@ Clicking a block also opens a card with its text and a reference such as `@[7:5:
 
 - With a document open, choose **This document** or **All** to set where to search.
 - Click a passage to open it. The document scrolls to it and selects its blocks, so the highlight toolbar is ready.
-- Your questions stay in the panel as a thread until you clear them (the bin icon) or switch projects.
+- Your questions are saved with the project, with the passages found for them, so the thread is still there after a reload and on your other devices. Hover a question and click the circular arrow to search again (for documents added or changed since). The bin icon clears the thread after asking you.
+- If you delete a document, questions asked of it alone go with it; in the others its passages stay, marked **Deleted**.
 - A note under the results tells you when search was weaker than usual: matched by keyword only, not reranked, or documents still being processed.
 
 This finds passages; it doesn't write answers. To get an answer written with citations, connect Claude (below).
@@ -186,7 +187,7 @@ frontend/src/
   features/home/         the project list
   features/library/      the documents sidebar
   features/reader/       PdfPage, Notes (margin, list, outline), SelectionBar, RefCard
-  features/ask/          Ask: questions in, ranked passages out (GET /projects/{id}/search)
+  features/ask/          Ask: questions in, ranked passages out, saved per project (/projects/{id}/asks)
   styles/index.css       themes and all styles
 backend/
   app/main.py            FastAPI routes; `uvicorn app.main:app`
@@ -205,7 +206,7 @@ worker/
   tests/                 pytest; also checks worker and backend agree on job names and the model
 ```
 
-Main API routes: `GET/POST /projects`, `GET/POST /projects/{id}/pdfs`, `GET /projects/{id}/search?q=`, `GET /pdfs/{id}/blocks`, `GET /pdfs/{id}/file`, `GET/POST /pdfs/{id}/annotations`, `PATCH/DELETE /annotations/{id}`. Interactive docs are at http://localhost:8000/docs while the backend runs.
+Main API routes: `GET/POST /projects`, `GET/POST /projects/{id}/pdfs`, `GET /projects/{id}/search?q=`, `GET/POST/DELETE /projects/{id}/asks` (saved questions), `POST /asks/{id}/rerun`, `GET /pdfs/{id}/blocks`, `GET /pdfs/{id}/file`, `GET/POST /pdfs/{id}/annotations`, `PATCH/DELETE /annotations/{id}`. Interactive docs are at http://localhost:8000/docs while the backend runs.
 
 Run the tests with `cd backend && uv run pytest` and `cd worker && uv run pytest` (Redis is faked; nothing needs to be running).
 

@@ -8,6 +8,7 @@ from __future__ import annotations  # lets `list[dict]` annotations sit beside m
 
 import json
 import re
+import uuid
 from datetime import datetime, timezone
 import sqlite3
 from pathlib import Path
@@ -67,6 +68,16 @@ END;
 CREATE TRIGGER IF NOT EXISTS chunks_ad AFTER DELETE ON chunks BEGIN
   INSERT INTO chunks_fts(chunks_fts, rowid, text) VALUES ('delete', old.id, old.text);
 END;
+CREATE TABLE IF NOT EXISTS asks (  -- questions asked in the Ask panel, with what search found
+  id TEXT PRIMARY KEY,  -- random UUID
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  pdf_id INTEGER REFERENCES pdfs(id),  -- asked of this document only; NULL: of the whole project
+  q TEXT NOT NULL,
+  result TEXT NOT NULL,  -- JSON: the search response as it was, so an old answer stays put after a re-index
+  created TEXT NOT NULL,  -- when it was asked, UTC: the thread's order
+  searched TEXT NOT NULL  -- when `result` was found; searching again changes this, not `created`
+);
+CREATE INDEX IF NOT EXISTS asks_project ON asks(project_id, created);
 """
 
 
@@ -168,7 +179,8 @@ class ProjectRepo:
         self.con.execute("UPDATE projects SET name = ? WHERE id = ?", (name, project_id))
 
     def delete(self, project_id: int) -> None:
-        """Delete the project row; delete its PDFs first (PdfRepo.delete), or the foreign key refuses."""
+        """Delete the project row and its questions; delete its PDFs first (PdfRepo.delete), or the foreign key refuses."""
+        self.con.execute("DELETE FROM asks WHERE project_id = ?", (project_id,))
         self.con.execute("DELETE FROM projects WHERE id = ?", (project_id,))
 
 
@@ -197,8 +209,10 @@ class PdfRepo:
         self.con.execute("UPDATE pdfs SET name = ? WHERE id = ?", (name, pdf_id))
 
     def delete(self, pdf_id: int) -> None:
-        """Delete the PDF row, its blocks, annotations and search chunks. The file on disk is the caller's to remove, after commit."""
+        """Delete the PDF row, its blocks, annotations, search chunks and the questions asked of it alone. The file on
+        disk is the caller's to remove, after commit."""
         self.con.execute("DELETE FROM chunks WHERE pdf_id = ?", (pdf_id,))
+        self.con.execute("DELETE FROM asks WHERE pdf_id = ?", (pdf_id,))  # asked of this document alone
         self.con.execute("DELETE FROM annotations WHERE pdf_id = ?", (pdf_id,))
         self.con.execute("DELETE FROM blocks WHERE pdf_id = ?", (pdf_id,))
         self.con.execute("DELETE FROM pdfs WHERE id = ?", (pdf_id,))
@@ -339,3 +353,48 @@ class ChunkRepo:
             (project_id, project_id, model),
         )
         return [r[0] for r in rows]
+
+
+class AskRepo:
+    """The Ask panel's thread: each question with the search response it got. Results keep the text they were found
+    with; reading them back marks passages whose document has since been deleted (`gone`) and gives renamed ones
+    their current name."""
+
+    def __init__(self, con: sqlite3.Connection):
+        self.con = con
+
+    SELECT = "SELECT a.*, p.name AS pdf_name FROM asks a LEFT JOIN pdfs p ON p.id = a.pdf_id"
+
+    def _rows(self, rows: list[sqlite3.Row]) -> list[dict]:
+        asks = [{**dict(r), "result": json.loads(r["result"])} for r in rows]
+        ids = {p["pdf_id"] for a in asks for p in a["result"]["results"]}
+        names = dict(self.con.execute(f"SELECT id, name FROM pdfs WHERE id IN ({','.join('?' * len(ids))})", list(ids)).fetchall()) if ids else {}
+        for a in asks:
+            for p in a["result"]["results"]:
+                p["gone"] = p["pdf_id"] not in names
+                p["pdf_name"] = names.get(p["pdf_id"], p["pdf_name"])
+        return asks
+
+    def list(self, project_id: int) -> list[dict]:
+        """The project's questions in the order they were asked."""
+        rows = self.con.execute(f"{self.SELECT} WHERE a.project_id = ? ORDER BY a.created, a.rowid", (project_id,))
+        return self._rows(rows.fetchall())
+
+    def get(self, ask_id: str) -> dict | None:
+        rows = self.con.execute(f"{self.SELECT} WHERE a.id = ?", (ask_id,)).fetchall()
+        return self._rows(rows)[0] if rows else None
+
+    def create(self, project_id: int, pdf_id: int | None, q: str, result: dict) -> dict:
+        ask_id = str(uuid.uuid4())
+        self.con.execute(
+            "INSERT INTO asks (id, project_id, pdf_id, q, result, created, searched)"
+            " VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+            (ask_id, project_id, pdf_id, q, json.dumps(result)),
+        )
+        return self.get(ask_id)
+
+    def set_result(self, ask_id: str, result: dict) -> None:
+        self.con.execute("UPDATE asks SET result = ?, searched = CURRENT_TIMESTAMP WHERE id = ?", (json.dumps(result), ask_id))
+
+    def clear(self, project_id: int) -> None:
+        self.con.execute("DELETE FROM asks WHERE project_id = ?", (project_id,))

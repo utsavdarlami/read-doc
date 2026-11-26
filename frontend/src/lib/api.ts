@@ -124,6 +124,8 @@ export async function watchBlocks(pdfId: number, onUpdate: (pdf: Pdf, blocks: Bl
 export type Passage = {
   pdf_id: number; pdf_name: string; page: number; block_ids: string[]
   heading: string | null; body: string; relevance: number | null; similarity: number | null
+  /** In a saved question: its document has been deleted since. */
+  gone?: boolean
 }
 /**
  * `semantic` is false when only keywords were matched (the search model didn't answer in time); `reranked` is false
@@ -140,6 +142,23 @@ export function search(projectId: number, q: string, opts: { pdfId?: number; lim
   if (opts.pdfId !== undefined) params.set('pdf_id', String(opts.pdfId))
   return call<SearchResults>(`/projects/${projectId}/search?${params}`, { signal: opts.signal })
 }
+
+/**
+ * A question asked in the Ask panel, saved with what search found for it. `pdf_id` is set when it was asked of one
+ * document. `created` is when it was asked, `searched` when `result` was found (UTC); searching again changes only that.
+ */
+export type Ask = {
+  id: string; project_id: number; pdf_id: number | null; pdf_name: string | null; q: string
+  result: SearchResults; created: string; searched: string
+}
+/** The project's saved questions, oldest first. */
+export const listAsks = (projectId: number, signal?: AbortSignal) => call<Ask[]>(`/projects/${projectId}/asks`, { signal })
+/** Searches and saves the question. In the body, not the URL, so questions stay out of the server's access log. */
+export const createAsk = (projectId: number, q: string, pdfId?: number, signal?: AbortSignal) =>
+  call<Ask>(`/projects/${projectId}/asks`, { ...json('POST', { q, pdf_id: pdfId ?? null }), signal })
+/** Searches for a saved question again, replacing its passages. */
+export const rerunAsk = (id: string, signal?: AbortSignal) => call<Ask>(`/asks/${id}/rerun`, { method: 'POST', signal })
+export const clearAsks = (projectId: number) => call<void>(`/projects/${projectId}/asks`, { method: 'DELETE' })
 
 export type Rect = [number, number, number, number]
 export type Color = 'yellow' | 'green' | 'blue' | 'pink'

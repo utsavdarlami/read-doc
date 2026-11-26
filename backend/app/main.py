@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from app import pipeline
 from app import retrieval
 from app.pipeline import status
-from app.db import AnnotationRepo, BlockRepo, ChunkRepo, Library, PdfRepo, ProjectRepo
+from app.db import AnnotationRepo, AskRepo, BlockRepo, ChunkRepo, Library, PdfRepo, ProjectRepo
 
 # Our own loggers (pipeline, results, scheduler, ...) print through the root logger, like the workers do. uvicorn's
 # loggers keep their own handlers; its access log skips the healthcheck, which Docker calls every 30 s.
@@ -162,6 +162,11 @@ def search(
     results are by keyword alone. `unindexed` lists the project's PDFs that search can't see yet (still segmenting
     or indexing, failed, or without text)."""
     get_project(con, project_id)
+    return find(con, project_id, q, pdf_id, limit, rerank)
+
+
+def find(con: sqlite3.Connection, project_id: int, q: str, pdf_id: int | None, limit: int, rerank: bool = True) -> dict:
+    """What GET /search returns (see there)."""
     qvec = pipe.embed_query(q)
     hits = retrieval.search(con, project_id, q, qvec, pdf_id=pdf_id,
                             limit=max(limit, retrieval.RERANK_CANDIDATES) if rerank else limit)
@@ -183,6 +188,72 @@ def search(
         "min_relevance": retrieval.MIN_RELEVANCE,
         "unindexed": ChunkRepo(con).unindexed(retrieval.INDEX, project_id),
     }
+
+
+ASK_LIMIT = 8  # passages kept per question in the Ask panel
+
+
+def ask_result(con: sqlite3.Connection, project_id: int, q: str, pdf_id: int | None) -> dict:
+    """A search response as an ask stores it: passages without the chunk id (it changes on re-indexing) or the
+    full text (`heading` and `body` hold it)."""
+    res = find(con, project_id, q, pdf_id, ASK_LIMIT)
+    res["results"] = [{k: v for k, v in r.items() if k not in ("id", "text")} for r in res["results"]]
+    return res
+
+
+class NewAsk(BaseModel):
+    q: str = Field(min_length=1, max_length=2000)
+    pdf_id: int | None = None  # ask this document only
+
+
+def get_ask(con: sqlite3.Connection, ask_id: str) -> dict:
+    ask = AskRepo(con).get(ask_id)
+    if ask is None:
+        raise HTTPException(404, "no such question")
+    return ask
+
+
+@app.get("/projects/{project_id}/asks")
+def list_asks(project_id: int, con: Con):
+    """The questions asked in the project's Ask panel, oldest first, each with the passages search found then:
+    {id, project_id, pdf_id, pdf_name, q, result, created, searched}. `result` is a GET /search response; its
+    passages have `gone` set when their document was deleted since."""
+    get_project(con, project_id)
+    return AskRepo(con).list(project_id)
+
+
+@app.post("/projects/{project_id}/asks")
+def create_ask(project_id: int, body: NewAsk, con: Con):
+    """Search for `q` (in `pdf_id` only, if given) and save the question with what was found. The question goes in
+    the body, so it stays out of the access log."""
+    q = body.q.strip()
+    if not q:
+        raise HTTPException(422, "q is required")
+    get_project(con, project_id)
+    if body.pdf_id is not None and get_pdf(con, body.pdf_id)["project_id"] != project_id:
+        raise HTTPException(404, "no such pdf in this project")
+    result = ask_result(con, project_id, q, body.pdf_id)
+    with con:
+        return AskRepo(con).create(project_id, body.pdf_id, q, result)
+
+
+@app.post("/asks/{ask_id}/rerun")
+def rerun_ask(ask_id: str, con: Con):
+    """Search for a saved question again and keep the new passages in its place."""
+    ask = get_ask(con, ask_id)
+    result = ask_result(con, ask["project_id"], ask["q"], ask["pdf_id"])
+    with con:
+        AskRepo(con).set_result(ask_id, result)
+    return get_ask(con, ask_id)
+
+
+@app.delete("/projects/{project_id}/asks", status_code=204)
+def clear_asks(project_id: int, con: Con):
+    """Delete every question in the project's Ask panel."""
+    with con:
+        get_project(con, project_id)
+        AskRepo(con).clear(project_id)
+    return Response(status_code=204)
 
 
 @app.get("/projects/{project_id}/pdfs")

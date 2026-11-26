@@ -674,7 +674,11 @@ kbd {
   background: var(--primary); color: var(--on-primary); font-size: 13.5px; line-height: 1.45;
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
-.askMeta { margin: 2px 2px 0; font-size: 12px; color: var(--muted); }
+.askMeta { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; margin: 0 0 -2px 2px; font-size: 12px; color: var(--muted); }
+.askWhen { color: var(--faint); font-variant-numeric: tabular-nums; }
+.askAgain.iconBtn.sm { flex: none; width: 24px; height: 24px; opacity: 0; transition: opacity 0.12s, background-color 0.12s, color 0.12s; }
+.askTurn:hover .askAgain, .askAgain:focus-visible { opacity: 1; }
+@media (hover: none) { .askAgain.iconBtn.sm { opacity: 1; } }
 .passages { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .passage {
   padding: 10px 12px 11px; cursor: pointer; background: var(--float); border: 1px solid var(--border); border-radius: 10px;
@@ -682,6 +686,11 @@ kbd {
 }
 .passage:hover { border-color: color-mix(in srgb, var(--fg) 20%, var(--border)); }
 .passage.active { border-color: var(--primary); box-shadow: 0 0 0 3px var(--ring); }
+/* A passage from a document deleted since: kept as it was found, but there is nothing to open. */
+.passage.gone { cursor: default; background: transparent; border-style: dashed; box-shadow: none; }
+.passage.gone:hover { border-color: var(--border); }
+.passage.gone .passageBody, .passage.gone .passageHeading { color: var(--muted); }
+.passageGone { flex: none; padding: 1px 6px; border-radius: 4px; background: var(--chip); font-size: 11px; font-weight: 500; }
 .passageHead { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
 .passageWhere { display: flex; gap: 6px; min-width: 0; color: inherit; text-decoration: none; border-radius: 3px; }
 .passageWhere:hover { color: var(--fg); }
