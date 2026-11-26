@@ -12,6 +12,7 @@ import { Home } from './features/home/Home'
 import { Library, type Upload } from './features/library/Library'
 import { ConfirmDialog, NameDialog } from './components/Dialogs'
 import { NotesPanel, type Mode } from './features/reader/Notes'
+import { AskPanel, useAsk, type Scope } from './features/ask/Ask'
 import { PdfPage } from './features/reader/PdfPage'
 import { parseRoute, plainClick, routeUrl, type Route } from './lib/route'
 import { RefCard } from './features/reader/RefCard'
@@ -47,7 +48,8 @@ export default function App() {
   // The open project and document come from the address bar; go() changes them, Back and Forward too.
   const [route, setRoute] = useState(parseRoute)
   const { projectId, documentId: openId } = route
-  const [seek, setSeek] = useState(route.blockId) // a block named in the URL, scrolled to once its page has loaded
+  // Blocks to scroll to and select once their page has loaded: the one named in the URL, or a passage found by Ask.
+  const [seek, setSeek] = useState(route.blockId ? [route.blockId] : undefined)
   const [pdfs, setPdfs] = useState<Pdf[]>([])
   const [doc, setDoc] = useState<PDFDocumentProxy>()
   const [base, setBase] = useState({ w: 612, h: 792 })
@@ -82,6 +84,11 @@ export default function App() {
     const m = stored('notesMode')
     return m === 'list' || m === 'outline' ? m : 'margin'
   })
+  // Ask shares the notes' place beside the paper; opening one hides the other.
+  const [askOpen, setAskOpen] = useState(() => stored('askOpen') === 'true')
+  const [askScope, setAskScope] = useState<Scope>(() => stored('askScope') === 'project' ? 'project' : 'document')
+  const [askFocus, setAskFocus] = useState(0)
+  const ask = useAsk(projectId)
   const readerRef = useRef<HTMLElement>(null)
   const [theme, setTheme] = useState(() =>
     stored('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'ink' : 'marginalia'))
@@ -95,15 +102,15 @@ export default function App() {
     setShown({ projectId, openId })
   }
 
-  /** Opens a project or document, adding it to the history unless `replace`. */
-  function go(next: Route, replace = false) {
+  /** Opens a project or document, adding it to the history unless `replace`. `also`: more blocks to select with `blockId`. */
+  function go(next: Route, replace = false, also: string[] = []) {
     const url = routeUrl(next)
     if (url !== location.pathname + location.hash) history[replace ? 'replaceState' : 'pushState'](null, '', url)
-    setSeek(next.blockId)
+    setSeek(next.blockId ? [...new Set([next.blockId, ...also])] : undefined)
     setRoute(next)
   }
   useEffect(() => {
-    const onPop = () => { const r = parseRoute(); setSeek(r.blockId); setRoute(r) }
+    const onPop = () => { const r = parseRoute(); setSeek(r.blockId ? [r.blockId] : undefined); setRoute(r) }
     addEventListener('popstate', onPop)
     return () => removeEventListener('popstate', onPop)
   }, [])
@@ -215,6 +222,9 @@ export default function App() {
   }, [loadId, annotationsAttempt])
 
   useEffect(() => { store('notesOpen', String(notesOpen)) }, [notesOpen])
+  useEffect(() => { store('askOpen', String(askOpen)) }, [askOpen])
+  useEffect(() => { store('askScope', askScope) }, [askScope])
+  const showNotes = () => { setNotesOpen(true); setAskOpen(false) }
   // The sidebar starts hidden on narrow screens, until you choose.
   const [libraryOpen, setLibraryOpen] = useState(() => { const s = stored('libraryOpen'); return s ? s === 'true' : innerWidth > 760 })
   useEffect(() => { store('libraryOpen', String(libraryOpen)) }, [libraryOpen])
@@ -233,12 +243,13 @@ export default function App() {
     return () => document.removeEventListener('selectionchange', onChange)
   }, [pending])
 
-  // [ and ] step through annotations; Esc clears the selection and the active note.
+  // [ and ] step through annotations; Esc clears the selection and the active note; / asks a question.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable], dialog')) return
       if (e.key === '[' || e.key === ']') { e.preventDefault(); step(e.key === ']' ? 1 : -1) }
       else if (e.key === 'Escape') { clearSelection(); setActiveId(undefined) }
+      else if (e.key === '/' && projectKnown) { e.preventDefault(); setAskOpen(true); setAskFocus(n => n + 1) }
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
@@ -264,7 +275,7 @@ export default function App() {
   }
 
   function markClicked(a: Annotation) {
-    clearSelection(); setActiveId(a.id); setNotesOpen(true)
+    clearSelection(); setActiveId(a.id); showNotes()
   }
 
   function regionDragged(page: number, rect: Rect) {
@@ -279,7 +290,7 @@ export default function App() {
       const a = await api.createAnnotation(openId, { kind, color, note: '', quote, anchors })
       addAnnotation(a)
       setLastColor(color)
-      if (withNote) { setActiveId(a.id); setEditId(a.id); setNotesOpen(true) }
+      if (withNote) { setActiveId(a.id); setEditId(a.id); showNotes() }
     } catch (e) {
       fail("Couldn't save the highlight.", e)
     }
@@ -455,11 +466,11 @@ export default function App() {
     for (const a of annotations) for (const page of new Set(a.anchors.map(x => x.page))) m.set(page, [...m.get(page) ?? [], a])
     return m
   }, [annotations])
-  // A block named in the URL: once its page's blocks are in, scroll to it and select it.
+  // Blocks named in the URL or by Ask: once the first one's page is in, scroll to it and select them.
   useEffect(() => {
     const reader = readerRef.current
     if (!seek || !doc || !open || !reader) return
-    const b = blockById.get(seek)
+    const b = blockById.get(seek[0])
     if (!b) {
       // A finished document sends all its blocks in the first reply, so by now a missing block is really missing.
       if (finished(open) && byPage.size) { setSeek(undefined); setNotice({ kind: 'info', text: "The linked block isn't in this document." }) }
@@ -467,7 +478,8 @@ export default function App() {
     }
     setSeek(undefined)
     reader.scrollTo({ top: annotationY(reader, { page: b.page, top: b.box[1] }) - reader.clientHeight / 3 })
-    setPicked([b]); setPending({ ...blockSelection([b]), fromText: false })
+    const blocks = seek.flatMap(id => blockById.get(id) ?? [])
+    setPicked(blocks); setPending({ ...blockSelection(blocks), fromText: false })
   }, [seek, doc, open, blockById, byPage])
   // The selected block goes into the URL, so the address can be copied to link to it. Replaced, not added to history.
   useEffect(() => {
@@ -487,12 +499,18 @@ export default function App() {
     onRegion: (page: number, rect: Rect) => handlers.current.regionDragged(page, rect),
     onHover: setHotId,
   }), [])
-  const notesShown = !!doc && notesOpen
+  const askShown = askOpen && projectKnown
+  const notesShown = !!doc && notesOpen && !askShown
+  /** Opens a passage Ask found, with its blocks selected. On narrow screens the panel covers the paper, so it closes. */
+  function openPassage(p: api.Passage) {
+    go({ projectId, documentId: p.pdf_id, blockId: p.block_ids[0] }, false, p.block_ids)
+    if (matchMedia('(max-width: 1100px)').matches) setAskOpen(false)
+  }
   const zoom = (dir: 1 | -1) => setScale(s => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(s) + dir))] ?? 1)
 
   return (
     <div
-      className={'app' + (notesShown ? ' withNotes' : '') + (libraryOpen ? '' : ' noLibrary')}
+      className={'app' + (notesShown || askShown ? ' withNotes' : '') + (libraryOpen ? '' : ' noLibrary')}
       onDragEnter={e => { if (hasFiles(e)) { dragDepth.current++; setDragging(true) } }}
       onDragLeave={e => { if (hasFiles(e) && --dragDepth.current <= 0) { dragDepth.current = 0; setDragging(false) } }}
       // dropEffect is left to the browser inside a project: forcing 'copy' refuses drags that only offer 'move',
@@ -529,9 +547,15 @@ export default function App() {
           {open && <><span className="sep">/</span><span className="current">{documentName(open.name)}</span></>}
         </nav>
         <div className="actions">
+          {projectKnown && (
+            <button className={'pill' + (askShown ? ' on' : '')} onClick={() => setAskOpen(v => !v)} aria-pressed={askShown}
+              title={askShown ? 'Hide Ask' : 'Find passages that answer a question  /'}>
+              Ask
+            </button>
+          )}
           {doc && (
-            <button className={'pill' + (notesOpen ? ' on' : '')} onClick={() => setNotesOpen(v => !v)} aria-pressed={notesOpen}
-              title={notesOpen ? 'Hide notes' : 'Show notes'}>
+            <button className={'pill' + (notesShown ? ' on' : '')} onClick={() => askShown ? showNotes() : setNotesOpen(v => !v)} aria-pressed={notesShown}
+              title={notesShown ? 'Hide notes' : 'Show notes'}>
               Notes{annotations.length > 0 && <span className="pillCount">{annotations.length}</span>}
             </button>
           )}
@@ -599,6 +623,13 @@ export default function App() {
             )
           })}
         </main>
+        {askShown && projectId !== undefined && (
+          <AskPanel
+            projectId={projectId} turns={ask.turns} doc={open && doc ? open : undefined} documents={pdfs.length}
+            scope={askScope} onScope={setAskScope} onAsk={ask.ask} onRetry={ask.retry} onClear={ask.clear}
+            onOpen={openPassage} onClose={() => setAskOpen(false)} focusKey={askFocus}
+          />
+        )}
         {notesShown && (
           <NotesPanel
             annotations={annotations} blocks={blockById} readerRef={readerRef} segmenting={!!open && !finished(open)}

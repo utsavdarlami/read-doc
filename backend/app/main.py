@@ -155,7 +155,9 @@ def search(
 ):
     """Chunks matching `q` by meaning and by keyword, best first, each citing its block ids. With `rerank` (default)
     the best RERANK_CANDIDATES go through the reranker, which reads the question and each passage together, and are
-    re-sorted by its `relevance` (0..1). `reranked` is false when it was off or didn't answer in time (then the order
+    re-sorted by its `relevance` (0..1); those below MIN_RELEVANCE (env, default 0.5) are left out and counted in
+    `weak`. Each result's `text` is also given as `heading` (its section path, or None)
+    and `body`, for display. `reranked` is false when it was off or didn't answer in time (then the order
     is the fused one and `relevance` is None). `semantic` is false when the query worker didn't answer in time and
     results are by keyword alone. `unindexed` lists the project's PDFs that search can't see yet (still segmenting
     or indexing, failed, or without text)."""
@@ -163,11 +165,22 @@ def search(
     qvec = pipe.embed_query(q)
     hits = retrieval.search(con, project_id, q, qvec, pdf_id=pdf_id,
                             limit=max(limit, retrieval.RERANK_CANDIDATES) if rerank else limit)
-    scores = pipe.rerank(q, [h["text"] for h in hits]) if rerank and len(hits) > 1 else None
+    scores = pipe.rerank(q, [h["text"] for h in hits]) if rerank and hits else None
+    results = retrieval.reranked(hits, scores)
+    weak = 0
+    if scores is not None:  # drop what the reranker judged too weak to show
+        kept = [r for r in results if r["relevance"] >= retrieval.MIN_RELEVANCE]
+        weak, results = len(results) - len(kept), kept
+    results = results[:limit]
+    firsts = BlockRepo(con).get_many([r["block_ids"][0] for r in results if r["block_ids"]])
+    for r in results:
+        r["heading"], r["body"] = retrieval.split_heading(r["text"], firsts.get(r["block_ids"][0]) if r["block_ids"] else None)
     return {
-        "results": retrieval.reranked(hits, scores)[:limit],
+        "results": results,
         "semantic": qvec is not None,
         "reranked": scores is not None,
+        "weak": weak,
+        "min_relevance": retrieval.MIN_RELEVANCE,
         "unindexed": ChunkRepo(con).unindexed(retrieval.INDEX, project_id),
     }
 

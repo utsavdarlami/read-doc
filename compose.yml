@@ -31,6 +31,7 @@ services:
     environment:
       REDIS_HOST: redis
       REDIS_PASSWORD: ${REDIS_PASSWORD}
+      MIN_RELEVANCE: ${MIN_RELEVANCE:-0.5}   # search leaves out reranked passages scoring below this (0..1)
     volumes:
       - ./backend/data:/data    # the library: library.db + pdfs/ (the GPU worker reads pdfs/). No models in here.
     ports:

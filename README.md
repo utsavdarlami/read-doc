@@ -14,6 +14,7 @@ Everything runs on your own machine. Your documents, notes and the AI models tha
 - **See how each document is built.** Every page is split into labelled blocks (title, heading, paragraph, figure, table, equation, reference…), each outlined in its own colour. Turn the outlines off with **Blocks** when you just want to read.
 - **Highlight and underline.** Select text, click a block (Shift-click to add more), or Alt-drag a box around part of a figure. Pick one of four colours, underline it, or add a note.
 - **Write notes in the margin.** Notes line up beside the passage they belong to. Switch to **List** to see every highlight in reading order (filter by colour, or show only those with notes), or to **Outline** to jump between sections.
+- **Find passages by asking.** Open **Ask** (or press `/`) and type a question. You get the passages that answer it, best first, across the project or in the open document. Click one and the document opens at it, with its blocks selected so you can highlight them (see [Asking questions](#asking-questions)).
 - **Link to anything.** Every project, document and passage has its own address, so a bookmark or a link you share opens exactly that spot (see [Links](#links)).
 - **Ask Claude about your documents.** Connect Claude and it can list, read, search and quote your library, citing the exact passages it used, and highlight or annotate for you (see [Ask Claude about your documents](#ask-claude-about-your-documents)).
 - **Read in the light or the dark.** Two themes, Marginalia (light) and Ink (dark), switched with the sun/moon button.
@@ -105,6 +106,17 @@ Drop PDFs anywhere on the page, or use **Add documents** in the sidebar. PNG, JP
 
 Clicking a block also opens a card with its text and a reference such as `@[7:5:3]`. **Copy text** copies the block's text; **Copy reference** copies the reference, to paste into your notes.
 
+### Asking questions
+
+**Ask** in the top bar (or `/`) opens a panel beside the paper. Type a question and press Enter. The panel lists the passages that answer it, best first. Each passage shows its document, page and section, with your question's words marked; the bar beside the page number shows how strongly it matches. Search goes by meaning as well as by keyword, so a passage that says the same thing in other words is found too.
+
+- With a document open, choose **This document** or **All** to set where to search.
+- Click a passage to open it. The document scrolls to it and selects its blocks, so the highlight toolbar is ready.
+- Your questions stay in the panel as a thread until you clear them (the bin icon) or switch projects.
+- A note under the results tells you when search was weaker than usual: matched by keyword only, not reranked, or documents still being processed.
+
+This finds passages; it doesn't write answers. To get an answer written with citations, connect Claude (below).
+
 ### Links
 
 The address bar always shows where you are, so refresh, the back button and shared links all work:
@@ -150,6 +162,7 @@ The app works from any device that can reach your machine, e.g. over [Tailscale]
 | `DATA_DIR` | backend | `backend/data/` | Where your library lives: `library.db` plus the PDFs in `pdfs/`. Back this folder up to keep your work. |
 | `CORS_ORIGINS` | backend | `http://localhost:5173` | Addresses the app may be opened from, comma-separated |
 | `EMBED_DEVICE` | workers | automatic (query worker: `cpu`) | Force the search model onto `cpu` or `cuda` |
+| `MIN_RELEVANCE` | backend | `0.5` | Search leaves out passages the reranker scores below this (0..1); set it in `.env`, then `docker compose up -d backend` |
 | `RERANK_DEVICE` | rerank worker | automatic | Force the reranker onto `cpu` or `cuda` |
 | `VITE_API_URL` | frontend | port 8000 on the same host | Where the app finds the backend |
 | `VITE_ALLOWED_HOSTS` | frontend | none | Extra hostnames the dev server answers to |
@@ -160,7 +173,7 @@ The app works from any device that can reach your machine, e.g. over [Tailscale]
 - `frontend/`: React, TypeScript and Vite. pdf.js draws the pages and handles text selection; blocks and highlights are drawn on top.
 - `backend/`: FastAPI, [docling](https://github.com/docling-project/docling) and SQLite.
   - Uploading a PDF stores it and queues it (Redis + RQ). The worker segments it 10 pages per job and adds each result to the Redis Stream `pr:results`; the backend's `db-writer` consumer saves it, then queues the next chunk, so several uploads take turns. A reconciler re-queues anything unfinished, so nothing is lost if Redis, a worker or the backend restarts.
-  - Once segmented, it's indexed for search: the backend groups blocks into section chunks, the GPU worker embeds the new ones with a local model (EmbeddingGemma 2), and SQLite full-text search covers keywords; results merge both rankings. Each query is embedded by the query worker; if it doesn't answer within 2 seconds, search ranks by keyword alone and says so (`"semantic": false`). A keyword match counts only if it is at least averagely similar in meaning. The best 20 are then re-scored by the rerank worker (gte-reranker-modernbert-base, which reads the question and each passage together) and re-sorted by its `relevance`; if it doesn't answer within 5 seconds, the order stays (`"reranked": false`). `rerank=false` skips it.
+  - Once segmented, it's indexed for search: the backend groups blocks into paragraphs (each led by its section's heading path; small pieces such as list items or a receipt's price join their neighbours), the GPU worker embeds the new ones with a local model (EmbeddingGemma 2), and SQLite full-text search covers keywords; results merge both rankings. Each query is embedded by the query worker; if it doesn't answer within 2 seconds, search ranks by keyword alone and says so (`"semantic": false`). A keyword match counts only if it is at least averagely similar in meaning. The best 30 are then re-scored by the rerank worker (gte-reranker-modernbert-base, which reads the question and each passage together) and re-sorted by its `relevance`; if it doesn't answer within 5 seconds, the order stays (`"reranked": false`). `rerank=false` skips it.
   - Block ids are `pdf:page:index` and never change, so links, notes and citations stay valid.
 
 Where things are:
@@ -173,6 +186,7 @@ frontend/src/
   features/home/         the project list
   features/library/      the documents sidebar
   features/reader/       PdfPage, Notes (margin, list, outline), SelectionBar, RefCard
+  features/ask/          Ask: questions in, ranked passages out (GET /projects/{id}/search)
   styles/index.css       themes and all styles
 backend/
   app/main.py            FastAPI routes; `uvicorn app.main:app`

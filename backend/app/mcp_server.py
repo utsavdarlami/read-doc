@@ -173,8 +173,8 @@ def get_blocks(block_ids: list[str], context: int = 0) -> str:
 
 @server.tool(annotations=READ_ONLY)
 def search(query: str, project_id: int, doc_id: int | None = None, limit: int = 6) -> str:
-    """Find passages by meaning and by keyword across a project (or one document of it). Each result is a section
-    chunk with its document, page and the block ids it is made of; cite those ids."""
+    """Find passages by meaning and by keyword across a project (or one document of it). Each result is a paragraph
+    (led by its section's heading path) with its document, page and the block ids it is made of; cite those ids."""
     res = get(f"/projects/{project_id}/search", q=query, pdf_id=doc_id, limit=limit)
     out = []
     for n, r in enumerate(res["results"], 1):
@@ -182,6 +182,9 @@ def search(query: str, project_id: int, doc_id: int | None = None, limit: int = 
     if not res.get("semantic", True):
         out.append("(Keyword matches only: the search model isn't available right now, so passages that say the same "
                    "thing in other words were missed. Try again shortly, or search with the exact terms.)")
+    if res.get("weak"):
+        out.append(f"({res['weak']} weaker match(es) scored below {res['min_relevance']} and were left out; rephrase or "
+                   "read around the results to find more.)")
     if res["unindexed"]:
         out.append(f"(Not searchable yet: doc {', '.join(map(str, res['unindexed']))}, still segmenting, indexing or failed.)")
     return "\n\n".join(out) or "No matches."

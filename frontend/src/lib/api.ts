@@ -117,6 +117,30 @@ export async function watchBlocks(pdfId: number, onUpdate: (pdf: Pdf, blocks: Bl
   }
 }
 
+/**
+ * A passage found by search: a run of blocks under one section heading. `heading` is its section path ("3 Study >
+ * 3.4 Tasks") or null; `body` the text under it. `relevance` (0..1) is the reranker's score, null when it didn't run.
+ */
+export type Passage = {
+  pdf_id: number; pdf_name: string; page: number; block_ids: string[]
+  heading: string | null; body: string; relevance: number | null; similarity: number | null
+}
+/**
+ * `semantic` is false when only keywords were matched (the search model didn't answer in time); `reranked` is false
+ * when the order is the first-pass one. `weak`: reranked passages left out for scoring below `min_relevance`.
+ * `unindexed`: documents search can't see yet.
+ */
+export type SearchResults = {
+  results: Passage[]; semantic: boolean; reranked: boolean; weak: number; min_relevance: number; unindexed: number[]
+}
+
+/** Passages for `q` in a project, or in one document of it, best first. */
+export function search(projectId: number, q: string, opts: { pdfId?: number; limit?: number; signal?: AbortSignal } = {}) {
+  const params = new URLSearchParams({ q, limit: String(opts.limit ?? 8) })
+  if (opts.pdfId !== undefined) params.set('pdf_id', String(opts.pdfId))
+  return call<SearchResults>(`/projects/${projectId}/search?${params}`, { signal: opts.signal })
+}
+
 export type Rect = [number, number, number, number]
 export type Color = 'yellow' | 'green' | 'blue' | 'pink'
 export const COLORS: Color[] = ['yellow', 'green', 'blue', 'pink']

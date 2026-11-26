@@ -28,6 +28,7 @@ export const NoteIcon = () => (
 )
 export const ChevronUpIcon = () => <Svg><path d="M4 10l4-4 4 4" /></Svg>
 export const ChevronDownIcon = () => <Svg><path d="M4 6l4 4 4-4" /></Svg>
+export const ArrowUpIcon = () => <Svg><path d="M8 13V3.5M3.8 7.5 8 3.3l4.2 4.2" /></Svg>
 export const TrashIcon = () => <Svg><path d="M3 4.5h10M6.5 4.5V3c0-.3.2-.5.5-.5h2c.3 0 .5.2.5.5v1.5M4.5 4.5l.6 8.1c0 .5.5.9 1 .9h3.8c.5 0 1-.4 1-.9l.6-8.1" /></Svg>
 export const SearchIcon = () => <Svg><circle cx="7" cy="7" r="4.25" /><path d="M10.2 10.2 13.5 13.5" /></Svg>
 export const UploadIcon = () => (

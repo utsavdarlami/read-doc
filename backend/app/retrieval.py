@@ -1,6 +1,6 @@
 """Search over documents by meaning and by keyword.
 
-Blocks are grouped into chunks (a heading and the blocks under it), embedded with EmbeddingGemma 2 by the worker
+Blocks are grouped into paragraph-sized chunks (each led by its section's heading path), embedded with EmbeddingGemma 2 by the worker
 (worker/worker/embedder.py; this process loads no model) and stored in SQLite beside an FTS5 keyword index. A search ranks chunks both ways and merges the two lists by rank
 (reciprocal rank fusion), so exact terms and paraphrases both find their passage; without a query vector (the query
 worker is down or slow) it ranks by keyword alone. Results cite block ids.
@@ -8,6 +8,7 @@ worker is down or slow) it ranks by keyword alone. Results cite block ids.
 
 import hashlib
 import logging
+import os
 import re
 import sqlite3
 
@@ -20,9 +21,13 @@ MODEL = "google/embeddinggemma-2"
 DIM = 256  # Matryoshka truncation: near full quality (68.5 -> 67.8 on English MTEB) at a third of the size
 # Bump CHUNKER when chunk() or embed_input() changes. Chunks are stored under INDEX, so after a bump every PDF
 # counts as unindexed and the reconciler re-chunks and re-embeds it once; search uses only chunks under INDEX.
-CHUNKER = 2  # 2: heading paths, page furniture dropped, sentences kept whole
+CHUNKER = 4  # 2: heading paths, furniture dropped, sentences whole; 3: one-page documents keep sections; 4: paragraphs
 INDEX = f"{MODEL}+chunker{CHUNKER}"
-MAX_CHARS = 2000  # a chunk grows block by block up to this; a single longer block stays whole
+# A chunk is a paragraph: one docling text block, with blocks too small to mean much alone (labels, prices, list
+# items, one-line captions) joined to their neighbours until it reaches MIN_CHARS. A join never makes a chunk longer
+# than MAX_CHARS; a single longer block stays whole.
+MIN_CHARS = 200
+MAX_CHARS = 2000
 SKIP = {"page_header", "page_footer"}
 HEADINGS = {"title", "section_header"}
 RRF_K = 60  # the usual constant: damps the weight of the very top ranks
@@ -34,7 +39,10 @@ hers how i if in into is it its itself just me more most my no nor not of off on
 own same she should so some such than that the their theirs them then there these they this those through to too under
 until up us very was we were what when where which while who whom why will with would you your yours""".split())
 POOL = 50  # candidates taken from each ranking before merging
-RERANK_CANDIDATES = 20  # the fused top this many go to the reranker: ~1.3 s on the GTX 1660 (30 took 1.9 s)
+RERANK_CANDIDATES = 30  # the fused top this many go to the reranker: ~1.3 s on the GTX 1660 with paragraph chunks
+# Reranked results scoring below this are not returned (relevance is 0..1). Without reranker scores (it was off or
+# too slow) nothing can be judged, so nothing is dropped.
+MIN_RELEVANCE = float(os.environ.get("MIN_RELEVANCE", "0.5"))
 
 # Headings. docling labels every heading section_header with no level, so the level comes from the text: "4.2 …" is
 # level 2, "Abstract" or "References" level 1. In a paper with numbered sections, other unnumbered headings ("Case 1:
@@ -64,8 +72,8 @@ def furniture(blocks: list[dict]) -> set[str]:
 
 def heading_level(text: str, path: list[tuple[int, str]], front: bool, numbered_doc: bool) -> int | None:
     """The heading's level (1 = top) given the headings above it as (level, text), or None for a heading
-    that names no section and is kept as text: on the first page (`front`), the title and author names before the
-    first real section; and in a document with numbered sections (`numbered_doc`), every other unnumbered heading,
+    that names no section and is kept as text: on the first page of a multi-page document (`front`), the title and
+    author names before the first real section; and in a document with numbered sections (`numbered_doc`), every other unnumbered heading,
     because docling also labels figure labels and stray lines as headings."""
     if m := NUMBERED.match(text):
         return m.group(1).count(".") + 1
@@ -77,24 +85,30 @@ def heading_level(text: str, path: list[tuple[int, str]], front: bool, numbered_
 
 
 def chunk(blocks: list[dict]) -> list[dict]:
-    """Groups blocks (in reading order) into {page, top, block_ids, text}.
+    """Groups blocks (in reading order) into paragraph-sized chunks {page, top, block_ids, text}.
 
-    Each chunk is a section's heading path ("4 Results > 4.2 Strategies") and the blocks under it. A heading starts a
-    new chunk unless the current one has no body yet; then the chunk just takes the deeper path. A chunk that grows
-    past MAX_CHARS continues in a new one with the same path, but never between two halves of a sentence (docling
-    splits a paragraph at a page or column break). Headings that name no section (see heading_level)
-    are kept as text. Page furniture is dropped. docling gives a paragraph split across columns as several blocks
-    with the same text; the repeats only add their ids, so the text appears once."""
+    Each chunk is one paragraph under its section's heading path ("4 Results > 4.2 Strategies"), which starts its
+    text, so the embedder and reranker know where it sits. A block becomes its own chunk once the current one has
+    MIN_CHARS; smaller pieces are joined (a price to its item, list items to each other), and a short piece left at
+    the end of a section joins the chunk before it. Chunks never cross a heading, and never split a sentence (docling
+    splits a paragraph at a page or column break; those halves are joined, up to 2x MAX_CHARS). A heading's own
+    block goes into the first chunk under it. Headings that name no section (see heading_level) are kept as text.
+    Page furniture is dropped. docling gives a paragraph split across columns as several blocks with the same text;
+    the repeats only add their ids, so the text appears once."""
     skip = furniture(blocks)
     numbered_doc = sum(1 for b in blocks if b["label"] in HEADINGS and NUMBERED.match(b["text"].strip())) >= 2
+    # Front matter (title, authors) is a multi-page document's first page. A one-page document (a receipt, a letter)
+    # has only a first page, and its headings are its sections ("Order summary", "Item details").
+    multi_page = bool(blocks) and blocks[-1]["page"] != blocks[0]["page"]
     out: list[dict] = []
     cur: dict | None = None
     path: list[tuple[int, str]] = []
+    section = 0  # bumped at each heading: chunks of different sections never merge
     last = ""
 
     def start(b: dict) -> dict:
         c = {"page": b["page"], "top": b["box"][1], "block_ids": [], "head": " > ".join(t for _, t in path),
-             "body": [], "size": 0}
+             "body": [], "size": 0, "section": section}
         out.append(c)
         return c
 
@@ -106,23 +120,37 @@ def chunk(blocks: list[dict]) -> list[dict]:
             cur["block_ids"].append(b["id"])
             continue
         last = text
-        level = heading_level(text, path, b["page"] == blocks[0]["page"], numbered_doc) if b["label"] in HEADINGS else None
+        level = heading_level(text, path, multi_page and b["page"] == blocks[0]["page"], numbered_doc) if b["label"] in HEADINGS else None
         if level is not None:
             path = [p for p in path if p[0] < level] + [(level, text)]
+            section += 1
             if cur is None or cur["body"]:
                 cur = start(b)
-            cur["head"] = " > ".join(t for _, t in path)
+            cur["head"], cur["section"] = " > ".join(t for _, t in path), section
             cur["block_ids"].append(b["id"])
             continue
-        continues = bool(cur and cur["body"]) and not SENTENCE_END.search(cur["body"][-1]) and text[:1].islower()
-        too_long = cur is not None and cur["size"] + len(text) > (2 * MAX_CHARS if continues else MAX_CHARS)
-        if cur is None or too_long:
+        if cur is not None and cur["body"]:
+            continues = not SENTENCE_END.search(cur["body"][-1]) and text[:1].islower()
+            if not (continues or cur["size"] < MIN_CHARS) or cur["size"] + len(text) > MAX_CHARS * (2 if continues else 1):
+                cur = None
+        if cur is None:
             cur = start(b)
         cur["body"].append(text)
         cur["size"] += len(text)
         cur["block_ids"].append(b["id"])
+
+    merged: list[dict] = []
+    for c in out:
+        prev = merged[-1] if merged else None
+        if (prev and c["size"] < MIN_CHARS and c["body"] and prev["section"] == c["section"]
+                and prev["size"] + c["size"] <= MAX_CHARS):
+            prev["body"] += c["body"]
+            prev["size"] += c["size"]
+            prev["block_ids"] += c["block_ids"]
+        else:
+            merged.append(c)
     return [{"page": c["page"], "top": c["top"], "block_ids": c["block_ids"],
-             "text": "\n".join(filter(None, [c["head"], *c["body"]]))} for c in out]
+             "text": "\n".join(filter(None, [c["head"], *c["body"]]))} for c in merged]
 
 
 def title(name: str) -> str:
@@ -179,6 +207,18 @@ def search(con: sqlite3.Connection, project_id: int, q: str, qvec: np.ndarray | 
     rows = repo.get_many(top) if top else {}
     return [{**rows[cid], "score": round(score[cid], 5),
              "similarity": round(sims[cid], 4) if cid in sims else None} for cid in top]
+
+
+def split_heading(text: str, first: dict | None) -> tuple[str | None, str]:
+    """A chunk's text as (heading path, body). chunk() puts the path on the first line when the section has one; it
+    is there if the chunk's first block is a heading, or if the text doesn't start with that block's own text (a long
+    section's later chunks repeat the path). `first` is the chunk's first block, None if it's gone."""
+    head, _, body = text.partition("\n")
+    if first is None or not body:
+        return None, text
+    if first["label"] in HEADINGS or not text.startswith(first["text"].strip()):
+        return head, body
+    return None, text
 
 
 def reranked(hits: list[dict], scores: np.ndarray | None) -> list[dict]:

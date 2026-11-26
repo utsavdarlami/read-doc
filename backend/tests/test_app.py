@@ -218,6 +218,46 @@ def test_chunk_groups_blocks_under_headings():
     assert chunks[4]["text"] == "2 Study > 2.1 Design\nCase 1: tiles\nTiles."  # too long for chunk 3
     assert chunks[5]["text"] == "2 Study > 2.2 Results\nFound."
 
+    # Paragraphs: each big enough block is its own chunk under the section path; small pieces join until MIN_CHARS,
+    # and a small piece left at the end of a section joins the chunk before it.
+    para = lambda c: c * 300 + "."
+    paras = retrieval.chunk([
+        block("3:1:0", "section_header", "Methods"),
+        block("3:1:1", "text", para("a")),
+        block("3:1:2", "text", para("b")),
+        block("3:1:3", "list_item", "first item"),
+        block("3:1:4", "list_item", "second item"),
+        block("3:1:5", "text", para("c")),
+        block("3:1:6", "caption", "Fig. 1. A figure."),
+        block("3:1:7", "section_header", "Results"),
+        block("3:1:8", "text", "Short."),
+    ])
+    assert [c["block_ids"] for c in paras] == [
+        ["3:1:0", "3:1:1"], ["3:1:2"], ["3:1:3", "3:1:4", "3:1:5", "3:1:6"], ["3:1:7", "3:1:8"]]
+    assert paras[1]["text"] == "Methods\n" + para("b")  # every paragraph carries its section path
+    assert paras[2]["text"] == "Methods\nfirst item\nsecond item\n" + para("c") + "\nFig. 1. A figure."
+    assert paras[3]["text"] == "Results\nShort."  # never joined across a heading
+
+    # A one-page document has no front matter: its headings are its sections, so a receipt isn't one big chunk.
+    receipt = retrieval.chunk([
+        block("2:1:0", "text", "We do not include paper receipts."),
+        block("2:1:1", "section_header", "Order summary"),
+        block("2:1:2", "text", "Order total: $14.71"),
+        block("2:1:3", "section_header", "Item details (1)"),
+        block("2:1:4", "text", "2 Tier Dish Drying Rack $10.85"),
+    ])
+    assert [c["text"] for c in receipt] == [
+        "We do not include paper receipts.", "Order summary\nOrder total: $14.71", "Item details (1)\n2 Tier Dish Drying Rack $10.85"]
+
+    # For display, each chunk's heading path is split from its body, by looking at its first block.
+    first = {b["id"]: b for b in blocks}
+    split = [retrieval.split_heading(c["text"], first[c["block_ids"][0]]) for c in chunks]
+    assert split[0] == ("Vistribute", "Tom Horak\nAbstract text.")  # the title starts the chunk
+    assert split[2] == ("1 Introduction", "y" * 800 + ".")  # a later chunk of a section repeats its path
+    assert split[3][0] == "2 Study > 2.1 Design" and split[3][1].startswith("zzz")
+    assert retrieval.split_heading("Plain text.\nMore.", block("1:1:0", "text", "Plain text.")) == (None, "Plain text.\nMore.")
+    assert retrieval.split_heading("Gone.\nMore.", None) == (None, "Gone.\nMore.")
+
 
 def seed(library, project_name, pdf_name, blocks):
     """A fully segmented PDF with the given blocks, indexed. Returns (project id, pdf id)."""
@@ -270,6 +310,8 @@ def test_search_ranks_by_meaning_and_keyword_and_cites_blocks(library):
         top = res["results"][0]
         assert (top["pdf_id"], top["pdf_name"], top["page"]) == (a, "Vistribute.pdf", 2)
         assert top["block_ids"] == [f"{a}:2:0", f"{a}:2:1"] and 0 < top["similarity"] <= 1
+        assert (top["heading"], top["body"]) == ("Study", "Participants created layouts in a user study.")
+        assert next(r for r in res["results"] if r["pdf_id"] == b)["heading"] is None
         assert {r["pdf_id"] for r in res["results"]} == {a, b}  # never the other project's PDF
 
         only = c.get(f"/projects/{p}/search", params={"q": "participants", "pdf_id": b}).json()["results"]
@@ -301,6 +343,16 @@ def test_search_reranks_its_best_candidates(library, monkeypatch):
         res = c.get(f"/projects/{p}/search", params={"q": "participants arranged layouts", "limit": 1}).json()
         assert res["reranked"] is True
         assert [(r["pdf_id"], r["relevance"]) for r in res["results"]] == [(a, pytest.approx(0.9))]
+
+        # Below MIN_RELEVANCE (0.5 by default, env) a result isn't returned at all, only counted.
+        res = c.get(f"/projects/{p}/search", params={"q": "participants arranged layouts"}).json()
+        assert [r["pdf_id"] for r in res["results"]] == [a] and (res["weak"], res["min_relevance"]) == (1, 0.5)
+        monkeypatch.setattr(retrieval, "MIN_RELEVANCE", 0.1)
+        res = c.get(f"/projects/{p}/search", params={"q": "participants arranged layouts"}).json()
+        assert [r["pdf_id"] for r in res["results"]] == [a, b] and res["weak"] == 0
+        # A single hit is judged too.
+        only_b = c.get(f"/projects/{p}/search", params={"q": "participants arranged layouts", "pdf_id": b}).json()
+        assert only_b["reranked"] and only_b["results"][0]["relevance"] == pytest.approx(0.2)
 
         off = c.get(f"/projects/{p}/search", params={"q": "participants arranged layouts", "rerank": False}).json()
         assert off["reranked"] is False and [r["pdf_id"] for r in off["results"]] == [r["pdf_id"] for r in plain["results"]]

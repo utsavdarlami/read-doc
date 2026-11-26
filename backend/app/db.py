@@ -226,6 +226,15 @@ class BlockRepo:
         )
         return [{**dict(r), "box": json.loads(r["box"])} for r in rows]
 
+    def get_many(self, ids: list[str]) -> dict[str, dict]:
+        """Blocks by id, from any PDFs; ids that don't exist are left out."""
+        if not ids:
+            return {}
+        rows = self.con.execute(
+            f"SELECT id, page, label, text, box FROM blocks WHERE id IN ({','.join('?' * len(ids))})", ids
+        )
+        return {r["id"]: {**dict(r), "box": json.loads(r["box"])} for r in rows}
+
     def save(self, pdf_id: int, blocks: list[dict]) -> None:
         """Insert blocks of the form {id, page, label, text, box}, replacing any with the same id."""
         self.con.executemany(
