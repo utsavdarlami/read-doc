@@ -358,48 +358,93 @@ def test_search_reranks_its_best_candidates(library, monkeypatch):
         assert off["reranked"] is False and [r["pdf_id"] for r in off["results"]] == [r["pdf_id"] for r in plain["results"]]
 
 
-def test_asks_are_saved_with_what_search_found(library, monkeypatch):
+def test_asks_are_saved_in_chats_with_what_search_found(library, monkeypatch):
     p, a = seed(library, "Vis", "A.pdf", [
         block("P:1:0", "section_header", "Study"), block("P:1:1", "text", "Participants arranged layouts on tablets.")])
     _, b = seed(library, "Vis", "B.pdf", [block("P:1:0", "text", "Participants rated phones.")])
     other, elsewhere = seed(library, "Elsewhere", "C.pdf", [block("P:1:0", "text", "Participants elsewhere.")])
     with TestClient(api.app) as c:
-        assert c.get(f"/projects/{p}/asks").json() == []
-        first = c.post(f"/projects/{p}/asks", json={"q": " participants tablets "}).json()
-        assert (first["q"], first["pdf_id"], first["pdf_name"]) == ("participants tablets", None, None)
+        assert c.get(f"/projects/{p}/sessions").json() == []
+        # A question without a chat starts one, titled after it.
+        first = c.post(f"/projects/{p}/asks", json={"q": " participants   tablets "}).json()
+        assert (first["q"], first["pdf_id"], first["pdf_name"]) == ("participants   tablets", None, None)
         assert len(first["id"]) == 36 and first["created"] == first["searched"]
         found = next(r for r in first["result"]["results"] if r["pdf_id"] == a)
         assert (found["heading"], found["body"], found["gone"]) == ("Study", "Participants arranged layouts on tablets.", False)
         assert "text" not in found and "id" not in found  # stored once, as heading and body
-        only_b = c.post(f"/projects/{p}/asks", json={"q": "participants", "pdf_id": b}).json()
-        assert only_b["pdf_name"] == "B.pdf" and {r["pdf_id"] for r in only_b["result"]["results"]} == {b}
-        # Another project's document, a blank question or a missing project is refused.
+        chat = first["session_id"]
+        [listed] = c.get(f"/projects/{p}/sessions").json()
+        assert (listed["id"], listed["title"], listed["asks"]) == (chat, "participants tablets", 1)
+
+        only_b = c.post(f"/projects/{p}/asks", json={"q": "participants", "pdf_id": b, "session_id": chat}).json()
+        assert only_b["session_id"] == chat and only_b["pdf_name"] == "B.pdf"
+        assert {r["pdf_id"] for r in only_b["result"]["results"]} == {b}
+        assert [x["id"] for x in c.get(f"/sessions/{chat}/asks").json()] == [first["id"], only_b["id"]]
+        second = c.post(f"/projects/{p}/asks", json={"q": "phones " * 30}).json()["session_id"]
+        chats = c.get(f"/projects/{p}/sessions").json()
+        assert [(x["id"], x["asks"]) for x in chats] == [(second, 1), (chat, 2)]  # most recently active first
+        assert chats[0]["title"].endswith("phones…") and len(chats[0]["title"]) <= 81
+
+        # Refused: another project's document or chat, a blank question, a missing project.
         assert c.post(f"/projects/{p}/asks", json={"q": "x", "pdf_id": elsewhere}).status_code == 404
+        assert c.post(f"/projects/{other}/asks", json={"q": "x", "session_id": chat}).status_code == 404
+        assert c.post(f"/projects/{p}/asks", json={"q": "x", "session_id": "nope"}).status_code == 404
         assert c.post(f"/projects/{p}/asks", json={"q": "  "}).status_code == 422
         assert c.post("/projects/999/asks", json={"q": "x"}).status_code == 404
-        assert [x["id"] for x in c.get(f"/projects/{p}/asks").json()] == [first["id"], only_b["id"]]
-        assert c.get(f"/projects/{other}/asks").json() == []
+        assert c.get(f"/projects/{other}/sessions").json() == [] and c.get("/sessions/nope/asks").status_code == 404
 
-        # Searching again keeps the question in its place and replaces its passages.
+        # Searching again keeps the question in its place, replaces its passages and makes its chat the latest.
         monkeypatch.setattr(InlinePipeline, "rerank", lambda self, q, passages: np.full(len(passages), 0.9, np.float32))
+        with closing(library.connect()) as con, con:  # so the chat order can't come from equal timestamps
+            con.execute("UPDATE sessions SET active = '2000-01-01 00:00:00'")
         again = c.post(f"/asks/{first['id']}/rerun").json()
         assert again["id"] == first["id"] and again["result"]["reranked"] and len(again["result"]["results"]) == 2
-        assert [x["id"] for x in c.get(f"/projects/{p}/asks").json()] == [first["id"], only_b["id"]]
+        assert [x["id"] for x in c.get(f"/sessions/{chat}/asks").json()] == [first["id"], only_b["id"]]
+        assert c.get(f"/projects/{p}/sessions").json()[0]["id"] == chat
         assert c.post("/asks/nope/rerun").status_code == 404
 
+        # Renaming a chat; a blank title is refused.
+        assert c.patch(f"/sessions/{chat}", json={"title": "  Tablets \n study "}).json()["title"] == "Tablets study"
+        assert c.patch(f"/sessions/{chat}", json={"title": " "}).status_code == 422
+
         # Passages show their document's current name. Deleting a document drops the questions asked of it alone
-        # and marks its passages in the others as gone.
+        # (and a chat left empty) and marks its passages in the others as gone.
         assert c.patch(f"/pdfs/{a}", json={"name": "Renamed.pdf"}).status_code == 200
         assert c.delete(f"/pdfs/{b}").status_code == 204
-        [kept] = c.get(f"/projects/{p}/asks").json()
+        [kept] = c.get(f"/sessions/{chat}/asks").json()
         assert kept["id"] == first["id"]
         assert {(r["pdf_id"], r["pdf_name"], r["gone"]) for r in kept["result"]["results"]} == {(a, "Renamed.pdf", False), (b, "B.pdf", True)}
+        assert [x["id"] for x in c.get(f"/projects/{p}/sessions").json()] == [chat, second]
 
-        assert c.delete(f"/projects/{p}/asks").status_code == 204 and c.get(f"/projects/{p}/asks").json() == []
+        assert c.delete(f"/sessions/{second}").status_code == 204 and c.delete(f"/sessions/{second}").status_code == 404
+        assert [x["id"] for x in c.get(f"/projects/{p}/sessions").json()] == [chat]
         assert c.post(f"/projects/{other}/asks", json={"q": "participants"}).status_code == 200
-        assert c.delete(f"/projects/{other}").status_code == 204  # takes its questions with it
+        assert c.delete(f"/projects/{other}").status_code == 204  # takes its chats with it
         with closing(library.connect()) as con:
-            assert con.execute("SELECT count(*) FROM asks").fetchone()[0] == 0
+            assert con.execute("SELECT count(*) FROM sessions").fetchone()[0] == 1
+            assert con.execute("SELECT count(*) FROM asks").fetchone()[0] == 1
+
+
+def test_questions_from_before_chats_get_one_per_project(tmp_path):
+    """Libraries from before chats existed: each project's questions go in one chat named after its first."""
+    with closing(sqlite3.connect(tmp_path / "library.db")) as con, con:
+        con.executescript("""
+            CREATE TABLE projects (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created TEXT);
+            CREATE TABLE pdfs (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL REFERENCES projects(id),
+              name TEXT NOT NULL, pages INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, error TEXT, created TEXT);
+            CREATE TABLE asks (id TEXT PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id),
+              pdf_id INTEGER REFERENCES pdfs(id), q TEXT NOT NULL, result TEXT NOT NULL, created TEXT NOT NULL, searched TEXT NOT NULL);
+            INSERT INTO projects (name) VALUES ('A'), ('B');
+            INSERT INTO asks VALUES ('a2', 1, NULL, 'second', '{}', '2026-11-25 10:00:00', '2026-11-25 12:00:00'),
+                                    ('a1', 1, NULL, 'first', '{}', '2026-11-25 09:00:00', '2026-11-25 09:00:00');
+        """)
+    lib = Library(tmp_path)
+    lib.init()
+    lib.init()  # twice: nothing more to do
+    with closing(lib.connect()) as con:
+        [s] = [dict(r) for r in con.execute("SELECT * FROM sessions")]
+        assert (s["project_id"], s["title"], s["created"], s["active"]) == (1, "first", "2026-11-25 09:00:00", "2026-11-25 12:00:00")
+        assert {r[0] for r in con.execute("SELECT session_id FROM asks")} == {s["id"]}
 
 
 def test_startup_indexes_segmented_pdfs_without_chunks(library, worker):

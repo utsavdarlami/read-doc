@@ -143,22 +143,31 @@ export function search(projectId: number, q: string, opts: { pdfId?: number; lim
   return call<SearchResults>(`/projects/${projectId}/search?${params}`, { signal: opts.signal })
 }
 
+/** A chat in the Ask panel: a thread of questions. `asks` counts them; `active` is the latest question or search (UTC). */
+export type Session = { id: string; project_id: number; title: string; created: string; active: string; asks: number }
 /**
- * A question asked in the Ask panel, saved with what search found for it. `pdf_id` is set when it was asked of one
- * document. `created` is when it was asked, `searched` when `result` was found (UTC); searching again changes only that.
+ * A question asked in the Ask panel, saved in a chat with what search found for it. `pdf_id` is set when it was asked
+ * of one document. `created` is when it was asked, `searched` when `result` was found (UTC); searching again changes only that.
  */
 export type Ask = {
-  id: string; project_id: number; pdf_id: number | null; pdf_name: string | null; q: string
+  id: string; project_id: number; session_id: string; pdf_id: number | null; pdf_name: string | null; q: string
   result: SearchResults; created: string; searched: string
 }
-/** The project's saved questions, oldest first. */
-export const listAsks = (projectId: number, signal?: AbortSignal) => call<Ask[]>(`/projects/${projectId}/asks`, { signal })
-/** Searches and saves the question. In the body, not the URL, so questions stay out of the server's access log. */
-export const createAsk = (projectId: number, q: string, pdfId?: number, signal?: AbortSignal) =>
-  call<Ask>(`/projects/${projectId}/asks`, { ...json('POST', { q, pdf_id: pdfId ?? null }), signal })
+/** The project's chats, most recently active first. */
+export const listSessions = (projectId: number, signal?: AbortSignal) => call<Session[]>(`/projects/${projectId}/sessions`, { signal })
+/** A chat's questions, oldest first. */
+export const listAsks = (sessionId: string, signal?: AbortSignal) => call<Ask[]>(`/sessions/${sessionId}/asks`, { signal })
+export const renameSession = (id: string, title: string) => call<Session>(`/sessions/${id}`, json('PATCH', { title }))
+/** Deletes the chat with its questions. */
+export const deleteSession = (id: string) => call<void>(`/sessions/${id}`, { method: 'DELETE' })
+/**
+ * Searches and saves the question in chat `sessionId`, or in a new chat titled after it. In the body, not the URL, so
+ * questions stay out of the server's access log.
+ */
+export const createAsk = (projectId: number, q: string, opts: { pdfId?: number; sessionId?: string; signal?: AbortSignal } = {}) =>
+  call<Ask>(`/projects/${projectId}/asks`, { ...json('POST', { q, pdf_id: opts.pdfId ?? null, session_id: opts.sessionId ?? null }), signal: opts.signal })
 /** Searches for a saved question again, replacing its passages. */
 export const rerunAsk = (id: string, signal?: AbortSignal) => call<Ask>(`/asks/${id}/rerun`, { method: 'POST', signal })
-export const clearAsks = (projectId: number) => call<void>(`/projects/${projectId}/asks`, { method: 'DELETE' })
 
 export type Rect = [number, number, number, number]
 export type Color = 'yellow' | 'green' | 'blue' | 'pink'

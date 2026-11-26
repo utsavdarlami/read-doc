@@ -5,7 +5,7 @@ import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from 'pdfjs-d
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import 'pdfjs-dist/web/pdf_viewer.css'
 import * as api from './lib/api'
-import { ApiError, DOCUMENT_TYPES, draggingFiles, droppedFiles, finished, documentName, isDocumentFile, status, type Annotation, type Block, type Color, type Pdf, type Project, type Rect } from './lib/api'
+import { ApiError, DOCUMENT_TYPES, draggingFiles, droppedFiles, finished, documentName, isDocumentFile, status, type Annotation, type Block, type Color, type Pdf, type Project, type Rect, type Session } from './lib/api'
 import { annotationY, blockSelection, byReadingOrder, regionSelection, textSelection, type Pending } from './lib/annotate'
 import { CloseIcon, MoonIcon, SidebarIcon, SunIcon } from './components/icons'
 import { Home } from './features/home/Home'
@@ -28,7 +28,7 @@ type Dialog =
   | { kind: 'newProject' }
   | { kind: 'renameProject' | 'deleteProject'; project: Project }
   | { kind: 'renamePdf' | 'deletePdf'; pdf: Pdf }
-  | { kind: 'clearAsks'; project: Project; count: number }
+  | { kind: 'renameChat' | 'deleteChat'; chat: Session }
 
 /** A message in the floating bar. Info notices dismiss themselves; errors stay until dismissed or acted on. */
 type Notice = { kind: 'info' | 'error'; text: string; action?: { label: string; run: () => void } }
@@ -429,12 +429,18 @@ export default function App() {
           <p>This removes the document and its blocks from the project. This can't be undone.</p>
         </ConfirmDialog>
       }
-      case 'clearAsks': {
-        const { project, count } = dialog
-        return <ConfirmDialog title="Clear questions?" confirmLabel="Clear questions" busyLabel="Clearing…"
-          failure="Couldn't clear the questions. Check that the backend is running, then try again."
-          onConfirm={ask.clear} onClose={close}>
-          <p>This deletes the {count === 1 ? 'question' : `${count} questions`} asked in {project.name}, with the passages found for {count === 1 ? 'it' : 'them'}. Your documents and notes stay. This can't be undone.</p>
+      case 'renameChat': {
+        const { chat } = dialog
+        return <NameDialog title="Rename chat" description="The name shows in the list of chats." initial={chat.title} submitLabel="Rename" busyLabel="Renaming…"
+          failure="Couldn't rename the chat. Check that the backend is running, then try again."
+          onSubmit={title => ask.rename(chat.id, title)} onClose={close} />
+      }
+      case 'deleteChat': {
+        const { chat } = dialog
+        return <ConfirmDialog title={`Delete “${chat.title}”?`} confirmLabel="Delete chat" busyLabel="Deleting…"
+          failure="Couldn't delete the chat. Check that the backend is running, then try again."
+          onConfirm={() => ask.remove(chat.id)} onClose={close}>
+          <p>This deletes the chat and its {chat.asks === 1 ? 'question' : `${chat.asks} questions`}, with the passages found for {chat.asks === 1 ? 'it' : 'them'}. Your documents and notes stay. This can't be undone.</p>
         </ConfirmDialog>
       }
     }
@@ -634,10 +640,11 @@ export default function App() {
         </main>
         {askShown && projectId !== undefined && (
           <AskPanel
-            projectId={projectId} turns={ask.turns} history={ask.history} onReload={ask.reload}
+            projectId={projectId} sessions={ask.sessions} sessionsState={ask.sessionsState} onReloadSessions={ask.reloadSessions}
+            sessionId={ask.sessionId} turns={ask.turns} thread={ask.thread} onReloadThread={ask.reloadThread} onOpenChat={ask.open}
+            onRename={chat => setDialog({ kind: 'renameChat', chat })} onDelete={chat => setDialog({ kind: 'deleteChat', chat })}
             doc={open && doc ? open : undefined} documents={pdfs.length}
             scope={askScope} onScope={setAskScope} onAsk={ask.ask} onRetry={ask.retry}
-            onClear={() => project && setDialog({ kind: 'clearAsks', project, count: ask.turns.length })}
             onOpen={openPassage} onClose={() => setAskOpen(false)} focusKey={askFocus}
           />
         )}

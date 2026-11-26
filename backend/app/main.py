@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from app import pipeline
 from app import retrieval
 from app.pipeline import status
-from app.db import AnnotationRepo, AskRepo, BlockRepo, ChunkRepo, Library, PdfRepo, ProjectRepo
+from app.db import AnnotationRepo, AskRepo, BlockRepo, ChunkRepo, Library, PdfRepo, ProjectRepo, SessionRepo
 
 # Our own loggers (pipeline, results, scheduler, ...) print through the root logger, like the workers do. uvicorn's
 # loggers keep their own handlers; its access log skips the healthcheck, which Docker calls every 30 s.
@@ -204,6 +204,11 @@ def ask_result(con: sqlite3.Connection, project_id: int, q: str, pdf_id: int | N
 class NewAsk(BaseModel):
     q: str = Field(min_length=1, max_length=2000)
     pdf_id: int | None = None  # ask this document only
+    session_id: str | None = None  # the chat to add it to; None starts a new one
+
+
+class SessionPatch(BaseModel):
+    title: str = Field(max_length=200)
 
 
 def get_ask(con: sqlite3.Connection, ask_id: str) -> dict:
@@ -213,28 +218,68 @@ def get_ask(con: sqlite3.Connection, ask_id: str) -> dict:
     return ask
 
 
-@app.get("/projects/{project_id}/asks")
-def list_asks(project_id: int, con: Con):
-    """The questions asked in the project's Ask panel, oldest first, each with the passages search found then:
-    {id, project_id, pdf_id, pdf_name, q, result, created, searched}. `result` is a GET /search response; its
-    passages have `gone` set when their document was deleted since."""
+def get_session(con: sqlite3.Connection, session_id: str) -> dict:
+    session = SessionRepo(con).get(session_id)
+    if session is None:
+        raise HTTPException(404, "no such chat")
+    return session
+
+
+@app.get("/projects/{project_id}/sessions")
+def list_sessions(project_id: int, con: Con):
+    """The project's Ask chats, most recently active first: {id, project_id, title, created, active, asks}, where
+    `asks` counts its questions."""
     get_project(con, project_id)
-    return AskRepo(con).list(project_id)
+    return SessionRepo(con).list(project_id)
+
+
+@app.get("/sessions/{session_id}/asks")
+def list_asks(session_id: str, con: Con):
+    """The chat's questions, oldest first, each with the passages search found then:
+    {id, project_id, session_id, pdf_id, pdf_name, q, result, created, searched}. `result` is a GET /search response;
+    its passages have `gone` set when their document was deleted since."""
+    get_session(con, session_id)
+    return AskRepo(con).list(session_id)
+
+
+@app.patch("/sessions/{session_id}")
+def rename_session(session_id: str, body: SessionPatch, con: Con):
+    title = " ".join(body.title.split())
+    if not title:
+        raise HTTPException(422, "title is required")
+    with con:
+        get_session(con, session_id)
+        SessionRepo(con).rename(session_id, title)
+    return get_session(con, session_id)
+
+
+@app.delete("/sessions/{session_id}", status_code=204)
+def delete_session(session_id: str, con: Con):
+    """Delete the chat with its questions."""
+    with con:
+        get_session(con, session_id)
+        SessionRepo(con).delete(session_id)
+    return Response(status_code=204)
 
 
 @app.post("/projects/{project_id}/asks")
 def create_ask(project_id: int, body: NewAsk, con: Con):
-    """Search for `q` (in `pdf_id` only, if given) and save the question with what was found. The question goes in
-    the body, so it stays out of the access log."""
+    """Search for `q` (in `pdf_id` only, if given) and save the question with what was found, in chat `session_id`,
+    or in a new chat titled after it. The question goes in the body, so it stays out of the access log."""
     q = body.q.strip()
     if not q:
         raise HTTPException(422, "q is required")
     get_project(con, project_id)
     if body.pdf_id is not None and get_pdf(con, body.pdf_id)["project_id"] != project_id:
         raise HTTPException(404, "no such pdf in this project")
+    if body.session_id is not None and get_session(con, body.session_id)["project_id"] != project_id:
+        raise HTTPException(404, "no such chat in this project")
     result = ask_result(con, project_id, q, body.pdf_id)
     with con:
-        return AskRepo(con).create(project_id, body.pdf_id, q, result)
+        session = SessionRepo(con).get(body.session_id) if body.session_id else None
+        if session is None:  # a new chat, or one deleted while this search ran
+            session = SessionRepo(con).create(project_id, q)
+        return AskRepo(con).create(session, body.pdf_id, q, result)
 
 
 @app.post("/asks/{ask_id}/rerun")
@@ -245,15 +290,6 @@ def rerun_ask(ask_id: str, con: Con):
     with con:
         AskRepo(con).set_result(ask_id, result)
     return get_ask(con, ask_id)
-
-
-@app.delete("/projects/{project_id}/asks", status_code=204)
-def clear_asks(project_id: int, con: Con):
-    """Delete every question in the project's Ask panel."""
-    with con:
-        get_project(con, project_id)
-        AskRepo(con).clear(project_id)
-    return Response(status_code=204)
 
 
 @app.get("/projects/{project_id}/pdfs")

@@ -68,9 +68,18 @@ END;
 CREATE TRIGGER IF NOT EXISTS chunks_ad AFTER DELETE ON chunks BEGIN
   INSERT INTO chunks_fts(chunks_fts, rowid, text) VALUES ('delete', old.id, old.text);
 END;
+CREATE TABLE IF NOT EXISTS sessions (  -- the Ask panel's chats: each a thread of questions, and later the agent's context
+  id TEXT PRIMARY KEY,  -- random UUID
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  title TEXT NOT NULL,  -- the first question, until renamed
+  created TEXT NOT NULL,  -- UTC
+  active TEXT NOT NULL  -- the latest question or search in it, UTC: the chat list's order
+);
+CREATE INDEX IF NOT EXISTS sessions_project ON sessions(project_id, active);
 CREATE TABLE IF NOT EXISTS asks (  -- questions asked in the Ask panel, with what search found
   id TEXT PRIMARY KEY,  -- random UUID
   project_id INTEGER NOT NULL REFERENCES projects(id),
+  session_id TEXT REFERENCES sessions(id),  -- set for every question; nullable only because older libraries added it
   pdf_id INTEGER REFERENCES pdfs(id),  -- asked of this document only; NULL: of the whole project
   q TEXT NOT NULL,
   result TEXT NOT NULL,  -- JSON: the search response as it was, so an old answer stays put after a re-index
@@ -96,6 +105,7 @@ class Library:
                 self._autoincrement(con, table)
             con.executescript(SCHEMA)  # creates what's missing, including indexes dropped by a rebuild
             self._add_created(con)
+            self._add_sessions(con)
         finally:
             con.close()
 
@@ -134,6 +144,23 @@ class Library:
                     when = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
                     con.execute("UPDATE pdfs SET created = ? WHERE id = ?", (when, pdf_id))
             con.execute("UPDATE projects SET created = (SELECT MIN(created) FROM pdfs WHERE project_id = projects.id) WHERE created IS NULL")
+
+    @staticmethod
+    def _add_sessions(con: sqlite3.Connection) -> None:
+        """Gives asks a session_id if they were made before sessions existed, and puts each project's earlier questions
+        in one session, titled after its first question."""
+        with con:
+            if "session_id" not in {r[1] for r in con.execute("PRAGMA table_info(asks)")}:
+                con.execute("ALTER TABLE asks ADD COLUMN session_id TEXT REFERENCES sessions(id)")
+            for (project_id,) in con.execute("SELECT DISTINCT project_id FROM asks WHERE session_id IS NULL").fetchall():
+                first, created, active = con.execute(
+                    "SELECT (SELECT q FROM asks WHERE project_id = ?1 AND session_id IS NULL ORDER BY created, rowid LIMIT 1),"
+                    " MIN(created), MAX(searched) FROM asks WHERE project_id = ?1 AND session_id IS NULL", (project_id,)).fetchone()
+                session_id = str(uuid.uuid4())
+                con.execute("INSERT INTO sessions (id, project_id, title, created, active) VALUES (?, ?, ?, ?, ?)",
+                            (session_id, project_id, SessionRepo.title_of(first), created, active))
+                con.execute("UPDATE asks SET session_id = ? WHERE project_id = ? AND session_id IS NULL", (session_id, project_id))
+            con.execute("CREATE INDEX IF NOT EXISTS asks_session ON asks(session_id, created)")
 
     def connect(self) -> sqlite3.Connection:
         # check_same_thread=False: FastAPI may open a request's connection on one worker thread and use it
@@ -179,8 +206,9 @@ class ProjectRepo:
         self.con.execute("UPDATE projects SET name = ? WHERE id = ?", (name, project_id))
 
     def delete(self, project_id: int) -> None:
-        """Delete the project row and its questions; delete its PDFs first (PdfRepo.delete), or the foreign key refuses."""
+        """Delete the project row and its chats; delete its PDFs first (PdfRepo.delete), or the foreign key refuses."""
         self.con.execute("DELETE FROM asks WHERE project_id = ?", (project_id,))
+        self.con.execute("DELETE FROM sessions WHERE project_id = ?", (project_id,))
         self.con.execute("DELETE FROM projects WHERE id = ?", (project_id,))
 
 
@@ -209,10 +237,11 @@ class PdfRepo:
         self.con.execute("UPDATE pdfs SET name = ? WHERE id = ?", (name, pdf_id))
 
     def delete(self, pdf_id: int) -> None:
-        """Delete the PDF row, its blocks, annotations, search chunks and the questions asked of it alone. The file on
-        disk is the caller's to remove, after commit."""
+        """Delete the PDF row, its blocks, annotations, search chunks and the questions asked of it alone (and chats
+        that leaves empty). The file on disk is the caller's to remove, after commit."""
         self.con.execute("DELETE FROM chunks WHERE pdf_id = ?", (pdf_id,))
         self.con.execute("DELETE FROM asks WHERE pdf_id = ?", (pdf_id,))  # asked of this document alone
+        self.con.execute("DELETE FROM sessions WHERE NOT EXISTS (SELECT 1 FROM asks a WHERE a.session_id = sessions.id)")  # left empty
         self.con.execute("DELETE FROM annotations WHERE pdf_id = ?", (pdf_id,))
         self.con.execute("DELETE FROM blocks WHERE pdf_id = ?", (pdf_id,))
         self.con.execute("DELETE FROM pdfs WHERE id = ?", (pdf_id,))
@@ -356,7 +385,7 @@ class ChunkRepo:
 
 
 class AskRepo:
-    """The Ask panel's thread: each question with the search response it got. Results keep the text they were found
+    """Questions in the Ask panel's chats, each with the search response it got. Results keep the text they were found
     with; reading them back marks passages whose document has since been deleted (`gone`) and gives renamed ones
     their current name."""
 
@@ -375,26 +404,70 @@ class AskRepo:
                 p["pdf_name"] = names.get(p["pdf_id"], p["pdf_name"])
         return asks
 
-    def list(self, project_id: int) -> list[dict]:
-        """The project's questions in the order they were asked."""
-        rows = self.con.execute(f"{self.SELECT} WHERE a.project_id = ? ORDER BY a.created, a.rowid", (project_id,))
+    def list(self, session_id: str) -> list[dict]:
+        """The chat's questions in the order they were asked."""
+        rows = self.con.execute(f"{self.SELECT} WHERE a.session_id = ? ORDER BY a.created, a.rowid", (session_id,))
         return self._rows(rows.fetchall())
 
     def get(self, ask_id: str) -> dict | None:
         rows = self.con.execute(f"{self.SELECT} WHERE a.id = ?", (ask_id,)).fetchall()
         return self._rows(rows)[0] if rows else None
 
-    def create(self, project_id: int, pdf_id: int | None, q: str, result: dict) -> dict:
+    def create(self, session: dict, pdf_id: int | None, q: str, result: dict) -> dict:
+        """Add a question to `session` (a SessionRepo row) and mark the session active."""
         ask_id = str(uuid.uuid4())
         self.con.execute(
-            "INSERT INTO asks (id, project_id, pdf_id, q, result, created, searched)"
-            " VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
-            (ask_id, project_id, pdf_id, q, json.dumps(result)),
+            "INSERT INTO asks (id, project_id, session_id, pdf_id, q, result, created, searched)"
+            " VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+            (ask_id, session["project_id"], session["id"], pdf_id, q, json.dumps(result)),
         )
+        SessionRepo(self.con).touch(session["id"])
         return self.get(ask_id)
 
     def set_result(self, ask_id: str, result: dict) -> None:
+        """Replace a question's passages with a new search's; its chat becomes the latest active."""
         self.con.execute("UPDATE asks SET result = ?, searched = CURRENT_TIMESTAMP WHERE id = ?", (json.dumps(result), ask_id))
+        self.con.execute("UPDATE sessions SET active = CURRENT_TIMESTAMP WHERE id = (SELECT session_id FROM asks WHERE id = ?)", (ask_id,))
 
-    def clear(self, project_id: int) -> None:
-        self.con.execute("DELETE FROM asks WHERE project_id = ?", (project_id,))
+
+class SessionRepo:
+    """The Ask panel's chats. A chat is made with its first question, so none is ever empty."""
+
+    def __init__(self, con: sqlite3.Connection):
+        self.con = con
+
+    SELECT = "SELECT s.*, (SELECT COUNT(*) FROM asks a WHERE a.session_id = s.id) AS asks FROM sessions s"
+
+    @staticmethod
+    def title_of(q: str) -> str:
+        """A chat's first title: its first question on one line, cut at a word to about 80 characters."""
+        q = " ".join(q.split())
+        return q if len(q) <= 80 else q[:80].rsplit(" ", 1)[0].rstrip(",.;:") + "…"
+
+    def list(self, project_id: int) -> list[dict]:
+        """The project's chats, most recently active first, each with how many questions it holds (`asks`)."""
+        rows = self.con.execute(f"{self.SELECT} WHERE s.project_id = ? ORDER BY s.active DESC, s.rowid DESC", (project_id,))
+        return [dict(r) for r in rows]
+
+    def get(self, session_id: str) -> dict | None:
+        row = self.con.execute(f"{self.SELECT} WHERE s.id = ?", (session_id,)).fetchone()
+        return dict(row) if row else None
+
+    def create(self, project_id: int, first_q: str) -> dict:
+        session_id = str(uuid.uuid4())
+        self.con.execute(
+            "INSERT INTO sessions (id, project_id, title, created, active) VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+            (session_id, project_id, self.title_of(first_q)),
+        )
+        return self.get(session_id)
+
+    def touch(self, session_id: str) -> None:
+        self.con.execute("UPDATE sessions SET active = CURRENT_TIMESTAMP WHERE id = ?", (session_id,))
+
+    def rename(self, session_id: str, title: str) -> None:
+        self.con.execute("UPDATE sessions SET title = ? WHERE id = ?", (title, session_id))
+
+    def delete(self, session_id: str) -> None:
+        """Delete the chat and its questions."""
+        self.con.execute("DELETE FROM asks WHERE session_id = ?", (session_id,))
+        self.con.execute("DELETE FROM sessions WHERE id = ?", (session_id,))

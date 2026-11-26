@@ -110,9 +110,10 @@ Clicking a block also opens a card with its text and a reference such as `@[7:5:
 
 **Ask** in the top bar (or `/`) opens a panel beside the paper. Type a question and press Enter. The panel lists the passages that answer it, best first. Each passage shows its document, page and section, with your question's words marked; the bar beside the page number shows how strongly it matches. Search goes by meaning as well as by keyword, so a passage that says the same thing in other words is found too.
 
-- With a document open, choose **This document** or **All** to set where to search.
+- With a document open, choose **This document** or **All** under the question box to set where each question searches.
 - Click a passage to open it. The document scrolls to it and selects its blocks, so the highlight toolbar is ready.
-- Your questions are saved with the project, with the passages found for them, so the thread is still there after a reload and on your other devices. Hover a question and click the circular arrow to search again (for documents added or changed since). The bin icon clears the thread after asking you.
+- Questions are kept in **chats**, saved with the project together with the passages found, so they're still there after a reload and on your other devices. A new chat is named after its first question. The chat's name at the top of the panel opens the list of chats; the pencil icon starts a **New chat**, and ⋯ renames or deletes the open one. The panel reopens the chat you used last.
+- Hover a question and click the circular arrow to search again (for documents added or changed since).
 - If you delete a document, questions asked of it alone go with it; in the others its passages stay, marked **Deleted**.
 - A note under the results tells you when search was weaker than usual: matched by keyword only, not reranked, or documents still being processed.
 
@@ -187,7 +188,7 @@ frontend/src/
   features/home/         the project list
   features/library/      the documents sidebar
   features/reader/       PdfPage, Notes (margin, list, outline), SelectionBar, RefCard
-  features/ask/          Ask: questions in, ranked passages out, saved per project (/projects/{id}/asks)
+  features/ask/          Ask: questions in, ranked passages out, saved in chats (/projects/{id}/sessions)
   styles/index.css       themes and all styles
 backend/
   app/main.py            FastAPI routes; `uvicorn app.main:app`
@@ -206,7 +207,7 @@ worker/
   tests/                 pytest; also checks worker and backend agree on job names and the model
 ```
 
-Main API routes: `GET/POST /projects`, `GET/POST /projects/{id}/pdfs`, `GET /projects/{id}/search?q=`, `GET/POST/DELETE /projects/{id}/asks` (saved questions), `POST /asks/{id}/rerun`, `GET /pdfs/{id}/blocks`, `GET /pdfs/{id}/file`, `GET/POST /pdfs/{id}/annotations`, `PATCH/DELETE /annotations/{id}`. Interactive docs are at http://localhost:8000/docs while the backend runs.
+Main API routes: `GET/POST /projects`, `GET/POST /projects/{id}/pdfs`, `GET /projects/{id}/search?q=`, `GET /projects/{id}/sessions` (Ask chats), `GET /sessions/{id}/asks`, `PATCH/DELETE /sessions/{id}`, `POST /projects/{id}/asks` (ask and save), `POST /asks/{id}/rerun`, `GET /pdfs/{id}/blocks`, `GET /pdfs/{id}/file`, `GET/POST /pdfs/{id}/annotations`, `PATCH/DELETE /annotations/{id}`. Interactive docs are at http://localhost:8000/docs while the backend runs.
 
 Run the tests with `cd backend && uv run pytest` and `cd worker && uv run pytest` (Redis is faked; nothing needs to be running).
 
