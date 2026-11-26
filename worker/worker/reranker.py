@@ -48,9 +48,15 @@ def score(query: str, passages: list[str]) -> np.ndarray:
     out = []
     with torch.inference_mode():
         for i in range(0, len(passages), BATCH):
-            batch = passages[i:i + BATCH]
-            enc = tok([query] * len(batch), batch, padding=True, truncation="only_second", max_length=MAX_TOKENS,
-                      return_tensors="pt").to(device)
+            batch = passages[i : i + BATCH]
+            enc = tok(
+                [query] * len(batch),
+                batch,
+                padding=True,
+                truncation="only_second",
+                max_length=MAX_TOKENS,
+                return_tensors="pt",
+            ).to(device)
             out.append(torch.sigmoid(net(**enc).logits.view(-1).float()).cpu().numpy())
     return np.concatenate(out) if out else np.zeros(0, np.float32)
 

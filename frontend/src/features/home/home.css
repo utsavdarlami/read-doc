@@ -1,0 +1,285 @@
+/* Home: greeting, a drop zone, a toolbar, then every project as a table or cards. The page scrolls. */
+.home {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  background: var(--float);
+}
+.homeInner {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 56px 40px 72px;
+}
+.homeHero h1 {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+.homeHero p {
+  margin: 8px 0 0;
+  font-size: 14.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Toolbar: search, sort, new. */
+.homeBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 32px 0 10px;
+}
+.barSpacer {
+  flex: 1;
+}
+.searchField {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 280px;
+  height: 34px;
+  padding: 0 8px 0 10px;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--page);
+  cursor: text;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+.searchField:hover {
+  border-color: color-mix(in srgb, var(--border) 60%, var(--fg));
+}
+.searchField:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+.searchField input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--fg);
+}
+.searchField input::placeholder {
+  color: var(--muted);
+}
+.searchField input::-webkit-search-cancel-button {
+  display: none;
+}
+.select.sortSelect {
+  flex: none;
+}
+.select.sortSelect select {
+  width: auto;
+  background: var(--page);
+}
+
+/* Projects as cards. */
+.projectName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.projectGrid {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+.projectCard {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--page);
+  box-shadow: var(--shadow-whisper);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.15s;
+}
+.projectCard:not(.skeleton):hover {
+  border-color: color-mix(in srgb, var(--border) 60%, var(--fg));
+  box-shadow: var(--shadow-raised);
+  transform: translateY(-1px);
+}
+.projectCard:has(.cardLink:active) {
+  transform: none;
+  box-shadow: var(--shadow-whisper);
+}
+.projectCard:has(.cardLink:focus-visible) {
+  box-shadow: 0 0 0 3px var(--ring);
+  border-color: var(--primary);
+}
+.cardLink {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 18px;
+  min-height: 156px;
+  color: inherit;
+  text-decoration: none;
+  border-radius: inherit;
+}
+.cardLink:focus-visible {
+  outline: none;
+}
+.cardLink .projectMark {
+  width: 34px;
+  height: 34px;
+  font-size: 15px;
+  border-radius: 8px;
+  margin-bottom: auto;
+}
+.cardLink .projectName {
+  margin-top: 18px;
+  font-size: 15.5px;
+  font-weight: 500;
+  padding-right: 8px;
+}
+.cardMeta {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.cardWhen {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.cardMenu {
+  position: absolute;
+  top: 14px;
+  right: 12px;
+}
+.cardMenu .menuTrigger {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.projectCard:hover .cardMenu .menuTrigger,
+.projectCard:focus-within .cardMenu .menuTrigger,
+.cardMenu .menuTrigger[data-open] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .cardMenu .menuTrigger {
+    opacity: 1;
+  }
+}
+
+/* Loading placeholders in the cards' shape. */
+.skeleton i,
+.skeleton b {
+  display: inline-block;
+  vertical-align: middle;
+  border-radius: 6px;
+  background: var(--chip);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.skeleton b {
+  height: 11px;
+  width: 36px;
+}
+.projectCard.skeleton {
+  min-height: 158px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.projectCard.skeleton i {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  margin-bottom: auto;
+}
+.projectCard.skeleton b {
+  width: 60%;
+  height: 12px;
+}
+.projectCard.skeleton b + b {
+  width: 38%;
+  height: 10px;
+}
+
+.noMatch {
+  padding: 56px 0;
+  text-align: center;
+  color: var(--muted);
+}
+.noMatch p {
+  margin: 0 0 14px;
+}
+.homeEmpty {
+  margin-top: 32px;
+  padding: 56px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  border: 1px dashed color-mix(in srgb, var(--border) 70%, var(--fg));
+  border-radius: 12px;
+}
+.homeEmptyIcon {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--chip);
+  color: var(--muted);
+}
+.homeEmptyIcon svg {
+  width: 20px;
+  height: 20px;
+}
+.homeEmpty h2 {
+  margin: 16px 0 6px;
+  font-size: 18px;
+  font-weight: 500;
+}
+.homeEmpty p {
+  margin: 0 0 20px;
+  max-width: 420px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton i,
+  .skeleton b {
+    animation: none;
+  }
+  .projectCard {
+    transition: none;
+  }
+}
+@media (max-width: 720px) {
+  .homeInner {
+    padding: 32px 16px 48px;
+  }
+  .homeHero h1 {
+    font-size: 28px;
+  }
+  .homeBar {
+    flex-wrap: wrap;
+  }
+  .searchField {
+    width: 100%;
+    order: -1;
+  }
+}

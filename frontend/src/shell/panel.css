@@ -1,0 +1,49 @@
+/* The side panel beside the paper, shared by Notes and Ask. */
+/* Notes panel, right of the paper. */
+.notes {
+  width: var(--notes-w);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg);
+  border-left: 1px solid var(--border);
+}
+/* One row, so cards beside the paper are hidden behind as little as possible. */
+.notesHead {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 10px 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.notesTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.notesNav {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+.notesBody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+}
+.notesEmpty {
+  padding: 32px 24px;
+  text-align: center;
+}
+.notesEmpty strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+.notesEmpty p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}

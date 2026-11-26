@@ -83,9 +83,12 @@ def ask(r: redis.Redis, queue: str, func: str, args: tuple, wait: float, what: s
     (worker down or busy, Redis down, the job failed); the caller then carries on without it."""
     try:
         job = Queue(queue, connection=r).enqueue_call(
-            func, args=args, timeout=QUERY_TIMEOUT,
+            func,
+            args=args,
+            timeout=QUERY_TIMEOUT,
             ttl=wait,  # nobody waits for it after that, so don't run it
-            result_ttl=QUERY_TIMEOUT, failure_ttl=HOUR,
+            result_ttl=QUERY_TIMEOUT,
+            failure_ttl=HOUR,
         )
         result = job.latest_result(timeout=wait)
     except redis.RedisError as e:

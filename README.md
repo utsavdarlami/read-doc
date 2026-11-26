@@ -178,27 +178,40 @@ The app works from any device that can reach your machine, e.g. over [Tailscale]
   - Once segmented, it's indexed for search: the backend groups blocks into paragraphs (each led by its section's heading path; small pieces such as list items or a receipt's price join their neighbours), the GPU worker embeds the new ones with a local model (EmbeddingGemma 2), and SQLite full-text search covers keywords; results merge both rankings. Each query is embedded by the query worker; if it doesn't answer within 2 seconds, search ranks by keyword alone and says so (`"semantic": false`). A keyword match counts only if it is at least averagely similar in meaning. The best 30 are then re-scored by the rerank worker (gte-reranker-modernbert-base, which reads the question and each passage together) and re-sorted by its `relevance`; if it doesn't answer within 5 seconds, the order stays (`"reranked": false`). `rerank=false` skips it.
   - Block ids are `pdf:page:index` and never change, so links, notes and citations stay valid.
 
-Where things are:
+Where things are. Each layer has one job: the HTTP layer validates and maps errors, the work happens in the modules
+below it, and storage never commits on its own.
 
 ```
 frontend/src/
-  main.tsx, App.tsx      entry point and the app shell (routing, state, drag and drop)
-  lib/                   api.ts (backend client and types), annotate.ts (selections, anchors), route.ts (URLs)
-  components/            shared UI: Dialogs, Menu, icons
+  main.tsx, App.tsx      entry point; App only connects the hooks and lays out the screen
+  hooks/                 app-wide state: useRoute (the address bar), useProjects, useNotice, useTheme, useKeyboard
+  shell/                 the frame: Titlebar, AppDialogs, FloatingBar (notices, zoom), file drop; shell.css,
+                         panel.css (the side panel), responsive.css
+  components/            shared controls: Dialogs, Menu, icons
+  lib/api/               the backend client, one module per area (projects, documents, annotations, chats)
+  lib/                   format.ts (times, names), files.ts (what can be uploaded), storage.ts (localStorage),
+                         annotate.ts (selections, anchors), route.ts (URLs)
   features/home/         the project list
-  features/library/      the documents sidebar
-  features/reader/       PdfPage, Notes (margin, list, outline), SelectionBar, RefCard
-  features/ask/          Ask: questions in, ranked passages out, saved in chats (/projects/{id}/sessions)
-  styles/index.css       themes and all styles
-backend/
-  app/main.py            FastAPI routes; `uvicorn app.main:app`
-  app/db.py              SQLite: Library and the Project/Pdf/Block/Chunk/Annotation repos
-  app/retrieval.py       search chunks, embeddings, FTS5, ranking
-  app/mcp_server.py      the MCP server: talks to the backend over HTTP, declares its own dependencies
-  app/pipeline/          the job pipeline: __init__ (wiring, background loops), scheduler (what each PDF needs
+  features/library/      the sidebar, its documents (useDocuments) and uploads (useUploads)
+  features/reader/       Reader and PdfPage, the open document (useDocument), selection (useSelection),
+                         annotations (useAnnotations), links to blocks (useBlockLinks), Notes, SelectionBar, RefCard
+  features/ask/          Ask: AskPanel, ChatPicker, Turn, PassageCard; useAsk holds the chats
+  styles/                index.css (imports every stylesheet in cascade order), tokens.css (colours, shadows,
+                         radii for both themes), base.css, controls.css; each feature keeps its own .css
+backend/app/
+  main.py                assembles the app: logging, startup, error handling, CORS, routers; `uvicorn app.main:app`
+  state.py               the library and the pipeline, shared by the routes
+  api/                   HTTP routes by area: projects, documents, annotations, search, chats, system; deps.py
+                         (a connection per request, 404 lookups)
+  db/                    SQLite: schema, migrations, Library, and a repository per area (no commits inside)
+  retrieval/             search: chunking (blocks into paragraphs), indexing (vectors in step with blocks),
+                         ranking (cosine + BM25, fused), passages (rerank, relevance floor, headings)
+  convert.py             uploads as PDFs: images become one-page PDFs
+  pipeline/              the job pipeline: __init__ (wiring, background loops), scheduler (what each PDF needs
                          next), results (saving what the workers send), jobqueue (queue, stream and job names),
                          status (GET /status)
-  tests/                 pytest; Redis is fakeredis, the workers are fakes run by a real RQ worker
+  mcp_server.py          the MCP server: talks to the backend over HTTP, declares its own dependencies
+backend/tests/           pytest; Redis is fakeredis, the workers are fakes run by a real RQ worker
 worker/
   worker/serve.py        `python -m worker.serve gpu|query|rerank`
   worker/jobs.py         docling segmentation;  worker/embedder.py: search embeddings
@@ -206,6 +219,10 @@ worker/
   worker/results.py      the results stream
   tests/                 pytest; also checks worker and backend agree on job names and the model
 ```
+
+Style: `uvx ruff check --fix && uvx ruff format` for Python (settings in `ruff.toml`), `npm run format` and
+`npm run lint` in `frontend/` (Prettier, oxlint). The UI follows `ui_design_guide.md`; Python follows
+`code_writing_tips.md`.
 
 Main API routes: `GET/POST /projects`, `GET/POST /projects/{id}/pdfs`, `GET /projects/{id}/search?q=`, `GET /projects/{id}/sessions` (Ask chats), `GET /sessions/{id}/asks`, `PATCH/DELETE /sessions/{id}`, `POST /projects/{id}/asks` (ask and save), `POST /asks/{id}/rerun`, `GET /pdfs/{id}/blocks`, `GET /pdfs/{id}/file`, `GET/POST /pdfs/{id}/annotations`, `PATCH/DELETE /annotations/{id}`. Interactive docs are at http://localhost:8000/docs while the backend runs.
 

@@ -22,9 +22,11 @@ export function parseRoute(loc: { pathname: string; hash: string } = location): 
 export function routeUrl({ projectId, documentId, blockId }: Route) {
   if (projectId === undefined) return '/'
   let url = `/projects/${projectId}`
-  if (documentId !== undefined) url += `/documents/${documentId}` + (blockId ? `#${encodeURIComponent(blockId).replace(/%3A/g, ':')}` : '')
+  if (documentId !== undefined)
+    url += `/documents/${documentId}` + (blockId ? `#${encodeURIComponent(blockId).replace(/%3A/g, ':')}` : '')
   return url
 }
 
 /** A click the app should handle itself; Ctrl/Cmd/Shift or middle clicks are left to the browser (new tab or window). */
-export const plainClick = (e: React.MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
+export const plainClick = (e: React.MouseEvent) =>
+  e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey

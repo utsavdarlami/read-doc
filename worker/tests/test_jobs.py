@@ -47,27 +47,38 @@ def run(tmp_path, monkeypatch):
         q.enqueue("worker.jobs.segment_chunk", pdf_id, start, end)
         SimpleWorker([q], connection=r).work(burst=True)
         return [{k.decode(): v.decode() for k, v in f.items()} for _, f in r.xrange(results.STREAM)]
+
     return run
 
 
 def test_segment_chunk_adds_blocks_to_the_stream(run, tmp_path, monkeypatch):
     (tmp_path / "pdfs" / "7.pdf").write_bytes(b"%PDF")
     calls = []
+
     def convert(_path, page_range):
         calls.append(page_range)
         return SimpleNamespace(document=fake_doc(range(page_range[0], page_range[1] + 1)))
+
     monkeypatch.setattr(jobs, "converter", lambda: SimpleNamespace(convert=convert))
 
     [entry] = run(7, 11, 12)
     assert calls == [(11, 12)]
-    assert {k: entry[k] for k in ("v", "type", "pdf_id", "start", "end")} == {"v": "1", "type": "blocks", "pdf_id": "7", "start": "11", "end": "12"}
+    assert {k: entry[k] for k in ("v", "type", "pdf_id", "start", "end")} == {
+        "v": "1",
+        "type": "blocks",
+        "pdf_id": "7",
+        "start": "11",
+        "end": "12",
+    }
     assert [b["id"] for b in json.loads(entry["blocks"])] == ["7:11:0", "7:11:1", "7:12:0", "7:12:1"]
 
 
 def test_segment_chunk_reports_errors_and_skips_deleted_pdfs(run, tmp_path, monkeypatch):
     (tmp_path / "pdfs" / "7.pdf").write_bytes(b"%PDF")
+
     def convert(*_, **__):
         raise RuntimeError("model crashed")
+
     monkeypatch.setattr(jobs, "converter", lambda: SimpleNamespace(convert=convert))
     [entry] = run(7, 1, 10)
     assert (entry["type"], entry["error"]) == ("error", "model crashed")
@@ -76,7 +87,9 @@ def test_segment_chunk_reports_errors_and_skips_deleted_pdfs(run, tmp_path, monk
 
 def test_embed_texts_adds_vectors_to_the_stream(monkeypatch):
     import numpy as np
+
     from worker import embedder
+
     monkeypatch.setattr(embedder, "embed", lambda texts, **_: np.full((len(texts), embedder.DIM), HALF, np.float32))
     r = fakeredis.FakeRedis()
     q = Queue("gpu", connection=r)
@@ -104,22 +117,24 @@ def backend_module(name: str):
 def test_worker_and_backend_agree():
     """The contract between the two sides, which have no shared package: same stream, same queues, job names that
     exist here, and the same embedding model and size (stored and query vectors must match)."""
-    from worker import embedder
-    from worker import serve
+    from worker import embedder, serve
+
     queue = backend_module("pipeline/jobqueue")
     assert queue.STREAM == results.STREAM
     assert {queue.GPU_QUEUE, queue.QUERY_QUEUE, queue.RERANK_QUEUE} == set(serve.QUEUES)
     for name in (queue.SEGMENT_CHUNK, queue.EMBED_TEXTS, queue.EMBED_QUERY, queue.RERANK):
         module, func = name.rsplit(".", 1)
         assert callable(getattr(importlib.import_module(module), func)), name
-    retrieval = (BACKEND / "retrieval.py").read_text()  # needs the backend's db.py
+    retrieval = (BACKEND / "retrieval" / "indexing.py").read_text()  # read, not imported: it needs the backend's db
     assert re.search(r'^MODEL = "(.+)"', retrieval, re.M).group(1) == embedder.MODEL
     assert int(re.search(r"^DIM = (\d+)", retrieval, re.M).group(1)) == embedder.DIM
 
 
 def test_rerank_returns_one_float32_score_per_passage_in_order(monkeypatch):
     import numpy as np
+
     from worker import reranker
+
     monkeypatch.setattr(reranker, "score", lambda q, passages: np.array([len(p) / 10 for p in passages], np.float64))
     q = Queue("rerank", connection=fakeredis.FakeRedis())
     job = q.enqueue("worker.reranker.rerank", "what", ["a", "bbb", "cc"])

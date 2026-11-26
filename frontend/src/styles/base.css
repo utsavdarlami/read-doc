@@ -1,0 +1,39 @@
+/* Element defaults and small utilities shared by every screen. */
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+/* A halo, not a hard outline. Outlines follow border-radius, so it hugs each control's shape. */
+:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 0;
+}
+.faint {
+  color: var(--faint);
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton,
+  .skeleton * {
+    animation: none !important;
+  }
+}

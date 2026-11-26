@@ -1,0 +1,83 @@
+"""Documents (PDFs, images stored as PDFs) and the blocks docling found in them."""
+
+from __future__ import annotations  # lets `list[dict]` annotations sit beside methods named `list`
+
+import json
+import sqlite3
+
+
+class PdfRepo:
+    def __init__(self, con: sqlite3.Connection):
+        self.con = con
+
+    def list(self, project_id: int) -> list[dict]:
+        rows = self.con.execute("SELECT * FROM pdfs WHERE project_id = ? ORDER BY id", (project_id,))
+        return [dict(r) for r in rows]
+
+    def get(self, pdf_id: int) -> dict | None:
+        row = self.con.execute("SELECT * FROM pdfs WHERE id = ?", (pdf_id,)).fetchone()
+        return dict(row) if row else None
+
+    def create(self, project_id: int, name: str, pages: int) -> dict:
+        cur = self.con.execute(
+            "INSERT INTO pdfs (project_id, name, pages, created) VALUES (?, ?, ?, CURRENT_TIMESTAMP)",
+            (project_id, name, pages),
+        )
+        return self.get(cur.lastrowid)
+
+    def ids(self, project_id: int) -> list[int]:
+        return [r[0] for r in self.con.execute("SELECT id FROM pdfs WHERE project_id = ?", (project_id,))]
+
+    def rename(self, pdf_id: int, name: str) -> None:
+        self.con.execute("UPDATE pdfs SET name = ? WHERE id = ?", (name, pdf_id))
+
+    def delete(self, pdf_id: int) -> None:
+        """Delete the PDF row, its blocks, annotations, search chunks and the questions asked of it alone (and chats
+        that leaves empty). The file on disk is the caller's to remove, after commit."""
+        self.con.execute("DELETE FROM chunks WHERE pdf_id = ?", (pdf_id,))
+        self.con.execute("DELETE FROM asks WHERE pdf_id = ?", (pdf_id,))  # asked of this document alone
+        self.con.execute(
+            "DELETE FROM sessions WHERE NOT EXISTS (SELECT 1 FROM asks a WHERE a.session_id = sessions.id)"
+        )  # left empty
+        self.con.execute("DELETE FROM annotations WHERE pdf_id = ?", (pdf_id,))
+        self.con.execute("DELETE FROM blocks WHERE pdf_id = ?", (pdf_id,))
+        self.con.execute("DELETE FROM pdfs WHERE id = ?", (pdf_id,))
+
+    def unfinished(self) -> list[int]:
+        """Ids of PDFs whose segmentation stopped part-way without an error, e.g. because the server restarted."""
+        return [r[0] for r in self.con.execute("SELECT id FROM pdfs WHERE done < pages AND error IS NULL")]
+
+    def set_done(self, pdf_id: int, done: int) -> None:
+        self.con.execute("UPDATE pdfs SET done = ? WHERE id = ?", (done, pdf_id))
+
+    def set_error(self, pdf_id: int, error: str | None) -> None:
+        self.con.execute("UPDATE pdfs SET error = ? WHERE id = ?", (error, pdf_id))
+
+
+class BlockRepo:
+    def __init__(self, con: sqlite3.Connection):
+        self.con = con
+
+    def list(self, pdf_id: int, after_page: int = 0) -> list[dict]:
+        """The PDF's blocks on pages after `after_page`, in page and reading order."""
+        rows = self.con.execute(
+            "SELECT id, page, label, text, box FROM blocks WHERE pdf_id = ? AND page > ? ORDER BY page, rowid",
+            (pdf_id, after_page),
+        )
+        return [{**dict(r), "box": json.loads(r["box"])} for r in rows]
+
+    def get_many(self, ids: list[str]) -> dict[str, dict]:
+        """Blocks by id, from any PDFs; ids that don't exist are left out."""
+        if not ids:
+            return {}
+        rows = self.con.execute(
+            f"SELECT id, page, label, text, box FROM blocks WHERE id IN ({','.join('?' * len(ids))})", ids
+        )
+        return {r["id"]: {**dict(r), "box": json.loads(r["box"])} for r in rows}
+
+    def save(self, pdf_id: int, blocks: list[dict]) -> None:
+        """Insert blocks of the form {id, page, label, text, box}, replacing any with the same id."""
+        self.con.executemany(
+            "INSERT OR REPLACE INTO blocks VALUES (:id, :pdf_id, :page, :label, :text, :box)",
+            [{**b, "pdf_id": pdf_id, "box": json.dumps(b["box"])} for b in blocks],
+        )

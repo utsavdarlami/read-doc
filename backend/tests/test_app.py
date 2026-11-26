@@ -6,15 +6,14 @@ from contextlib import closing
 import numpy as np
 import pypdfium2
 import pytest
+from conftest import EMBEDDED, InlinePipeline, index_now
 from fastapi.testclient import TestClient
 
 from app import main as api
-from conftest import EMBEDDED, InlinePipeline, index_now
-from app import retrieval
-from app.pipeline import scheduler
+from app import retrieval, state
 from app.db import ChunkRepo, Library, PdfRepo, ProjectRepo
-
-
+from app.pipeline import scheduler
+from app.retrieval import passages
 
 
 def blank_pdf(pages: int) -> bytes:
@@ -37,7 +36,7 @@ def test_upload_segments_through_the_queue_with_unique_ids(monkeypatch, worker):
 
         pdf = c.post(f"/projects/{project['id']}/pdfs", files={"file": ("x.pdf", blank_pdf(3))}).json()
         assert pdf["pages"] == 3
-        assert api.pipe.scheduler.queue.count == 1  # only the first chunk; the next is queued once it is saved
+        assert state.pipe.scheduler.queue.count == 1  # only the first chunk; the next is queued once it is saved
         worker.drain()
         res = c.get(f"/pdfs/{pdf['id']}/blocks").json()
 
@@ -51,6 +50,7 @@ def test_upload_segments_through_the_queue_with_unique_ids(monkeypatch, worker):
 
 def image(fmt: str, mode="RGB", size=(850, 1100), **save) -> bytes:
     from PIL import Image
+
     buf = io.BytesIO()
     Image.new(mode, size, "white" if mode == "RGB" else (0, 0, 0, 0)).save(buf, fmt, **save)
     return buf.getvalue()
@@ -126,7 +126,6 @@ def test_rename_and_delete(library, worker):
             assert con.execute("SELECT COUNT(*) FROM blocks").fetchone()[0] == 0
 
 
-
 def test_annotations(library):
 
     with TestClient(api.app) as c:
@@ -135,15 +134,29 @@ def test_annotations(library):
         url = f"/pdfs/{pdf['id']}/annotations"
 
         # Spans two pages and two blocks; starts on page 2 at its topmost rect.
-        lower = c.post(url, json={"note": "both", "quote": "a b", "anchors": [
-            {"page": 3, "block_id": "1:3:0", "rects": [[0.1, 0.05, 0.5, 0.07]]},
-            {"page": 2, "block_id": "1:2:4", "rects": [[0.1, 0.9, 0.5, 0.92], [0.1, 0.8, 0.5, 0.82]]},
-        ]}).json()
+        lower = c.post(
+            url,
+            json={
+                "note": "both",
+                "quote": "a b",
+                "anchors": [
+                    {"page": 3, "block_id": "1:3:0", "rects": [[0.1, 0.05, 0.5, 0.07]]},
+                    {"page": 2, "block_id": "1:2:4", "rects": [[0.1, 0.9, 0.5, 0.92], [0.1, 0.8, 0.5, 0.82]]},
+                ],
+            },
+        ).json()
         assert (lower["page"], lower["top"], lower["color"], lower["kind"]) == (2, 0.8, "yellow", "highlight")
-        upper = c.post(url, json={"kind": "underline", "color": "blue", "anchors": [{"page": 1, "rects": [[0, 0.5, 1, 0.6]]}]}).json()
+        upper = c.post(
+            url, json={"kind": "underline", "color": "blue", "anchors": [{"page": 1, "rects": [[0, 0.5, 1, 0.6]]}]}
+        ).json()
         assert [a["id"] for a in c.get(url).json()] == [upper["id"], lower["id"]]  # reading order
 
-        bad = [{"page": 4, "rects": [[0, 0, 1, 1]]}], [{"page": 1, "rects": [[0, 0, 1.5, 1]]}], [{"page": 1, "rects": []}], []
+        bad = (
+            [{"page": 4, "rects": [[0, 0, 1, 1]]}],
+            [{"page": 1, "rects": [[0, 0, 1.5, 1]]}],
+            [{"page": 1, "rects": []}],
+            [],
+        )
         for anchors in bad:
             assert c.post(url, json={"anchors": anchors}).status_code == 422
         assert c.post(url, json={"color": "red", "anchors": [{"page": 1, "rects": [[0, 0, 1, 1]]}]}).status_code == 422
@@ -209,8 +222,13 @@ def test_chunk_groups_blocks_under_headings():
     ]
     chunks = retrieval.chunk(blocks)
     assert [c["block_ids"] for c in chunks] == [
-        ["1:1:1", "1:1:2", "1:1:3"], ["1:1:5", "1:2:0"], ["1:2:1", "1:2:2"],
-        ["1:3:0", "1:3:1", "1:3:2", "1:3:4"], ["1:3:5", "1:3:6"], ["1:3:7", "1:3:8"]]
+        ["1:1:1", "1:1:2", "1:1:3"],
+        ["1:1:5", "1:2:0"],
+        ["1:2:1", "1:2:2"],
+        ["1:3:0", "1:3:1", "1:3:2", "1:3:4"],
+        ["1:3:5", "1:3:6"],
+        ["1:3:7", "1:3:8"],
+    ]
     assert chunks[0]["text"] == "Vistribute\nTom Horak\nAbstract text."
     assert (chunks[1]["page"], chunks[1]["top"]) == (1, 0.5)
     assert chunks[2]["text"] == "1 Introduction\n" + "y" * 800 + "." and chunks[2]["page"] == 2
@@ -221,33 +239,44 @@ def test_chunk_groups_blocks_under_headings():
     # Paragraphs: each big enough block is its own chunk under the section path; small pieces join until MIN_CHARS,
     # and a small piece left at the end of a section joins the chunk before it.
     para = lambda c: c * 300 + "."
-    paras = retrieval.chunk([
-        block("3:1:0", "section_header", "Methods"),
-        block("3:1:1", "text", para("a")),
-        block("3:1:2", "text", para("b")),
-        block("3:1:3", "list_item", "first item"),
-        block("3:1:4", "list_item", "second item"),
-        block("3:1:5", "text", para("c")),
-        block("3:1:6", "caption", "Fig. 1. A figure."),
-        block("3:1:7", "section_header", "Results"),
-        block("3:1:8", "text", "Short."),
-    ])
+    paras = retrieval.chunk(
+        [
+            block("3:1:0", "section_header", "Methods"),
+            block("3:1:1", "text", para("a")),
+            block("3:1:2", "text", para("b")),
+            block("3:1:3", "list_item", "first item"),
+            block("3:1:4", "list_item", "second item"),
+            block("3:1:5", "text", para("c")),
+            block("3:1:6", "caption", "Fig. 1. A figure."),
+            block("3:1:7", "section_header", "Results"),
+            block("3:1:8", "text", "Short."),
+        ]
+    )
     assert [c["block_ids"] for c in paras] == [
-        ["3:1:0", "3:1:1"], ["3:1:2"], ["3:1:3", "3:1:4", "3:1:5", "3:1:6"], ["3:1:7", "3:1:8"]]
+        ["3:1:0", "3:1:1"],
+        ["3:1:2"],
+        ["3:1:3", "3:1:4", "3:1:5", "3:1:6"],
+        ["3:1:7", "3:1:8"],
+    ]
     assert paras[1]["text"] == "Methods\n" + para("b")  # every paragraph carries its section path
     assert paras[2]["text"] == "Methods\nfirst item\nsecond item\n" + para("c") + "\nFig. 1. A figure."
     assert paras[3]["text"] == "Results\nShort."  # never joined across a heading
 
     # A one-page document has no front matter: its headings are its sections, so a receipt isn't one big chunk.
-    receipt = retrieval.chunk([
-        block("2:1:0", "text", "We do not include paper receipts."),
-        block("2:1:1", "section_header", "Order summary"),
-        block("2:1:2", "text", "Order total: $14.71"),
-        block("2:1:3", "section_header", "Item details (1)"),
-        block("2:1:4", "text", "2 Tier Dish Drying Rack $10.85"),
-    ])
+    receipt = retrieval.chunk(
+        [
+            block("2:1:0", "text", "We do not include paper receipts."),
+            block("2:1:1", "section_header", "Order summary"),
+            block("2:1:2", "text", "Order total: $14.71"),
+            block("2:1:3", "section_header", "Item details (1)"),
+            block("2:1:4", "text", "2 Tier Dish Drying Rack $10.85"),
+        ]
+    )
     assert [c["text"] for c in receipt] == [
-        "We do not include paper receipts.", "Order summary\nOrder total: $14.71", "Item details (1)\n2 Tier Dish Drying Rack $10.85"]
+        "We do not include paper receipts.",
+        "Order summary\nOrder total: $14.71",
+        "Item details (1)\n2 Tier Dish Drying Rack $10.85",
+    ]
 
     # For display, each chunk's heading path is split from its body, by looking at its first block.
     first = {b["id"]: b for b in blocks}
@@ -255,15 +284,21 @@ def test_chunk_groups_blocks_under_headings():
     assert split[0] == ("Vistribute", "Tom Horak\nAbstract text.")  # the title starts the chunk
     assert split[2] == ("1 Introduction", "y" * 800 + ".")  # a later chunk of a section repeats its path
     assert split[3][0] == "2 Study > 2.1 Design" and split[3][1].startswith("zzz")
-    assert retrieval.split_heading("Plain text.\nMore.", block("1:1:0", "text", "Plain text.")) == (None, "Plain text.\nMore.")
+    assert retrieval.split_heading("Plain text.\nMore.", block("1:1:0", "text", "Plain text.")) == (
+        None,
+        "Plain text.\nMore.",
+    )
     assert retrieval.split_heading("Gone.\nMore.", None) == (None, "Gone.\nMore.")
 
 
 def seed(library, project_name, pdf_name, blocks):
     """A fully segmented PDF with the given blocks, indexed. Returns (project id, pdf id)."""
     from app.db import BlockRepo, ProjectRepo
+
     with closing(library.connect()) as con, con:
-        project = next((p for p in ProjectRepo(con).list() if p["name"] == project_name), None) or ProjectRepo(con).create(project_name)
+        project = next((p for p in ProjectRepo(con).list() if p["name"] == project_name), None) or ProjectRepo(
+            con
+        ).create(project_name)
         pdf = PdfRepo(con).create(project["id"], pdf_name, 2)
         PdfRepo(con).set_done(pdf["id"], 2)
         BlockRepo(con).save(pdf["id"], [{**b, "id": b["id"].replace("P", str(pdf["id"]))} for b in blocks])
@@ -272,7 +307,12 @@ def seed(library, project_name, pdf_name, blocks):
 
 
 def test_keywords_drop_stopwords_unless_nothing_is_left():
-    assert retrieval.keywords("How do people arrange documents in space?") == ["people", "arrange", "documents", "space"]
+    assert retrieval.keywords("How do people arrange documents in space?") == [
+        "people",
+        "arrange",
+        "documents",
+        "space",
+    ]
     assert retrieval.keywords("the who") == ["the", "who"]
 
 
@@ -282,10 +322,23 @@ def test_keyword_matches_need_a_median_cosine(library):
     with closing(library.connect()) as con, con:
         project = ProjectRepo(con).create("P")
         pdf = PdfRepo(con).create(project["id"], "a.pdf", 1)
-        ChunkRepo(con).replace(pdf["id"], retrieval.INDEX, [
-            {"page": 1, "top": 0, "block_ids": [f"{pdf['id']}:1:{i}"], "text": text, "hash": str(i), "vec": vec.tobytes()}
-            for i, (text, vec) in enumerate([("alpha", unit(0)), ("beta tablets", unit(1)), ("gamma tablets", unit(0, 1))])
-        ])
+        ChunkRepo(con).replace(
+            pdf["id"],
+            retrieval.INDEX,
+            [
+                {
+                    "page": 1,
+                    "top": 0,
+                    "block_ids": [f"{pdf['id']}:1:{i}"],
+                    "text": text,
+                    "hash": str(i),
+                    "vec": vec.tobytes(),
+                }
+                for i, (text, vec) in enumerate(
+                    [("alpha", unit(0)), ("beta tablets", unit(1)), ("gamma tablets", unit(0, 1))]
+                )
+            ],
+        )
         res = {r["text"]: r for r in retrieval.search(con, project["id"], "tablets", unit(0))}
     # cosines 1, 0, 0.71: median 0.71. "beta tablets" matches the word but sits below it, so only its meaning rank
     # (3rd) counts; "gamma tablets" keeps its keyword rank too.
@@ -295,12 +348,17 @@ def test_keyword_matches_need_a_median_cosine(library):
 
 
 def test_search_ranks_by_meaning_and_keyword_and_cites_blocks(library):
-    p, a = seed(library, "Vis", "Vistribute.pdf", [
-        block("P:1:0", "section_header", "Heuristics"),
-        block("P:1:1", "text", "Views are distributed across devices by heuristics H1 to H6."),
-        block("P:2:0", "section_header", "Study", page=2),
-        block("P:2:1", "text", "Participants created layouts in a user study.", page=2),
-    ])
+    p, a = seed(
+        library,
+        "Vis",
+        "Vistribute.pdf",
+        [
+            block("P:1:0", "section_header", "Heuristics"),
+            block("P:1:1", "text", "Views are distributed across devices by heuristics H1 to H6."),
+            block("P:2:0", "section_header", "Study", page=2),
+            block("P:2:1", "text", "Participants created layouts in a user study.", page=2),
+        ],
+    )
     _, b = seed(library, "Vis", "Other.pdf", [block("P:1:0", "text", "Participants rated tablets.")])
     seed(library, "Elsewhere", "Hidden.pdf", [block("P:1:0", "text", "Participants elsewhere.")])
 
@@ -325,7 +383,9 @@ def test_search_ranks_by_meaning_and_keyword_and_cites_blocks(library):
         with closing(library.connect()) as con:
             assert retrieval.index(con, a) == []  # nothing left to embed
         assert c.delete(f"/pdfs/{b}").status_code == 204
-        assert {r["pdf_id"] for r in c.get(f"/projects/{p}/search", params={"q": "participants"}).json()["results"]} == {a}
+        assert {
+            r["pdf_id"] for r in c.get(f"/projects/{p}/search", params={"q": "participants"}).json()["results"]
+        } == {a}
         with closing(library.connect()) as con:
             assert con.execute("SELECT count(*) FROM chunks_fts WHERE chunks_fts MATCH 'tablets'").fetchone()[0] == 0
 
@@ -338,8 +398,11 @@ def test_search_reranks_its_best_candidates(library, monkeypatch):
         assert plain["reranked"] is False and all(r["relevance"] is None for r in plain["results"])
 
         # The reranker prefers the passage about tablets, whatever the fused order was.
-        monkeypatch.setattr(InlinePipeline, "rerank",
-                            lambda self, q, passages: np.array([0.9 if "tablets" in t else 0.2 for t in passages], np.float32))
+        monkeypatch.setattr(
+            InlinePipeline,
+            "rerank",
+            lambda self, q, passages: np.array([0.9 if "tablets" in t else 0.2 for t in passages], np.float32),
+        )
         res = c.get(f"/projects/{p}/search", params={"q": "participants arranged layouts", "limit": 1}).json()
         assert res["reranked"] is True
         assert [(r["pdf_id"], r["relevance"]) for r in res["results"]] == [(a, pytest.approx(0.9))]
@@ -347,7 +410,7 @@ def test_search_reranks_its_best_candidates(library, monkeypatch):
         # Below MIN_RELEVANCE (0.5 by default, env) a result isn't returned at all, only counted.
         res = c.get(f"/projects/{p}/search", params={"q": "participants arranged layouts"}).json()
         assert [r["pdf_id"] for r in res["results"]] == [a] and (res["weak"], res["min_relevance"]) == (1, 0.5)
-        monkeypatch.setattr(retrieval, "MIN_RELEVANCE", 0.1)
+        monkeypatch.setattr(passages, "MIN_RELEVANCE", 0.1)
         res = c.get(f"/projects/{p}/search", params={"q": "participants arranged layouts"}).json()
         assert [r["pdf_id"] for r in res["results"]] == [a, b] and res["weak"] == 0
         # A single hit is judged too.
@@ -355,12 +418,21 @@ def test_search_reranks_its_best_candidates(library, monkeypatch):
         assert only_b["reranked"] and only_b["results"][0]["relevance"] == pytest.approx(0.2)
 
         off = c.get(f"/projects/{p}/search", params={"q": "participants arranged layouts", "rerank": False}).json()
-        assert off["reranked"] is False and [r["pdf_id"] for r in off["results"]] == [r["pdf_id"] for r in plain["results"]]
+        assert off["reranked"] is False and [r["pdf_id"] for r in off["results"]] == [
+            r["pdf_id"] for r in plain["results"]
+        ]
 
 
 def test_asks_are_saved_in_chats_with_what_search_found(library, monkeypatch):
-    p, a = seed(library, "Vis", "A.pdf", [
-        block("P:1:0", "section_header", "Study"), block("P:1:1", "text", "Participants arranged layouts on tablets.")])
+    p, a = seed(
+        library,
+        "Vis",
+        "A.pdf",
+        [
+            block("P:1:0", "section_header", "Study"),
+            block("P:1:1", "text", "Participants arranged layouts on tablets."),
+        ],
+    )
     _, b = seed(library, "Vis", "B.pdf", [block("P:1:0", "text", "Participants rated phones.")])
     other, elsewhere = seed(library, "Elsewhere", "C.pdf", [block("P:1:0", "text", "Participants elsewhere.")])
     with TestClient(api.app) as c:
@@ -370,7 +442,11 @@ def test_asks_are_saved_in_chats_with_what_search_found(library, monkeypatch):
         assert (first["q"], first["pdf_id"], first["pdf_name"]) == ("participants   tablets", None, None)
         assert len(first["id"]) == 36 and first["created"] == first["searched"]
         found = next(r for r in first["result"]["results"] if r["pdf_id"] == a)
-        assert (found["heading"], found["body"], found["gone"]) == ("Study", "Participants arranged layouts on tablets.", False)
+        assert (found["heading"], found["body"], found["gone"]) == (
+            "Study",
+            "Participants arranged layouts on tablets.",
+            False,
+        )
         assert "text" not in found and "id" not in found  # stored once, as heading and body
         chat = first["session_id"]
         [listed] = c.get(f"/projects/{p}/sessions").json()
@@ -413,7 +489,10 @@ def test_asks_are_saved_in_chats_with_what_search_found(library, monkeypatch):
         assert c.delete(f"/pdfs/{b}").status_code == 204
         [kept] = c.get(f"/sessions/{chat}/asks").json()
         assert kept["id"] == first["id"]
-        assert {(r["pdf_id"], r["pdf_name"], r["gone"]) for r in kept["result"]["results"]} == {(a, "Renamed.pdf", False), (b, "B.pdf", True)}
+        assert {(r["pdf_id"], r["pdf_name"], r["gone"]) for r in kept["result"]["results"]} == {
+            (a, "Renamed.pdf", False),
+            (b, "B.pdf", True),
+        }
         assert [x["id"] for x in c.get(f"/projects/{p}/sessions").json()] == [chat, second]
 
         assert c.delete(f"/sessions/{second}").status_code == 204 and c.delete(f"/sessions/{second}").status_code == 404
@@ -443,7 +522,12 @@ def test_questions_from_before_chats_get_one_per_project(tmp_path):
     lib.init()  # twice: nothing more to do
     with closing(lib.connect()) as con:
         [s] = [dict(r) for r in con.execute("SELECT * FROM sessions")]
-        assert (s["project_id"], s["title"], s["created"], s["active"]) == (1, "first", "2026-11-25 09:00:00", "2026-11-25 12:00:00")
+        assert (s["project_id"], s["title"], s["created"], s["active"]) == (
+            1,
+            "first",
+            "2026-11-25 09:00:00",
+            "2026-11-25 12:00:00",
+        )
         assert {r[0] for r in con.execute("SELECT session_id FROM asks")} == {s["id"]}
 
 
@@ -466,6 +550,7 @@ def test_ids_are_never_reused(tmp_path, monkeypatch, worker):
     files and client state would point at it. An older database, made before AUTOINCREMENT, is rebuilt with its
     rows and references intact."""
     import sqlite3
+
     old = sqlite3.connect(tmp_path / "library.db")
     old.executescript("""
         CREATE TABLE projects (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
@@ -482,8 +567,9 @@ def test_ids_are_never_reused(tmp_path, monkeypatch, worker):
         INSERT INTO annotations (id, pdf_id, kind, color, note, anchors, page, top) VALUES
           (1, 1, 'highlight', 'yellow', 'kept', '[{"page": 1, "block_id": null, "rects": [[0, 0, 1, 1]]}]', 1, 0);
     """)
-    old.commit(); old.close()
-    monkeypatch.setattr(api, "library", Library(tmp_path))
+    old.commit()
+    old.close()
+    monkeypatch.setattr(state, "library", Library(tmp_path))
     with TestClient(api.app) as c:
         assert [p["name"] for p in c.get("/projects/1/pdfs").json()] == ["a.pdf", "b.pdf"]
         assert c.get("/pdfs/2/blocks").json()["blocks"][0]["text"] == "B"
@@ -507,7 +593,8 @@ def test_ids_are_never_reused(tmp_path, monkeypatch, worker):
 def test_crash_returns_readable_500_with_cors(monkeypatch):
     def boom(*_):
         raise RuntimeError("disk on fire")
-    monkeypatch.setattr(api.ProjectRepo, "list", boom)
+
+    monkeypatch.setattr(ProjectRepo, "list", boom)
     with TestClient(api.app, raise_server_exceptions=False) as c:
         res = c.get("/projects", headers={"Origin": "http://localhost:5173"})
         assert res.status_code == 500 and "disk on fire" in res.json()["detail"]

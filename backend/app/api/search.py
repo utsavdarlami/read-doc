@@ -1,0 +1,35 @@
+"""Search: the passages that match a question, for agents (the MCP server) and scripts. The Ask panel goes through
+app.api.chats, which saves what it finds."""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Query
+
+from app import state
+from app.api.deps import Con, get_project
+from app.retrieval import find_passages
+
+router = APIRouter(tags=["search"])
+
+QUERY_MAX = 2000  # characters
+LIMIT_MAX = 50
+
+
+@router.get("/projects/{project_id}/search")
+def search(
+    project_id: int,
+    con: Con,
+    q: Annotated[str, Query(min_length=1, max_length=QUERY_MAX)],
+    pdf_id: int | None = None,
+    limit: Annotated[int, Query(ge=1, le=LIMIT_MAX)] = 10,
+    rerank: bool = True,
+):
+    """Chunks matching `q` by meaning and by keyword, best first, each citing its block ids. With `rerank` (default)
+    the best go through the reranker, which reads the question and each passage together, and are re-sorted by its
+    `relevance` (0..1); those below MIN_RELEVANCE (env, default 0.5) are left out and counted in `weak`. Each
+    result's `text` is also given as `heading` (its section path, or None) and `body`. `reranked` is false when it
+    was off or didn't answer in time (then `relevance` is None). `semantic` is false when the query worker didn't
+    answer in time and results are by keyword alone. `unindexed` lists the project's PDFs that search can't see yet
+    (still segmenting or indexing, failed, or without text)."""
+    get_project(con, project_id)
+    return find_passages(con, state.pipe, project_id, q, pdf_id=pdf_id, limit=limit, rerank=rerank)

@@ -1,0 +1,334 @@
+/* The reader: pages, docling block outlines, annotations, the selection toolbar and the block reference card. */
+.reader {
+  position: relative; /* pages' offsetTop is measured from here, to line notes up with them */
+  flex: 1;
+  overflow: auto;
+  background: var(--bg-reader);
+  /* safe: a page wider than the reader starts at the left edge instead of overflowing off both sides. */
+  display: flex;
+  flex-direction: column;
+  align-items: safe center;
+  gap: 16px;
+  padding: 24px 24px 96px;
+}
+.reader:has(> .empty) {
+  padding-bottom: 24px;
+} /* no floating bar to clear: centre the message truly */
+.empty {
+  margin: auto;
+  max-width: 420px;
+  text-align: center;
+}
+.empty h1 {
+  font-weight: 400;
+  font-size: 28px;
+  letter-spacing: -0.02em;
+  margin: 0 0 8px;
+}
+.empty p {
+  color: var(--muted);
+  line-height: 1.6;
+  margin: 0;
+}
+.empty .pill {
+  margin-top: 20px;
+}
+/* A document still opening: a blank page where its first page will be. */
+.pageSkeleton {
+  flex: none;
+  width: min(765px, 100%);
+  aspect-ratio: 612 / 792;
+  background: var(--page);
+  box-shadow: var(--page-shadow);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.page {
+  position: relative;
+  flex: none;
+  background: var(--page);
+  box-shadow: var(--page-shadow);
+}
+.page canvas {
+  display: block;
+  filter: var(--page-filter);
+}
+
+/* Docling block overlay. Drawn above the text layer but ignores the pointer, so text stays selectable;
+   PdfPage hit-tests clicks to pick a block. */
+.blockLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.block {
+  position: absolute;
+  padding: 0;
+  border-radius: 2px;
+  border: 1px solid color-mix(in srgb, var(--c) 75%, transparent);
+  background: color-mix(in srgb, var(--c) 6%, transparent);
+}
+.block.selected {
+  border: 2px solid var(--c);
+  background: color-mix(in srgb, var(--c) 14%, transparent);
+}
+/* One colour per block type; anything unlisted stays muted. */
+[data-label] {
+  --c: var(--muted);
+}
+[data-label='title'] {
+  --c: var(--b-title);
+}
+[data-label='section_header'] {
+  --c: var(--b-heading);
+}
+[data-label='text'],
+[data-label='paragraph'] {
+  --c: var(--b-text);
+}
+[data-label='list_item'] {
+  --c: var(--b-list);
+}
+[data-label='caption'] {
+  --c: var(--b-caption);
+}
+[data-label='picture'],
+[data-label='chart'] {
+  --c: var(--b-figure);
+}
+[data-label='table'] {
+  --c: var(--b-table);
+}
+[data-label='formula'] {
+  --c: var(--b-formula);
+}
+[data-label='footnote'] {
+  --c: var(--b-footnote);
+}
+[data-label='code'] {
+  --c: var(--b-code);
+}
+[data-label='reference'] {
+  --c: var(--b-reference);
+}
+/* The selected block, ready to reference. */
+.refCard {
+  width: min(520px, 100%);
+  padding: 10px 10px 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--float);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-popover);
+}
+.refHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.refTag {
+  background: color-mix(in srgb, var(--c) 16%, transparent);
+  color: color-mix(in srgb, var(--c) 80%, var(--fg));
+}
+.refPage {
+  font-size: 13px;
+  color: var(--muted);
+  flex: 1;
+}
+.refText {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  padding-right: 8px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.refText.none {
+  color: var(--muted);
+}
+.refFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.refId {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.refActions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+/* ---------- Annotations ---------- */
+[data-color='yellow'] {
+  --m: var(--mark-yellow);
+  --mi: var(--ink-yellow);
+}
+[data-color='green'] {
+  --m: var(--mark-green);
+  --mi: var(--ink-green);
+}
+[data-color='blue'] {
+  --m: var(--mark-blue);
+  --mi: var(--ink-blue);
+}
+[data-color='pink'] {
+  --m: var(--mark-pink);
+  --mi: var(--ink-pink);
+}
+
+/* Under the text layer, so text stays selectable; PdfPage hit-tests clicks and hovers. */
+.markLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.mark {
+  position: absolute;
+  border-radius: 2px;
+  transition:
+    opacity 0.12s,
+    box-shadow 0.12s;
+}
+.mark.highlight {
+  background: var(--m);
+  mix-blend-mode: var(--mark-blend);
+  opacity: var(--mark-alpha);
+}
+.mark.underline {
+  border-bottom: 2px solid var(--mi);
+  border-radius: 0;
+}
+.mark.hot,
+.mark.active {
+  box-shadow: 0 0 0 1.5px var(--mi);
+}
+:root[data-theme='ink'] .mark.highlight.hot,
+:root[data-theme='ink'] .mark.highlight.active {
+  opacity: 0.55;
+}
+.mark.flash {
+  animation: mark-flash 1.1s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mark.flash {
+    animation: none;
+  }
+}
+@keyframes mark-flash {
+  0%,
+  30% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--mi) 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 1.5px var(--mi);
+  }
+}
+.page.overMark,
+.page.overMark .textLayer span {
+  cursor: pointer;
+}
+
+.regionDrag {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  border-radius: 2px;
+  border: 1.5px dashed var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+/* Floats over a selection. */
+.selectionBar {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  transform: translate(-50%, calc(-100% - 10px));
+  background: var(--float);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-popover);
+  animation: bar-in 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.selectionBar.below {
+  transform: translate(-50%, 10px);
+}
+@keyframes bar-in {
+  from {
+    opacity: 0;
+    margin-top: 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .selectionBar {
+    animation: none;
+  }
+}
+.swatch {
+  width: 22px;
+  height: 22px;
+  margin: 2px;
+  padding: 0;
+  border-radius: 50%;
+  flex: none;
+  background: var(--m);
+  border: 1px solid color-mix(in srgb, var(--mi) 55%, transparent);
+  transition:
+    transform 0.1s,
+    box-shadow 0.1s;
+}
+.swatch:hover {
+  transform: scale(1.12);
+}
+.swatch:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--float),
+    0 0 0 4px var(--mi);
+}
+.swatch.sm {
+  width: 16px;
+  height: 16px;
+}
+.swatch[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--float),
+    0 0 0 3.5px var(--mi);
+}
+.barSep {
+  width: 1px;
+  height: 18px;
+  margin: 0 2px;
+  background: var(--border);
+  flex: none;
+}
+.barNote {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-size: 13px;
+  font-weight: 500;
+}
+.barNote:hover,
+.iconBtn.sm[aria-pressed='true'] {
+  background: var(--chip);
+  color: var(--fg);
+}
+.iconBtn.sm.danger:hover {
+  color: var(--error);
+}

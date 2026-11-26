@@ -18,8 +18,8 @@ backend on another PC: DOCUMENT_READER_API=http://that-pc:8000.
 
 import logging
 import os
-from typing import Any
 from collections import defaultdict
+from typing import Any
 
 import httpx
 from mcp.server.mcpserver import MCPServer
@@ -50,6 +50,7 @@ READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False)
 DESTRUCTIVE = ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False)
 COLORS, KINDS = ("yellow", "green", "blue", "pink"), ("highlight", "underline")
+QUOTE_MAX = 2000  # the API's limit on an annotation's quote
 
 
 def call(method: str, path: str, params: dict | None = None, body: dict | None = None) -> Any:
@@ -58,7 +59,9 @@ def call(method: str, path: str, params: dict | None = None, body: dict | None =
     except httpx.HTTPError as e:
         raise ToolError(f"Can't reach the Document Reader backend at {API}: {e}") from e
     if res.is_error:
-        detail = res.json().get("detail") if res.headers.get("content-type", "").startswith("application/json") else res.text
+        detail = (
+            res.json().get("detail") if res.headers.get("content-type", "").startswith("application/json") else res.text
+        )
         raise ToolError(f"{path}: {detail or res.status_code}")
     return res.json() if res.content else None
 
@@ -77,9 +80,16 @@ def check(color: str | None, kind: str | None) -> None:
 
 def describe(a: dict, where: str) -> str:
     ids = ", ".join(x["block_id"] for x in a["anchors"] if x["block_id"]) or "a drawn region"
-    return (f"#{a['id']} {where}p{a['page']}, {a['color']} {a['kind']} on {ids}"
-            + (f"\n  quote: {a['quote']}" if a["quote"] else "")
-            + (f"\n  note: {a['note']}" if a["note"].strip() else ""))
+    return (
+        f"#{a['id']} {where}p{a['page']}, {a['color']} {a['kind']} on {ids}"
+        + (f"\n  quote: {a['quote']}" if a["quote"] else "")
+        + (f"\n  note: {a['note']}" if a["note"].strip() else "")
+    )
+
+
+def on_page(v: float) -> float:
+    """A box coordinate clamped to the page: docling boxes can poke a hair outside it."""
+    return min(max(float(v), 0.0), 1.0)
 
 
 def doc_and_blocks(doc_id: int) -> tuple[dict, list[dict]]:
@@ -122,7 +132,11 @@ def outline(doc_id: int) -> str:
     headings are unfiltered: author names or stray lines sometimes appear among them."""
     pdf, blocks = doc_and_blocks(doc_id)
     heads = [f"p{b['page']} [{b['id']}] {b['text'].strip()}" for b in blocks if b["label"] in HEADINGS]
-    return "\n".join([f"{pdf['name']} ({pdf['pages']} pages, {status(pdf)})", *heads] if heads else [f"{pdf['name']}: no headings found ({status(pdf)})."])
+    return "\n".join(
+        [f"{pdf['name']} ({pdf['pages']} pages, {status(pdf)})", *heads]
+        if heads
+        else [f"{pdf['name']}: no headings found ({status(pdf)})."]
+    )
 
 
 @server.tool(annotations=READ_ONLY)
@@ -165,7 +179,9 @@ def get_blocks(block_ids: list[str], context: int = 0) -> str:
         missing = [bid for bid in ids if bid not in index]
         if missing:
             raise ToolError(f"No such block(s) in doc {doc_id}: {', '.join(missing)}.")
-        keep = sorted({n for bid in ids for n in range(index[bid] - context, index[bid] + context + 1) if 0 <= n < len(blocks)})
+        keep = sorted(
+            {n for bid in ids for n in range(index[bid] - context, index[bid] + context + 1) if 0 <= n < len(blocks)}
+        )
         out.append(f"{pdf['name']} (doc {doc_id})")
         out += [line(blocks[n]) for n in keep]
     return "\n".join(out)
@@ -178,37 +194,55 @@ def search(query: str, project_id: int, doc_id: int | None = None, limit: int = 
     res = get(f"/projects/{project_id}/search", q=query, pdf_id=doc_id, limit=limit)
     out = []
     for n, r in enumerate(res["results"], 1):
-        out.append(f"#{n} {r['pdf_name']} (doc {r['pdf_id']}), p{r['page']}, blocks {', '.join(r['block_ids'])}\n{r['text']}")
+        out.append(
+            f"#{n} {r['pdf_name']} (doc {r['pdf_id']}), p{r['page']}, blocks {', '.join(r['block_ids'])}\n{r['text']}"
+        )
     if not res.get("semantic", True):
-        out.append("(Keyword matches only: the search model isn't available right now, so passages that say the same "
-                   "thing in other words were missed. Try again shortly, or search with the exact terms.)")
+        out.append(
+            "(Keyword matches only: the search model isn't available right now, so passages that say the same "
+            "thing in other words were missed. Try again shortly, or search with the exact terms.)"
+        )
     if res.get("weak"):
-        out.append(f"({res['weak']} weaker match(es) scored below {res['min_relevance']} and were left out; rephrase or "
-                   "read around the results to find more.)")
+        out.append(
+            f"({res['weak']} weaker match(es) scored below {res['min_relevance']} and were left out; rephrase or "
+            "read around the results to find more.)"
+        )
     if res["unindexed"]:
-        out.append(f"(Not searchable yet: doc {', '.join(map(str, res['unindexed']))}, still segmenting, indexing or failed.)")
+        out.append(
+            f"(Not searchable yet: doc {', '.join(map(str, res['unindexed']))}, still segmenting, indexing or failed.)"
+        )
     return "\n\n".join(out) or "No matches."
 
 
 @server.tool(annotations=READ_ONLY)
-def notes(project_id: int | None = None, doc_id: int | None = None, color: str | None = None, with_text_only: bool = False) -> str:
+def notes(
+    project_id: int | None = None, doc_id: int | None = None, color: str | None = None, with_text_only: bool = False
+) -> str:
     """The user's highlights, underlines and notes, in reading order, with the quoted text and the block ids they
     sit on. Give project_id (every document in it) or doc_id. color: yellow, green, blue or pink. with_text_only:
     only annotations where the user wrote a note."""
     if (project_id is None) == (doc_id is None):
         raise ToolError("Give exactly one of project_id or doc_id.")
-    docs = get(f"/projects/{project_id}/pdfs") if project_id is not None else [get(f"/pdfs/{doc_id}/blocks", after_page=10**9)["pdf"]]
+    docs = (
+        get(f"/projects/{project_id}/pdfs")
+        if project_id is not None
+        else [get(f"/pdfs/{doc_id}/blocks", after_page=10**9)["pdf"]]
+    )
     out = []
     for d in docs:
-        items = [a for a in get(f"/pdfs/{d['id']}/annotations")
-                 if (color is None or a["color"] == color) and (not with_text_only or a["note"].strip())]
+        items = [
+            a
+            for a in get(f"/pdfs/{d['id']}/annotations")
+            if (color is None or a["color"] == color) and (not with_text_only or a["note"].strip())
+        ]
         out += [describe(a, f"{d['name']} (doc {d['id']}), ") for a in items]
     return "\n".join(out) or "No matching notes."
 
 
 @server.tool(annotations=WRITES)
-def annotate(block_ids: list[str], note: str = "", color: str = "yellow", kind: str = "highlight",
-             quote: str | None = None) -> str:
+def annotate(
+    block_ids: list[str], note: str = "", color: str = "yellow", kind: str = "highlight", quote: str | None = None
+) -> str:
     """Highlight (or underline) whole blocks of one document and optionally attach a note, as the user would in
     the reader. block_ids come from read, search or get_blocks, all from the same document; consecutive blocks make
     one annotation that spans them. color: yellow, green, blue or pink. quote: the passage the note is about
@@ -230,17 +264,20 @@ def annotate(block_ids: list[str], note: str = "", color: str = "yellow", kind: 
         raise ToolError(f"No such block(s) in doc {doc_id}: {', '.join(missing)}.")
     order = {b["id"]: n for n, b in enumerate(blocks)}
     chosen = [by_id[bid] for bid in sorted(set(block_ids), key=order.__getitem__)]
-    clamp = lambda v: min(max(float(v), 0.0), 1.0)  # docling boxes can poke a hair outside the page
-    anchors = [{"page": b["page"], "block_id": b["id"], "rects": [[clamp(v) for v in b["box"]]]} for b in chosen]
+    anchors = [{"page": b["page"], "block_id": b["id"], "rects": [[on_page(v) for v in b["box"]]]} for b in chosen]
     text = quote if quote is not None else " ".join(b["text"].strip() for b in chosen)
-    a = call("POST", f"/pdfs/{doc_id}/annotations",
-             body={"kind": kind, "color": color, "note": note, "quote": text[:2000], "anchors": anchors})
+    a = call(
+        "POST",
+        f"/pdfs/{doc_id}/annotations",
+        body={"kind": kind, "color": color, "note": note, "quote": text[:QUOTE_MAX], "anchors": anchors},
+    )
     return "Added " + describe(a, f"{pdf['name']} (doc {doc_id}), ")
 
 
 @server.tool(annotations=WRITES)
-def edit_annotation(annotation_id: int, note: str | None = None, color: str | None = None,
-                    kind: str | None = None) -> str:
+def edit_annotation(
+    annotation_id: int, note: str | None = None, color: str | None = None, kind: str | None = None
+) -> str:
     """Change the note, color or kind of an annotation, by the #id that notes and annotate show. note replaces the
     whole note; leave a field out to keep it."""
     check(color, kind)
@@ -263,13 +300,20 @@ if __name__ == "__main__":
 
     from mcp.server.transport_security import TransportSecuritySettings
 
-    ap = argparse.ArgumentParser(description="Document Reader MCP server. Stdio by default (the agent starts it); "
-                                 "--http serves it at http://HOST:PORT/mcp so agents on other machines can connect.")
+    ap = argparse.ArgumentParser(
+        description="Document Reader MCP server. Stdio by default (the agent starts it); "
+        "--http serves it at http://HOST:PORT/mcp so agents on other machines can connect."
+    )
     ap.add_argument("--http", action="store_true", help="serve over streamable HTTP instead of stdio")
     ap.add_argument("--host", default="127.0.0.1", help="address to listen on, e.g. 0.0.0.0 or a Tailscale IP")
     ap.add_argument("--port", type=int, default=8765)
-    ap.add_argument("--allow-host", action="append", default=[], metavar="NAME",
-                    help="a host name clients use to reach this server, e.g. the PC's Tailscale name; repeatable")
+    ap.add_argument(
+        "--allow-host",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="a host name clients use to reach this server, e.g. the PC's Tailscale name; repeatable",
+    )
     args = ap.parse_args()
     try:  # warn now, not on the first tool call, when the backend is down or the address is wrong
         client.get("/projects", timeout=5).raise_for_status()
@@ -284,7 +328,11 @@ if __name__ == "__main__":
 
         # The Host header must name this server: blocks DNS rebinding, where a web page in some browser points its
         # own domain at this address to call the tools.
-        names = list(dict.fromkeys(["localhost", "127.0.0.1", *([args.host] if args.host != "0.0.0.0" else []), *args.allow_host]))
+        names = list(
+            dict.fromkeys(
+                ["localhost", "127.0.0.1", *([args.host] if args.host != "0.0.0.0" else []), *args.allow_host]
+            )
+        )
         security = TransportSecuritySettings(allowed_hosts=[f"{n}:*" for n in names])
         app = server.streamable_http_app(transport_security=security, host=args.host)
         log.info("Document Reader MCP: serving at %s", ", ".join(f"http://{n}:{args.port}/mcp" for n in names))

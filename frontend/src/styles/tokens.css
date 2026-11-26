@@ -1,0 +1,112 @@
+/* Design tokens: colours, radii and sizes for both themes. Components use only these. */
+/* Themes: Marginalia (light, default) and Ink (dark). See design/themes.html. */
+:root {
+  /* Marginalia: white paper, neutral greys, soft black ink and a highlighter-yellow accent. */
+  --bg: #fafafa;
+  --bg-reader: #efeff0;
+  --fg: #18181b;
+  --muted: #6b6b73;
+  --faint: #a1a1aa;
+  --border: #e4e4e7;
+  --chip: #efeff1;
+  --hover: #0000000a;
+  --primary: #18181b;
+  --on-primary: #fafafa;
+  --hl: #f6ec5a;
+  --hl-ink: #2f2c00;
+  --float: #fff;
+  --error: #b42318;
+  --page-shadow: 0 1px 3px #0000000f, 0 0 0 1px #00000014;
+  --page-filter: none;
+  --page: #fff;
+  --radius: 6px;
+  --sidebar-w: 248px;
+  --notes-w: 320px;
+  /* Annotation colours: a fill for highlights and a stronger ink for underlines, dots and stripes.
+     Light pages multiply the fill in, like a real highlighter. */
+  --mark-yellow: #f7e65c;
+  --ink-yellow: #c9a800;
+  --mark-green: #b3e8a6;
+  --ink-green: #3f9a3a;
+  --mark-blue: #b6d3ff;
+  --ink-blue: #3a78d8;
+  --mark-pink: #ffc0d8;
+  --ink-pink: #d24f86;
+  --mark-blend: multiply;
+  --mark-alpha: 0.95;
+  /* Docling block types: outlines on the page and the tag on the reference card. */
+  --b-title: #a32c86;
+  --b-heading: #c0396b;
+  --b-text: #5b6fb5;
+  --b-list: #1f8a80;
+  --b-caption: #a77d00;
+  --b-figure: #8a4fbf;
+  --b-table: #3b8a4a;
+  --b-formula: #c8641e;
+  --b-footnote: #7d7468;
+  --b-code: #b0453f;
+  --b-reference: #6a7a1f;
+  /* Depth. Shadows are a whisper; only things that float over the page (menus, toasts, dialogs) get a real one. */
+  --shadow-whisper: 0 1px 2px #0000000a; /* cards and buttons at rest */
+  --shadow-raised: 0 2px 4px #0000000a, 0 12px 28px -10px #0000002e; /* a lifted card: hover, the active note */
+  --shadow-float: 0 3px 10px #00000014; /* toasts and zoom over the paper */
+  --shadow-popover: 0 1px 2px #0000000f, 0 8px 24px -4px #00000033; /* menus, toolbars, the reference card */
+  --shadow-dialog: 0 0 0 1px #00000008, 0 2px 4px #0000000a, 0 12px 24px -6px #0000001f, 0 32px 64px -16px #00000038;
+  --shadow-panel: -12px 0 32px -12px #00000040; /* a side panel over the paper */
+  --shadow-inset: inset 0 1px 2px #0000000d; /* text fields */
+  --highlight-inset: inset 0 1px 0 #ffffff2e; /* the top edge of a filled button */
+  --backdrop: color-mix(in srgb, var(--bg-reader) 30%, #00000052);
+  --black: #000; /* only for mixing: darker and lighter shades of a token */
+  --white: #fff;
+  /* Focus halo; follows --primary, so it works in both themes. */
+  --ring: color-mix(in srgb, var(--primary) 22%, transparent);
+  --sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color-scheme: light;
+  font-family: var(--sans);
+  color: var(--fg);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+:root[data-theme='ink'] {
+  --bg: #18181b;
+  --bg-reader: #111113;
+  --fg: #ececec;
+  --muted: #9a9a9a;
+  --faint: #63636b;
+  --border: #2a2a2e;
+  --chip: #26262a;
+  --hover: #ffffff0f;
+  --primary: #ececec;
+  --on-primary: #18181b;
+  --hl: #e6c55a;
+  --hl-ink: #2b2200;
+  --float: #202024;
+  --error: #ff8f8f;
+  --page-shadow: 0 2px 8px #0000004d, 0 0 0 1px #ffffff12;
+  /* PDFs render white; invert the canvas and turn hues back so figures keep their colours. */
+  --page-filter: invert(0.88) hue-rotate(180deg);
+  --page: #1f1f1f;
+  --mark-yellow: #e6c55a;
+  --ink-yellow: #e6c55a;
+  --mark-green: #7fcf72;
+  --ink-green: #7fcf72;
+  --mark-blue: #6fa6ff;
+  --ink-blue: #7fb0ff;
+  --mark-pink: #f08ab4;
+  --ink-pink: #f08ab4;
+  --mark-blend: normal;
+  --mark-alpha: 0.42;
+  --backdrop: #000000a6;
+  --b-title: #e07ad0;
+  --b-heading: #f07aa5;
+  --b-text: #9aa8f0;
+  --b-list: #4fc4b8;
+  --b-caption: #e3bb3c;
+  --b-figure: #c08cf0;
+  --b-table: #6fcf7e;
+  --b-formula: #f59a5a;
+  --b-footnote: #b3aa9e;
+  --b-code: #f08a84;
+  --b-reference: #b4c45a;
+  color-scheme: dark;
+}

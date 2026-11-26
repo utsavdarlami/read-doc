@@ -1,0 +1,67 @@
+import { useEffect, type RefObject } from 'react'
+import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { finished, type Block, type Pdf } from '../../lib/api'
+import { annotationY } from '../../lib/annotate'
+import { routeUrl } from '../../lib/route'
+import { useLatest } from '../../hooks/useLatest'
+
+type Args = {
+  /** Blocks to open: the one named in the URL, or a passage's. Cleared once handled. */
+  seek: string[] | undefined
+  setSeek: (ids: undefined) => void
+  projectId: number | undefined
+  /** The document the URL names, and the same document once its list has loaded. */
+  documentId: number | undefined
+  open: Pdf | undefined
+  doc: PDFDocumentProxy | undefined
+  blockById: Map<string, Block>
+  pagesLoaded: number
+  readerRef: RefObject<HTMLElement | null>
+  /** The selected blocks; the last one goes into the URL. */
+  picked: Block[]
+  select: (blocks: Block[]) => void
+  onMissing: () => void
+}
+
+/**
+ * Links to blocks, both ways: blocks named by the URL or by a passage are scrolled to and selected once their page is
+ * in, and the selected block goes into the URL (replacing the history entry), so the address links to it.
+ */
+export function useBlockLinks({
+  seek,
+  setSeek,
+  projectId,
+  documentId,
+  open,
+  doc,
+  blockById,
+  pagesLoaded,
+  readerRef,
+  picked,
+  select,
+  onMissing,
+}: Args) {
+  const callbacks = useLatest({ setSeek, select, onMissing })
+  useEffect(() => {
+    const reader = readerRef.current
+    if (!seek || !doc || !open || !reader) return
+    const b = blockById.get(seek[0])
+    if (!b) {
+      // A finished document sends all its blocks in the first reply, so by now a missing block is really missing.
+      if (finished(open) && pagesLoaded) {
+        callbacks.current.setSeek(undefined)
+        callbacks.current.onMissing()
+      }
+      return
+    }
+    callbacks.current.setSeek(undefined)
+    reader.scrollTo({ top: annotationY(reader, { page: b.page, top: b.box[1] }) - reader.clientHeight / 3 })
+    callbacks.current.select(seek.flatMap(id => blockById.get(id) ?? []))
+  }, [seek, doc, open, blockById, pagesLoaded, readerRef, callbacks])
+
+  useEffect(() => {
+    if (seek || documentId === undefined) return
+    const url = routeUrl({ projectId, documentId, blockId: picked.at(-1)?.id })
+    if (url !== location.pathname + location.hash) history.replaceState(null, '', url)
+  }, [seek, picked, projectId, documentId])
+}

@@ -132,8 +132,9 @@ class Scheduler:
         self.r.expire(attempts_key(job_id), FAILURE_TTL)
         if attempts > MAX_ATTEMPTS:
             return False
-        self.queue.enqueue_call(func, args=args, job_id=job_id, timeout=JOB_TIMEOUT,
-                                result_ttl=RESULT_TTL, failure_ttl=FAILURE_TTL)
+        self.queue.enqueue_call(
+            func, args=args, job_id=job_id, timeout=JOB_TIMEOUT, result_ttl=RESULT_TTL, failure_ttl=FAILURE_TTL
+        )
         log.info("enqueued %s (attempt %s of %s)", job_id, attempts, MAX_ATTEMPTS)
         return True
 

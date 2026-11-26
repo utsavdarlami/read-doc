@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "format": "prettier --write src index.html",
+    "format:check": "prettier --check src index.html"
   },
   "dependencies": {
     "pdfjs-dist": "^6.5.438",
@@ -20,6 +22,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "oxlint": "^1.90.0",
+    "prettier": "3.6.2",
     "typescript": "~7.0.2",
     "vite": "^8.3.6"
   }

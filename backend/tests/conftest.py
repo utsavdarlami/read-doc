@@ -17,11 +17,9 @@ import numpy as np
 import pytest
 from rq import Queue, SimpleWorker, get_current_job
 
-from app import main as api
-from app.pipeline import jobqueue
+from app import pipeline, retrieval, state
 from app.db import Library
-from app import pipeline
-from app import retrieval
+from app.pipeline import jobqueue
 
 EMBEDDED: list[str] = []  # every document text the fake embedder was given, to check what gets re-embedded
 
@@ -53,8 +51,15 @@ def index_now(library, pdf_id: int) -> None:
 def fake_blocks(pdf_id: int, start: int, end: int) -> list[dict]:
     """What the worker sends for pages start..end: a title and a paragraph per page."""
     return [
-        {"id": f"{pdf_id}:{p}:{i}", "page": p, "label": label, "text": f"{label[0].upper()}{p}", "box": [0.1, 0.05 + i / 2, 0.5, 0.1 + i / 2]}
-        for p in range(start, end + 1) for i, label in enumerate(("title", "paragraph"))
+        {
+            "id": f"{pdf_id}:{p}:{i}",
+            "page": p,
+            "label": label,
+            "text": f"{label[0].upper()}{p}",
+            "box": [0.1, 0.05 + i / 2, 0.5, 0.1 + i / 2],
+        }
+        for p in range(start, end + 1)
+        for i, label in enumerate(("title", "paragraph"))
     ]
 
 
@@ -102,9 +107,17 @@ class FakeWorker:
 
     def embed_texts(self, pdf_id, items):
         vectors = vectors_for(items)
-        get_current_job().connection.xadd(jobqueue.STREAM, {
-            "v": "1", "type": "embeddings", "pdf_id": pdf_id, "model": retrieval.MODEL,
-            "hashes": json.dumps(list(vectors)), "vecs": b"".join(vectors.values())})
+        get_current_job().connection.xadd(
+            jobqueue.STREAM,
+            {
+                "v": "1",
+                "type": "embeddings",
+                "pdf_id": pdf_id,
+                "model": retrieval.MODEL,
+                "hashes": json.dumps(list(vectors)),
+                "vecs": b"".join(vectors.values()),
+            },
+        )
 
     def run_jobs(self, queue=jobqueue.GPU_QUEUE) -> None:
         SimpleWorker([Queue(queue, connection=self.r)], connection=self.r).work(burst=True)
@@ -113,7 +126,7 @@ class FakeWorker:
         """Run queued jobs and save their results until nothing is left."""
         for _ in range(100):
             self.run_jobs()
-            if not api.pipe.results.consume() and not api.pipe.scheduler.queue.count:
+            if not state.pipe.results.consume() and not state.pipe.scheduler.queue.count:
                 break
 
 
@@ -137,5 +150,5 @@ def library(tmp_path, monkeypatch) -> Library:
     """An empty library in a temporary folder, used by the app."""
     lib = Library(tmp_path)
     lib.init()
-    monkeypatch.setattr(api, "library", lib)
+    monkeypatch.setattr(state, "library", lib)
     return lib

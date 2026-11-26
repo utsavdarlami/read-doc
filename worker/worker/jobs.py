@@ -43,13 +43,15 @@ def to_blocks(doc: DoclingDocument, pdf_id: int) -> list[dict]:
             if b.coord_origin == CoordOrigin.BOTTOMLEFT:
                 b = b.to_top_left_origin(size.height)
             idx = seen[page] = seen.get(page, -1) + 1
-            blocks.append({
-                "id": f"{pdf_id}:{page}:{idx}",
-                "page": page,
-                "label": str(item.label.value),
-                "text": getattr(item, "text", ""),
-                "box": [b.l / size.width, b.t / size.height, b.r / size.width, b.b / size.height],
-            })
+            blocks.append(
+                {
+                    "id": f"{pdf_id}:{page}:{idx}",
+                    "page": page,
+                    "label": str(item.label.value),
+                    "text": getattr(item, "text", ""),
+                    "box": [b.l / size.width, b.t / size.height, b.r / size.width, b.b / size.height],
+                }
+            )
     return blocks
 
 

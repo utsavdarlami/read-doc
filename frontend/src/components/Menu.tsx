@@ -26,7 +26,10 @@ export function Menu({ label, items, triggerClass = 'iconBtn sm' }: Props) {
     if (open) return setPos(undefined)
     const r = trigger.current!.getBoundingClientRect()
     const up = r.bottom + MENU_HEIGHT + 8 > window.innerHeight
-    setPos({ right: window.innerWidth - r.right, ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }) })
+    setPos({
+      right: window.innerWidth - r.right,
+      ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }),
+    })
   }
 
   function close(refocus: boolean) {
@@ -54,25 +57,51 @@ export function Menu({ label, items, triggerClass = 'iconBtn sm' }: Props) {
   function onKeyDown(e: React.KeyboardEvent) {
     const els = [...menu.current!.querySelectorAll<HTMLElement>('[role=menuitem]')]
     const i = els.indexOf(document.activeElement as HTMLElement)
-    if (e.key === 'ArrowDown') { e.preventDefault(); els[(i + 1) % els.length].focus() }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); els[(i - 1 + els.length) % els.length].focus() }
-    else if (e.key === 'Home') { e.preventDefault(); els[0].focus() }
-    else if (e.key === 'End') { e.preventDefault(); els[els.length - 1].focus() }
-    else if (e.key === 'Escape') { e.preventDefault(); close(true) }
-    else if (e.key === 'Tab') close(false)
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      els[(i + 1) % els.length].focus()
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      els[(i - 1 + els.length) % els.length].focus()
+    } else if (e.key === 'Home') {
+      e.preventDefault()
+      els[0].focus()
+    } else if (e.key === 'End') {
+      e.preventDefault()
+      els[els.length - 1].focus()
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      close(true)
+    } else if (e.key === 'Tab') close(false)
   }
 
   return (
     <>
-      <button ref={trigger} className={triggerClass + ' menuTrigger'} onClick={toggle}
-        aria-label={label} title="More actions" aria-haspopup="menu" aria-expanded={open} data-open={open || undefined}>
+      <button
+        ref={trigger}
+        className={triggerClass + ' menuTrigger'}
+        onClick={toggle}
+        aria-label={label}
+        title="More actions"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-open={open || undefined}
+      >
         <MoreIcon />
       </button>
       {open && (
         <div ref={menu} className="menu" role="menu" aria-label={label} style={pos} onKeyDown={onKeyDown}>
           {items.map(item => (
-            <button key={item.label} role="menuitem" tabIndex={-1} className={item.danger ? 'danger' : undefined}
-              onClick={() => { close(false); item.onSelect() }}>
+            <button
+              key={item.label}
+              role="menuitem"
+              tabIndex={-1}
+              className={item.danger ? 'danger' : undefined}
+              onClick={() => {
+                close(false)
+                item.onSelect()
+              }}
+            >
               {item.label}
             </button>
           ))}

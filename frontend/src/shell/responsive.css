@@ -1,0 +1,27 @@
+/* Narrow windows. Last, so these override the panels' own rules. */
+/* Narrow windows: the panel slides over the paper instead of squeezing it. */
+@media (max-width: 1100px) {
+  .body {
+    position: relative;
+  }
+  .notes {
+    position: absolute;
+    z-index: 6;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    box-shadow: var(--shadow-panel);
+  }
+  .app.withNotes .floating {
+    right: 0;
+  }
+  .app.withNotes .zoom {
+    right: calc(var(--notes-w) + 20px);
+  } /* beside the panel, not over its composer */
+}
+/* Too narrow for zoom beside the panel: it comes back when the panel closes. */
+@media (max-width: 600px) {
+  .app.withNotes .zoom {
+    display: none;
+  }
+}

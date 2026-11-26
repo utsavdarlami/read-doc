@@ -1,0 +1,77 @@
+"""The tables. `Library.init` runs this on every start: it creates whatever is missing."""
+
+# AUTOINCREMENT on projects, pdfs and annotations: a deleted row's id is never given to a new one. Block ids
+# ("pdf:page:index"), file URLs, citations and the client's state all hold these ids, so a reused one would
+# silently point them at a different thing.
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS projects (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created TEXT);  -- UTC 'YYYY-MM-DD HH:MM:SS'
+CREATE TABLE IF NOT EXISTS pdfs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  name TEXT NOT NULL,
+  pages INTEGER NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0,  -- segmented pages 1..done
+  error TEXT,
+  created TEXT  -- when it was uploaded, UTC
+);
+CREATE TABLE IF NOT EXISTS blocks (
+  id TEXT PRIMARY KEY,  -- "pdf:page:index", index = reading order within the page
+  pdf_id INTEGER NOT NULL REFERENCES pdfs(id),
+  page INTEGER NOT NULL,
+  label TEXT NOT NULL,
+  text TEXT NOT NULL,
+  box TEXT NOT NULL  -- JSON [x0, y0, x1, y1], page fractions, top-left origin
+);
+CREATE INDEX IF NOT EXISTS blocks_pdf ON blocks(pdf_id, page);
+CREATE TABLE IF NOT EXISTS annotations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  pdf_id INTEGER NOT NULL REFERENCES pdfs(id),
+  kind TEXT NOT NULL,  -- highlight | underline
+  color TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  quote TEXT NOT NULL DEFAULT '',  -- the selected text, empty for figures and regions
+  anchors TEXT NOT NULL,  -- JSON [{page, block_id, rects: [[x0, y0, x1, y1], ...]}], page fractions
+  page INTEGER NOT NULL,  -- where it starts (first page, topmost rect), for reading order
+  top REAL NOT NULL,
+  created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS annotations_pdf ON annotations(pdf_id, page, top);
+CREATE TABLE IF NOT EXISTS chunks (
+  id INTEGER PRIMARY KEY,
+  pdf_id INTEGER NOT NULL REFERENCES pdfs(id),
+  page INTEGER NOT NULL,  -- where it starts, for reading order
+  top REAL NOT NULL,
+  block_ids TEXT NOT NULL,  -- JSON, in reading order: what a search result cites
+  text TEXT NOT NULL,
+  hash TEXT NOT NULL,  -- of the text: unchanged text keeps its vector when a document is indexed again
+  model TEXT NOT NULL,  -- retrieval.INDEX: embedding model + chunker version; a different one means re-indexing
+  vec BLOB NOT NULL  -- float32 embedding, unit length
+);
+CREATE INDEX IF NOT EXISTS chunks_pdf ON chunks(pdf_id);
+CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(text, content='chunks', content_rowid='id', tokenize='porter unicode61');
+CREATE TRIGGER IF NOT EXISTS chunks_ai AFTER INSERT ON chunks BEGIN
+  INSERT INTO chunks_fts(rowid, text) VALUES (new.id, new.text);
+END;
+CREATE TRIGGER IF NOT EXISTS chunks_ad AFTER DELETE ON chunks BEGIN
+  INSERT INTO chunks_fts(chunks_fts, rowid, text) VALUES ('delete', old.id, old.text);
+END;
+CREATE TABLE IF NOT EXISTS sessions (  -- the Ask panel's chats: each a thread of questions, and later the agent's context
+  id TEXT PRIMARY KEY,  -- random UUID
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  title TEXT NOT NULL,  -- the first question, until renamed
+  created TEXT NOT NULL,  -- UTC
+  active TEXT NOT NULL  -- the latest question or search in it, UTC: the chat list's order
+);
+CREATE INDEX IF NOT EXISTS sessions_project ON sessions(project_id, active);
+CREATE TABLE IF NOT EXISTS asks (  -- questions asked in the Ask panel, with what search found
+  id TEXT PRIMARY KEY,  -- random UUID
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  session_id TEXT REFERENCES sessions(id),  -- set for every question; nullable only because older libraries added it
+  pdf_id INTEGER REFERENCES pdfs(id),  -- asked of this document only; NULL: of the whole project
+  q TEXT NOT NULL,
+  result TEXT NOT NULL,  -- JSON: the search response as it was, so an old answer stays put after a re-index
+  created TEXT NOT NULL,  -- when it was asked, UTC: the thread's order
+  searched TEXT NOT NULL  -- when `result` was found; searching again changes this, not `created`
+);
+CREATE INDEX IF NOT EXISTS asks_project ON asks(project_id, created);
+"""

@@ -5,7 +5,7 @@
 - `embed_query` (queue `query`, the small CPU worker): one search query; the vector is the RQ job's result, which the
   API waits for (request/reply, so not the stream).
 
-MODEL and DIM must match backend/app/retrieval.py: stored vectors and query vectors have to come from the same model.
+MODEL and DIM must match backend/app/retrieval/indexing.py: stored vectors and query vectors have to come from the same model.
 """
 
 import json
@@ -38,7 +38,9 @@ def model():
 
             device = os.environ.get("EMBED_DEVICE") or ("cuda" if torch.cuda.is_available() else "cpu")
             _model = SentenceTransformer(
-                MODEL, device=device, model_kwargs={"dtype": torch.float32},
+                MODEL,
+                device=device,
+                model_kwargs={"dtype": torch.float32},
                 config_kwargs={"vision_config": None, "audio_config": None},
             )
             log.info("embedder loaded on %s", device)
@@ -51,7 +53,10 @@ def embed(texts: list[str], query: bool = False) -> np.ndarray:
         texts,
         prompt_name="SearchQuery" if query else None,  # the model's own query prompt; documents carry their title
         prompt=None if query else "",
-        truncate_dim=DIM, normalize_embeddings=True, convert_to_numpy=True, batch_size=BATCH,
+        truncate_dim=DIM,
+        normalize_embeddings=True,
+        convert_to_numpy=True,
+        batch_size=BATCH,
     )
     return np.asarray(vecs, dtype=np.float32)
 

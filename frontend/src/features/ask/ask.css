@@ -1,0 +1,566 @@
+/* Ask: questions, newest at the bottom, each with the passages that answer it. Shares the notes panel's place. */
+.ask {
+  position: relative;
+} /* the chat list drops down over the thread */
+.chatPicker {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  margin-left: -4px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--fg);
+  text-align: left;
+}
+.chatPicker:hover,
+.chatPicker[aria-expanded='true'] {
+  background: var(--hover);
+}
+.chatPicker:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ring);
+}
+.chatPicker svg {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.chatPicker[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.chatPickerTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chatList {
+  position: absolute;
+  z-index: 30;
+  top: 48px;
+  left: 8px;
+  right: 8px;
+  max-height: min(440px, 70vh);
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: var(--float);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-popover);
+  animation: dropIn 0.12s ease-out;
+}
+@keyframes dropIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chatList {
+    animation: none;
+  }
+}
+.chatListScroll {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+.chatListHead {
+  margin: 4px 0 0;
+  padding: 8px 10px 4px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.chatItem {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--fg);
+  text-align: left;
+}
+.chatItem:hover,
+.chatItem:focus-visible {
+  background: var(--hover);
+  outline: none;
+}
+.chatItem > svg {
+  flex: none;
+  color: var(--muted);
+}
+.chatItem[aria-checked='true'] > svg {
+  color: var(--fg);
+}
+.chatNew {
+  font-weight: 500;
+}
+.chatItemText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.chatItemTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.chatItem[aria-checked='true'] .chatItemTitle {
+  font-weight: 500;
+}
+.chatItemMeta {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.chatListNote {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+/* Loading placeholders in the shape of chat rows. */
+.chatItem.skeleton {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 9px 10px;
+}
+.chatItem.skeleton span {
+  height: 9px;
+  border-radius: 5px;
+  background: var(--chip);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.chatItem.skeleton span:first-child {
+  width: 70%;
+}
+.chatItem.skeleton span:last-child {
+  width: 35%;
+}
+.chatListNote.error {
+  color: var(--error);
+}
+.chatListRetry {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.askRecent {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 22px;
+  text-align: left;
+}
+.askRecentHead {
+  padding: 0 8px 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.askRecentItem {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-size: 13px;
+  color: var(--fg);
+  text-align: left;
+}
+.askRecentItem:hover,
+.askRecentItem:focus-visible {
+  background: var(--hover);
+  outline: none;
+}
+.askRecentTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.askRecentWhen {
+  flex: none;
+  font-size: 12px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.askThread {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 14px 12px 8px;
+}
+.askEmpty {
+  margin: auto 0;
+}
+.askTurn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.askQ {
+  align-self: flex-end;
+  max-width: 88%;
+  margin: 0;
+  padding: 7px 12px;
+  border-radius: 12px 12px 4px 12px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 13.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.askMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+  margin: 0 0 -2px 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.askWhen {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.askAgain.iconBtn.sm {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  opacity: 0;
+  transition:
+    opacity 0.12s,
+    background-color 0.12s,
+    color 0.12s;
+}
+.askTurn:hover .askAgain,
+.askAgain:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .askAgain.iconBtn.sm {
+    opacity: 1;
+  }
+}
+.passages {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.passage {
+  padding: 10px 12px 11px;
+  cursor: pointer;
+  background: var(--float);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-whisper);
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+.passage:hover {
+  border-color: color-mix(in srgb, var(--fg) 20%, var(--border));
+}
+.passage.active {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+/* A passage from a document deleted since: kept as it was found, but there is nothing to open. */
+.passage.gone {
+  cursor: default;
+  background: transparent;
+  border-style: dashed;
+  box-shadow: none;
+}
+.passage.gone:hover {
+  border-color: var(--border);
+}
+.passage.gone .passageBody,
+.passage.gone .passageHeading {
+  color: var(--muted);
+}
+.passageHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.passageWhere {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 3px;
+}
+.passageWhere:hover {
+  color: var(--fg);
+}
+.passageWhere:hover .passageDoc {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.passageDoc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--fg) 82%, var(--muted));
+}
+.passagePage {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.relevance {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.relevanceBar {
+  width: 30px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--chip);
+}
+.relevanceBar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--fg) 55%, transparent);
+}
+.relevanceValue {
+  min-width: 26px;
+  text-align: right;
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+.relevance.weak .relevanceValue {
+  color: var(--muted);
+  font-weight: 400;
+}
+.relevance.weak .relevanceBar > span {
+  background: var(--faint);
+}
+.passageHeading {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.passageBody {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: color-mix(in srgb, var(--fg) 82%, var(--bg));
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.passageBody.open {
+  display: block;
+}
+.passageBody mark {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--hl) 70%, transparent);
+  color: var(--hl-ink);
+}
+.passageMore {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.passageMore:hover {
+  color: var(--fg);
+}
+.askLoading {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* A chat loading: a question and its passages, as placeholders. */
+.askQ.skeleton {
+  width: 46%;
+  height: 30px;
+  padding: 0;
+  background: var(--chip);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.passage.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  cursor: default;
+}
+.passage.skeleton span {
+  height: 9px;
+  border-radius: 5px;
+  background: var(--chip);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.passage.skeleton span:nth-child(1) {
+  width: 38%;
+}
+.passage.skeleton span:nth-child(2) {
+  width: 94%;
+}
+.passage.skeleton span:nth-child(3) {
+  width: 72%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .passage.skeleton span {
+    animation: none;
+  }
+}
+.askError {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--error);
+  background: color-mix(in srgb, var(--error) 8%, transparent);
+}
+.askError .pill {
+  height: 28px;
+  padding: 0 10px;
+  gap: 6px;
+  font-size: 13px;
+}
+.askCaveats {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0 2px;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.askComposer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 12px 12px;
+  padding: 7px 6px 6px 12px;
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+.askComposer:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+.askComposer textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 160px;
+  padding: 5px 0;
+  resize: none;
+  field-sizing: content;
+  border: 0;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--fg);
+}
+.askComposer textarea::placeholder {
+  color: var(--faint);
+}
+/* Under the question: where to search (it applies to each question, not the chat) and Send. */
+.askTools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-left: -6px;
+}
+.segmented.sm button {
+  height: 24px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+.askScope {
+  padding-left: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.askSend {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--on-primary);
+  cursor: pointer;
+}
+.askSend:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+.askSend:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ring);
+}

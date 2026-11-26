@@ -1,0 +1,83 @@
+"""Documents: upload, the stored file, segmentation progress and blocks, retry, rename and delete."""
+
+from pathlib import Path
+
+from fastapi import APIRouter, File, HTTPException, Response, UploadFile
+from fastapi.responses import FileResponse
+
+from app import state
+from app.api.deps import Con, Named, clean_name, get_pdf, get_project
+from app.convert import NotADocument, as_pdf
+from app.db import BlockRepo, PdfRepo
+
+router = APIRouter(tags=["documents"])
+
+
+@router.get("/projects/{project_id}/pdfs")
+def list_pdfs(project_id: int, con: Con):
+    return PdfRepo(con).list(project_id)
+
+
+@router.post("/projects/{project_id}/pdfs")
+def upload_pdf(project_id: int, con: Con, file: UploadFile = File(...)):
+    """Store the PDF (or image, as a PDF) and queue it for segmenting. Poll GET /pdfs/{id}/blocks for progress."""
+    try:
+        data, pages = as_pdf(file.file.read())
+    except NotADocument as e:
+        raise HTTPException(422, str(e)) from e
+    with con:  # commit before enqueueing: the database is the truth, the queue only a trigger
+        get_project(con, project_id)
+        pdf = PdfRepo(con).create(project_id, file.filename or "untitled.pdf", pages)
+        state.library.pdf_path(pdf["id"]).write_bytes(data)  # inside the transaction: a failed write leaves no row
+    state.pipe.submit(pdf["id"])  # if Redis is down, the reconciler enqueues it later
+    return pdf
+
+
+@router.get("/pdfs/{pdf_id}/file")
+def pdf_file(pdf_id: int, con: Con):
+    pdf = get_pdf(con, pdf_id)
+    name = (
+        pdf["name"] if pdf["name"].lower().endswith(".pdf") else Path(pdf["name"]).stem + ".pdf"
+    )  # images are stored as PDFs
+    return FileResponse(state.library.pdf_path(pdf_id), media_type="application/pdf", filename=name)
+
+
+@router.get("/pdfs/{pdf_id}/blocks")
+def pdf_blocks(pdf_id: int, con: Con, after_page: int = 0):
+    """The PDF's status plus the blocks stored so far on pages after `after_page`, in page and reading order.
+    Pages 1..done never change, so a poller passes the last `done` it saw and gets only what's new."""
+    pdf = get_pdf(con, pdf_id)  # read before the blocks: a chunk committed in between is sent again, never missed
+    return {"pdf": pdf, "blocks": BlockRepo(con).list(pdf_id, after_page)}
+
+
+@router.post("/pdfs/{pdf_id}/retry")
+def retry_segment(pdf_id: int, con: Con):
+    """Clear a segmentation error and carry on from the last committed chunk."""
+    pdf = get_pdf(con, pdf_id)
+    if pdf["error"] is None:
+        raise HTTPException(409, "segmentation hasn't failed")
+    with con:  # commit before enqueueing, so the pipeline doesn't see the old error
+        PdfRepo(con).set_error(pdf_id, None)
+    state.pipe.retry(pdf_id)
+    return {**pdf, "error": None}
+
+
+@router.patch("/pdfs/{pdf_id}")
+def rename_pdf(pdf_id: int, body: Named, con: Con):
+    name = clean_name(body)
+    with con:
+        pdf = get_pdf(con, pdf_id)
+        PdfRepo(con).rename(pdf_id, name)
+    if name != pdf["name"]:
+        state.pipe.submit(pdf_id)  # the title is part of what each chunk's vector was made from: re-index for search
+    return {**pdf, "name": name}
+
+
+@router.delete("/pdfs/{pdf_id}", status_code=204)
+def delete_pdf(pdf_id: int, con: Con):
+    """Delete the PDF, its blocks and its file. A chunk still in the worker is dropped when its result arrives."""
+    with con:
+        get_pdf(con, pdf_id)
+        PdfRepo(con).delete(pdf_id)
+    state.library.pdf_path(pdf_id).unlink(missing_ok=True)
+    return Response(status_code=204)

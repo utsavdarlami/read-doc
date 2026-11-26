@@ -42,23 +42,46 @@ function Modal({ title, description, danger, onClose, busy, onSubmit, actions, c
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
       onClose={onClose}
-      onCancel={e => { if (busy) e.preventDefault() }}
+      onCancel={e => {
+        if (busy) e.preventDefault()
+      }}
       // Close on a click that starts and ends on the backdrop, not on a text drag that ends outside the panel.
-      onMouseDown={e => { pressedBackdrop.current = e.target === ref.current }}
-      onClick={e => { if (pressedBackdrop.current && e.target === ref.current && !busy) ref.current!.close() }}
+      onMouseDown={e => {
+        pressedBackdrop.current = e.target === ref.current
+      }}
+      onClick={e => {
+        if (pressedBackdrop.current && e.target === ref.current && !busy) ref.current!.close()
+      }}
     >
-      <form onSubmit={e => { e.preventDefault(); onSubmit() }}>
+      <form
+        onSubmit={e => {
+          e.preventDefault()
+          onSubmit()
+        }}
+      >
         <header className="modalHead">
-          {danger && <span className="modalIcon"><AlertIcon /></span>}
+          {danger && (
+            <span className="modalIcon">
+              <AlertIcon />
+            </span>
+          )}
           <div className="modalTitles">
             <h2 id={titleId}>{title}</h2>
-            {description && <div id={descId} className="modalDesc">{description}</div>}
+            {description && (
+              <div id={descId} className="modalDesc">
+                {description}
+              </div>
+            )}
           </div>
-          <button type="button" className="iconBtn sm modalClose" onClick={onClose} disabled={busy} aria-label="Close"><CloseIcon /></button>
+          <button type="button" className="iconBtn sm modalClose" onClick={onClose} disabled={busy} aria-label="Close">
+            <CloseIcon />
+          </button>
         </header>
         {children && <div className="modalBody">{children}</div>}
         <footer className="modalFoot">
-          <span className="modalHint"><kbd>Esc</kbd> to cancel</span>
+          <span className="modalHint">
+            <kbd>Esc</kbd> to cancel
+          </span>
           <div className="modalActions">{actions}</div>
         </footer>
       </form>
@@ -98,7 +121,16 @@ type NameDialogProps = {
 const MAX_NAME = 120
 
 /** Asks for a name: creating or renaming a project or a document. */
-export function NameDialog({ title, description, initial = '', submitLabel, busyLabel, failure, onSubmit, onClose }: NameDialogProps) {
+export function NameDialog({
+  title,
+  description,
+  initial = '',
+  submitLabel,
+  busyLabel,
+  failure,
+  onSubmit,
+  onClose,
+}: NameDialogProps) {
   const [name, setName] = useState(initial)
   const { busy, error, run } = useAction(onClose)
   const trimmed = name.trim()
@@ -107,23 +139,59 @@ export function NameDialog({ title, description, initial = '', submitLabel, busy
 
   return (
     <Modal
-      title={title} description={description} onClose={onClose} busy={busy}
-      onSubmit={() => { if (trimmed && !unchanged && !busy) run(() => onSubmit(trimmed), failure) }}
-      actions={<>
-        <button type="button" className="pill" onClick={onClose} disabled={busy}>Cancel</button>
-        <button type="submit" className="pill primary" disabled={!trimmed || unchanged || busy}>
-          {busy ? busyLabel : <>{submitLabel}<kbd aria-hidden="true">↵</kbd></>}
-        </button>
-      </>}
+      title={title}
+      description={description}
+      onClose={onClose}
+      busy={busy}
+      onSubmit={() => {
+        if (trimmed && !unchanged && !busy) run(() => onSubmit(trimmed), failure)
+      }}
+      actions={
+        <>
+          <button type="button" className="pill" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button type="submit" className="pill primary" disabled={!trimmed || unchanged || busy}>
+            {busy ? (
+              busyLabel
+            ) : (
+              <>
+                {submitLabel}
+                <kbd aria-hidden="true">↵</kbd>
+              </>
+            )}
+          </button>
+        </>
+      }
     >
       <div className="field">
         <label htmlFor={fieldId}>Name</label>
-        <input id={fieldId} value={name} onChange={e => setName(e.target.value)} onFocus={e => e.target.select()}
-          maxLength={MAX_NAME} autoComplete="off" spellCheck={false} required aria-invalid={!!error || undefined} data-autofocus />
+        <input
+          id={fieldId}
+          value={name}
+          onChange={e => setName(e.target.value)}
+          onFocus={e => e.target.select()}
+          maxLength={MAX_NAME}
+          autoComplete="off"
+          spellCheck={false}
+          required
+          aria-invalid={!!error || undefined}
+          data-autofocus
+        />
         {(error || name.length > MAX_NAME * 0.75) && (
           <div className="fieldMeta">
-            {error ? <span className="formError" role="alert">{error}</span> : <span />}
-            {name.length > MAX_NAME * 0.75 && <span className="count">{name.length}/{MAX_NAME}</span>}
+            {error ? (
+              <span className="formError" role="alert">
+                {error}
+              </span>
+            ) : (
+              <span />
+            )}
+            {name.length > MAX_NAME * 0.75 && (
+              <span className="count">
+                {name.length}/{MAX_NAME}
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -142,18 +210,42 @@ type ConfirmDialogProps = {
 }
 
 /** Confirms a destructive action. Cancel is focused first, so Enter alone never deletes anything. */
-export function ConfirmDialog({ title, children, confirmLabel, busyLabel, failure, onConfirm, onClose }: ConfirmDialogProps) {
+export function ConfirmDialog({
+  title,
+  children,
+  confirmLabel,
+  busyLabel,
+  failure,
+  onConfirm,
+  onClose,
+}: ConfirmDialogProps) {
   const { busy, error, run } = useAction(onClose)
   return (
     <Modal
-      title={title} description={children} danger onClose={onClose} busy={busy}
-      onSubmit={() => { if (!busy) run(onConfirm, failure) }}
-      actions={<>
-        <button type="button" className="pill" onClick={onClose} disabled={busy} data-autofocus>Cancel</button>
-        <button type="submit" className="pill danger" disabled={busy}>{busy ? busyLabel : confirmLabel}</button>
-      </>}
+      title={title}
+      description={children}
+      danger
+      onClose={onClose}
+      busy={busy}
+      onSubmit={() => {
+        if (!busy) run(onConfirm, failure)
+      }}
+      actions={
+        <>
+          <button type="button" className="pill" onClick={onClose} disabled={busy} data-autofocus>
+            Cancel
+          </button>
+          <button type="submit" className="pill danger" disabled={busy}>
+            {busy ? busyLabel : confirmLabel}
+          </button>
+        </>
+      }
     >
-      {error && <p className="formError" role="alert">{error}</p>}
+      {error && (
+        <p className="formError" role="alert">
+          {error}
+        </p>
+      )}
     </Modal>
   )
 }

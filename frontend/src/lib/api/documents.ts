@@ -1,0 +1,42 @@
+import { apiUrl, call, json } from './client'
+
+/** A segmented region of a page. `id` is "pdf:page:index"; `box` is [x0, y0, x1, y1] as page fractions, top-left origin. */
+export type Block = { id: string; page: number; label: string; text: string; box: [number, number, number, number] }
+/** `done` counts the pages segmented so far; segmentation is finished when `done === pages` or `error` is set. */
+export type Pdf = { id: number; project_id: number; name: string; pages: number; done: number; error: string | null }
+
+const POLL_MS = 1500 // how often a document still being segmented is asked for new blocks
+
+/** Segmentation has ended, successfully or not. */
+export const finished = (p: Pdf) => p.done >= p.pages || !!p.error
+
+export const listPdfs = (projectId: number) => call<Pdf[]>(`/projects/${projectId}/pdfs`)
+export function uploadPdf(projectId: number, file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  return call<Pdf>(`/projects/${projectId}/pdfs`, { method: 'POST', body: form })
+}
+export const renamePdf = (id: number, name: string) => call<Pdf>(`/pdfs/${id}`, json('PATCH', { name }))
+export const deletePdf = (id: number) => call<void>(`/pdfs/${id}`, { method: 'DELETE' })
+/** Clears a segmentation error and resumes from the last stored chunk. */
+export const retrySegment = (pdfId: number) => call<Pdf>(`/pdfs/${pdfId}/retry`, { method: 'POST' })
+export const pdfUrl = (pdfId: number) => apiUrl(`/pdfs/${pdfId}/file`)
+/** The PDF's status and its blocks on pages after `afterPage`. */
+export const getBlocks = (pdfId: number, afterPage: number, signal?: AbortSignal) =>
+  call<{ pdf: Pdf; blocks: Block[] }>(`/pdfs/${pdfId}/blocks?after_page=${afterPage}`, { signal })
+
+/**
+ * Polls a PDF's blocks until segmentation finishes. `onUpdate` gets only blocks it hasn't had yet: pages
+ * 1..done never change, so each poll asks for pages after the last `done`. (A chunk may be sent twice; replace by page.)
+ */
+export async function watchBlocks(pdfId: number, onUpdate: (pdf: Pdf, blocks: Block[]) => void, signal: AbortSignal) {
+  for (let after = 0; ; ) {
+    const { pdf, blocks } = await getBlocks(pdfId, after, signal)
+    signal.throwIfAborted() // a reply that lands just as another document opens must not reach it
+    onUpdate(pdf, blocks)
+    after = pdf.done
+    if (finished(pdf)) return
+    await new Promise(r => setTimeout(r, POLL_MS))
+    signal.throwIfAborted()
+  }
+}

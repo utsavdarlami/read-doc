@@ -21,20 +21,28 @@ QUEUES = {"gpu": ["gpu"], "query": ["query"], "rerank": ["rerank"]}
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run one of Document Reader's workers.")
-    parser.add_argument("kind", choices=QUEUES, help="gpu: docling and document embeddings; query: search queries; rerank: search reranking")
+    parser.add_argument(
+        "kind",
+        choices=QUEUES,
+        help="gpu: docling and document embeddings; query: search queries; rerank: search reranking",
+    )
     kind = parser.parse_args().kind
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     if kind == "query":
         os.environ.setdefault("EMBED_DEVICE", "cpu")  # one query is fast on CPU; the 6 GB GPU stays docling's
     if kind == "rerank":
         from worker import reranker
+
         reranker.model()
     else:
         from worker import embedder
+
         embedder.model()
     if kind == "gpu":
-        from worker import jobs
         from docling.datamodel.base_models import InputFormat
+
+        from worker import jobs
+
         jobs.converter().initialize_pipeline(InputFormat.PDF)  # loads docling's layout and OCR models now
     r = redis.Redis(
         host=os.environ.get("REDIS_HOST", "localhost"),

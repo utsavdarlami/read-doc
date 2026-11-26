@@ -1,0 +1,464 @@
+/* Shared controls: buttons, keyboard hints, dialogs, fields, selects, icon buttons, menus, segmented controls. */
+/* Buttons: a raised surface with hover, press and focus-halo states. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--float);
+  color: var(--fg);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: var(--shadow-whisper);
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    box-shadow 0.12s,
+    transform 0.06s;
+}
+.pill:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--float) 93%, var(--fg));
+  border-color: color-mix(in srgb, var(--border) 70%, var(--fg));
+}
+.pill:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+.pill:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ring);
+}
+.pill:disabled {
+  opacity: 0.45;
+  cursor: default;
+  box-shadow: none;
+}
+.pill.on {
+  background: var(--chip);
+  border-color: transparent;
+  box-shadow: none;
+}
+.pill.primary,
+.pill.danger {
+  --fill: var(--primary);
+  background: var(--fill);
+  color: var(--on-primary);
+  border-color: color-mix(in srgb, var(--fill) 82%, var(--black));
+  box-shadow: var(--highlight-inset), var(--shadow-whisper);
+}
+.pill.danger {
+  --fill: var(--error);
+}
+.pill.primary:hover:not(:disabled),
+.pill.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fill) 88%, var(--white));
+  border-color: color-mix(in srgb, var(--fill) 82%, var(--black));
+}
+.pill.danger:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--error) 30%, transparent);
+}
+/* Keyboard hints. */
+kbd {
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 16px;
+  padding: 0 5px;
+  color: var(--muted);
+  background: var(--float);
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+}
+.pill.primary kbd {
+  color: inherit;
+  background: color-mix(in srgb, var(--on-primary) 16%, transparent);
+  border-color: transparent;
+  opacity: 0.9;
+}
+/* Modal dialogs (<dialog> + showModal): header, body, and a tinted footer. */
+.modal {
+  width: min(460px, calc(100vw - 32px));
+  padding: 0;
+  margin: auto;
+  overflow: hidden;
+  background: var(--float);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-dialog);
+}
+.modal::backdrop {
+  background: var(--backdrop);
+  backdrop-filter: blur(4px) saturate(1.1);
+}
+.modal[open] {
+  animation: modal-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.modal[open]::backdrop {
+  animation: fade-in 0.2s ease-out;
+}
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal[open],
+  .modal[open]::backdrop {
+    animation: none;
+  }
+}
+.modal form {
+  display: flex;
+  flex-direction: column;
+}
+.modalHead {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 20px 14px 0 24px;
+}
+.modalHead:has(+ .modalFoot) {
+  padding-bottom: 22px;
+}
+.modalTitles {
+  flex: 1;
+  min-width: 0;
+  padding-top: 2px;
+}
+.modal h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.modalDesc {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.modalDesc p {
+  margin: 0;
+}
+.modalClose {
+  margin-top: -2px;
+}
+.modalIcon {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--error);
+  background: color-mix(in srgb, var(--error) 13%, transparent);
+}
+.modalIcon svg {
+  width: 18px;
+  height: 18px;
+}
+.modalBody {
+  padding: 18px 24px 20px;
+}
+.modal.danger .modalBody {
+  padding: 4px 24px 18px 76px;
+}
+.modalFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px 12px 24px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 60%, var(--float));
+}
+.modalHint {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.modalActions {
+  display: flex;
+  gap: 8px;
+}
+/* Form fields. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.field label {
+  font-size: 13px;
+  font-weight: 500;
+}
+.field input {
+  height: 34px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--fg);
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-inset);
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+.field input:hover {
+  border-color: color-mix(in srgb, var(--border) 60%, var(--fg));
+}
+.field input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow:
+    var(--shadow-inset),
+    0 0 0 3px var(--ring);
+}
+.field input[aria-invalid] {
+  border-color: var(--error);
+}
+.fieldMeta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.fieldMeta .count {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.formError {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--error);
+}
+.select {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.select select {
+  appearance: none;
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  height: 34px;
+  padding: 0 28px 0 10px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.select select:hover:not(:disabled) {
+  background: var(--hover);
+}
+.select select:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.select select option {
+  background: var(--float);
+  color: var(--fg);
+}
+.select::after {
+  content: '';
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin-top: -4px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+.iconBtn {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: transparent;
+}
+.iconBtn:hover {
+  background: var(--hover);
+}
+/* Small borderless icon button used inside rows and toasts. */
+.iconBtn.sm {
+  width: 26px;
+  height: 26px;
+  border-color: transparent;
+  color: var(--muted);
+}
+.iconBtn.sm:hover {
+  color: var(--fg);
+}
+.menu {
+  position: fixed;
+  z-index: 30;
+  min-width: 168px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  background: var(--float);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-popover);
+}
+.menu [role='menuitem'] {
+  text-align: left;
+  font-size: 13.5px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+}
+.menu [role='menuitem']:hover,
+.menu [role='menuitem']:focus-visible {
+  background: var(--hover);
+  outline: none;
+}
+.menu [role='menuitem'].danger {
+  color: var(--error);
+}
+.projectMark {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--chip);
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 70%, transparent);
+}
+/* The titlebar's show/hide sidebar button, inside a project. */
+.iconBtn.ghost {
+  border-color: transparent;
+  color: var(--muted);
+}
+.iconBtn.ghost:hover {
+  color: var(--fg);
+}
+.iconBtn.ghost[aria-pressed='false'] {
+  color: var(--fg);
+}
+.pill.sm {
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.pillCount {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-right: -4px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+}
+.iconBtn.sm:disabled {
+  opacity: 0.4;
+  cursor: default;
+  background: none;
+}
+.segmented {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--chip);
+}
+.segmented button {
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.segmented button:hover {
+  color: var(--fg);
+}
+.segmented button[aria-checked='true'] {
+  background: var(--float);
+  color: var(--fg);
+  box-shadow:
+    var(--shadow-whisper),
+    0 0 0 1px var(--border);
+}
+
+/* Tags: small pills, tinted by meaning (set --c for a data colour) or neutral. */
+.tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  background: var(--chip);
+  color: var(--muted);
+}
+
+/* Empty states: an icon in a soft square above the message. */
+.emptyIcon {
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 14px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  /* From the text colour, not --chip, so the square shows on every surface (the reader's grey too). */
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  color: var(--muted);
+}
+.emptyIcon svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* A button that reads as a link, inside a sentence. */
+.linkBtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

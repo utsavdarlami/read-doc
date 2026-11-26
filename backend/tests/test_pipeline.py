@@ -1,25 +1,23 @@
 """What the queue and stream design promises: nothing is lost or saved twice, whatever crashes, and search keeps
 working without the query worker."""
+
 import json
 import threading
 from contextlib import closing
 
 import pytest
 import redis as redis_lib
+from conftest import EMBEDDED, InlinePipeline, fake_blocks
 from fastapi.testclient import TestClient
 from rq import Queue
 from rq.job import Job
+from test_app import blank_pdf, block, seed
 
 from app import main as api
-from app.pipeline import jobqueue
-from app import pipeline
-from app.pipeline import results
-from app import retrieval
-from app.pipeline import scheduler
-from conftest import EMBEDDED, InlinePipeline, fake_blocks
+from app import pipeline, retrieval, state
 from app.db import BlockRepo, PdfRepo, ProjectRepo
+from app.pipeline import jobqueue, results, scheduler
 from app.pipeline.jobqueue import GROUP, STREAM
-from test_app import blank_pdf, block, seed
 
 
 def new_pdf(library, pages: int) -> int:
@@ -49,10 +47,10 @@ def test_reconciler_requeues_work_redis_lost(library, redis, worker):
     pdf_id = new_pdf(library, pages=12)
     with TestClient(api.app):  # startup reconcile enqueues the unfinished PDF
         redis.flushall()  # Redis loses everything: the queued job is gone
-        api.pipe.results.ensure_group()
-        api.pipe.scheduler.reconcile()
-        api.pipe.scheduler.reconcile()  # a second run doesn't enqueue it twice
-        assert api.pipe.scheduler.queue.count == 1
+        state.pipe.results.ensure_group()
+        state.pipe.scheduler.reconcile()
+        state.pipe.scheduler.reconcile()  # a second run doesn't enqueue it twice
+        assert state.pipe.scheduler.queue.count == 1
         worker.drain()
     assert pdf_state(library, pdf_id)[0]["done"] == 12 and worker.calls == [(1, 10), (11, 12)]
 
@@ -60,11 +58,11 @@ def test_reconciler_requeues_work_redis_lost(library, redis, worker):
 def test_unacknowledged_results_are_saved_after_a_crash(library, redis, worker):
     pdf_id = new_pdf(library, pages=2)
     with TestClient(api.app):
-        api.pipe.results.consume()  # the startup read of its own (empty) backlog
+        state.pipe.results.consume()  # the startup read of its own (empty) backlog
         worker.run_jobs()
         # The API read the entry, then died before saving it: it stays pending for this consumer.
         redis.xreadgroup(GROUP, results.CONSUMER, {STREAM: ">"})
-        assert api.pipe.results.consume() == 0  # new entries only: the pending one isn't seen again...
+        assert state.pipe.results.consume() == 0  # new entries only: the pending one isn't seen again...
     with TestClient(api.app):  # ...until a restart re-reads its own pending entries first
         worker.drain()
         assert pending(redis) == 0
@@ -76,10 +74,17 @@ def test_duplicate_and_late_results_are_ignored(library, redis, worker):
     pdf_id = new_pdf(library, pages=2)
     with TestClient(api.app):
         worker.drain()
-        entry = {"v": "1", "type": "blocks", "pdf_id": pdf_id, "start": 1, "end": 2, "blocks": json.dumps(fake_blocks(pdf_id, 1, 2))}
+        entry = {
+            "v": "1",
+            "type": "blocks",
+            "pdf_id": pdf_id,
+            "start": 1,
+            "end": 2,
+            "blocks": json.dumps(fake_blocks(pdf_id, 1, 2)),
+        }
         redis.xadd(STREAM, entry)  # the same chunk again, e.g. run twice after a worker crash
         redis.xadd(STREAM, {**entry, "pdf_id": 999})  # a PDF deleted while its chunk was in the worker
-        assert api.pipe.results.consume() == 2
+        assert state.pipe.results.consume() == 2
         assert pending(redis) == 0
     assert pdf_state(library, pdf_id)[1] == 4
 
@@ -90,7 +95,7 @@ def test_a_chunk_that_keeps_crashing_the_worker_gives_up(library, worker):
     with TestClient(api.app) as c:
         for _ in range(scheduler.MAX_ATTEMPTS + 1):
             worker.run_jobs()
-            api.pipe.scheduler.reconcile()
+            state.pipe.scheduler.reconcile()
         pdf, _ = pdf_state(library, pdf_id)
         assert f"failed {scheduler.MAX_ATTEMPTS} times" in pdf["error"]
         assert len(worker.calls) == scheduler.MAX_ATTEMPTS
@@ -104,12 +109,14 @@ def test_a_chunk_that_keeps_crashing_the_worker_gives_up(library, worker):
 def test_an_entry_that_wont_save_is_dropped_after_a_few_tries(library, redis):
     pdf_id = new_pdf(library, pages=2)
     with TestClient(api.app) as c:
-        entry = redis.xadd(STREAM, {"v": "1", "type": "blocks", "pdf_id": pdf_id, "start": 1, "end": 2, "blocks": "not json"})
-        api.pipe.results.consume()
+        entry = redis.xadd(
+            STREAM, {"v": "1", "type": "blocks", "pdf_id": pdf_id, "start": 1, "end": 2, "blocks": "not json"}
+        )
+        state.pipe.results.consume()
         stream = c.get("/status").json()["stream"]  # failed once: still pending, to be retried
         assert stream["pending"] == 1 and stream["undelivered"] == 0 and stream["oldest_pending_s"] >= 0
         for _ in range(results.MAX_DELIVERIES - 1):
-            api.pipe.results.consume()
+            state.pipe.results.consume()
         assert pending(redis) == 0
         status = c.get("/status").json()
     assert pdf_state(library, pdf_id)[0]["error"] == "couldn't save pages 1–2"
@@ -124,13 +131,14 @@ def test_an_entry_that_wont_save_is_dropped_after_a_few_tries(library, redis):
 def test_uploads_still_work_while_redis_is_down(library, monkeypatch, worker):
     def refused(*_, **__):
         raise redis_lib.ConnectionError("Connection refused")
+
     with TestClient(api.app) as c:
         project = c.post("/projects", json={"name": "P"}).json()["id"]
         with monkeypatch.context() as m:
             m.setattr(Job, "fetch", refused)
             res = c.post(f"/projects/{project}/pdfs", files={"file": ("x.pdf", blank_pdf(1))})
-        assert res.status_code == 200 and api.pipe.scheduler.queue.count == 0
-        api.pipe.scheduler.reconcile()  # Redis is back: the reconciler enqueues what the upload couldn't
+        assert res.status_code == 200 and state.pipe.scheduler.queue.count == 0
+        state.pipe.scheduler.reconcile()  # Redis is back: the reconciler enqueues what the upload couldn't
         worker.drain()
     assert pdf_state(library, res.json()["id"])[0]["done"] == 1
 
@@ -155,9 +163,11 @@ def test_status_follows_an_upload_through_the_pipeline(library, worker):
 def test_status_answers_while_redis_is_down(library, monkeypatch):
     pdf_id = new_pdf(library, pages=3)
     with TestClient(api.app) as c:
+
         def refused(*_, **__):
             raise redis_lib.ConnectionError("Connection refused")
-        monkeypatch.setattr(api.pipe.r, "xlen", refused)
+
+        monkeypatch.setattr(state.pipe.r, "xlen", refused)
         status = c.get("/status").json()
     assert status["redis"] == {"ok": False, "error": "ConnectionError: Connection refused"}
     assert "stream" not in status and status["documents"]["processing"][0]["id"] == pdf_id
@@ -173,10 +183,11 @@ def test_reconciler_survives_rq_failing_to_delete_an_abandoned_job(library, monk
 
         def execution_not_found(job, *_, **__):
             raise ValueError(f"Execution for {job.id} not found in Redis")
+
         monkeypatch.setattr(Job, "delete", execution_not_found)
         worker.convert = fake_blocks
-        api.pipe.scheduler.reconcile()
-        assert api.pipe.scheduler.queue.count == 2
+        state.pipe.scheduler.reconcile()
+        assert state.pipe.scheduler.queue.count == 2
         worker.drain()
     assert pdf_state(library, a)[0]["done"] == 2 and pdf_state(library, b)[0]["done"] == 2
 
@@ -192,16 +203,25 @@ def test_an_upload_becomes_searchable_through_the_worker(worker):
         assert res["unindexed"] == [] and res["results"][0]["page"] == 11
         assert any(t.startswith("title: notes | text: ") for t in EMBEDDED)
         embedded = len(EMBEDDED)
-        api.pipe.scheduler.reconcile()  # indexed: nothing is queued again
-        assert api.pipe.scheduler.queue.count == 0 and len(EMBEDDED) == embedded
+        state.pipe.scheduler.reconcile()  # indexed: nothing is queued again
+        assert state.pipe.scheduler.queue.count == 0 and len(EMBEDDED) == embedded
 
 
 def test_vectors_from_another_model_are_not_saved(library, redis):
     pdf_id = new_pdf(library, pages=1)
     with TestClient(api.app) as c:
-        redis.xadd(STREAM, {"v": "1", "type": "embeddings", "pdf_id": pdf_id, "model": "some/other-model",
-                            "hashes": json.dumps(["h"]), "vecs": bytes(4 * retrieval.DIM)})
-        api.pipe.results.consume()
+        redis.xadd(
+            STREAM,
+            {
+                "v": "1",
+                "type": "embeddings",
+                "pdf_id": pdf_id,
+                "model": "some/other-model",
+                "hashes": json.dumps(["h"]),
+                "vecs": bytes(4 * retrieval.DIM),
+            },
+        )
+        state.pipe.results.consume()
         assert pending(redis) == 0
         with closing(library.connect()) as con:
             assert con.execute("SELECT count(*) FROM chunks").fetchone()[0] == 0
@@ -222,7 +242,9 @@ def test_search_uses_the_query_worker_and_falls_back_to_keywords(library, redis,
         # worker installs signal handlers, so it has to run on the main thread.)
         redis.delete(query_queue.key)  # the first search's job, expired unanswered
         out = {}
-        search = threading.Thread(target=lambda: out.update(c.get(f"/projects/{p}/search", params={"q": "participants"}).json()))
+        search = threading.Thread(
+            target=lambda: out.update(c.get(f"/projects/{p}/search", params={"q": "participants"}).json())
+        )
         search.start()
         while not query_queue.count:
             pass
@@ -244,7 +266,9 @@ def test_search_reranks_through_the_rerank_worker_or_keeps_its_order(library, re
 
         redis.delete(rerank_queue.key)  # that search's job, expired unanswered
         out = {}
-        search = threading.Thread(target=lambda: out.update(c.get(f"/projects/{p}/search", params={"q": "participants rated"}).json()))
+        search = threading.Thread(
+            target=lambda: out.update(c.get(f"/projects/{p}/search", params={"q": "participants rated"}).json())
+        )
         search.start()
         while not rerank_queue.count:
             pass

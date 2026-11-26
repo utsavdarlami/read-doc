@@ -17,7 +17,9 @@ export function blockAt(blocks: Block[], x: number, y: number) {
 
 /** The annotation drawn under point (x, y) on `page`; the topmost (latest) wins. */
 export function annotationAt(annotations: Annotation[], page: number, x: number, y: number) {
-  return annotations.findLast(a => a.anchors.some(an => an.page === page && an.rects.some(r => contains(r, x, y, 0.002))))
+  return annotations.findLast(a =>
+    a.anchors.some(an => an.page === page && an.rects.some(r => contains(r, x, y, 0.002))),
+  )
 }
 
 /** Joins the pieces of each line (pdf.js puts every run of text in its own span) into one rect per line. */
@@ -25,11 +27,17 @@ function mergeLines(rects: DOMRect[]) {
   const lines: { left: number; top: number; right: number; bottom: number }[] = []
   for (const r of [...rects].sort((a, b) => a.top - b.top || a.left - b.left)) {
     const h = r.bottom - r.top
-    const line = lines.find(l => Math.abs((l.top + l.bottom) / 2 - (r.top + r.bottom) / 2) < h / 2
-      && r.left <= l.right + h && r.right >= l.left - h)
+    const line = lines.find(
+      l =>
+        Math.abs((l.top + l.bottom) / 2 - (r.top + r.bottom) / 2) < h / 2 &&
+        r.left <= l.right + h &&
+        r.right >= l.left - h,
+    )
     if (line) {
-      line.left = Math.min(line.left, r.left); line.right = Math.max(line.right, r.right)
-      line.top = Math.min(line.top, r.top); line.bottom = Math.max(line.bottom, r.bottom)
+      line.left = Math.min(line.left, r.left)
+      line.right = Math.max(line.right, r.right)
+      line.top = Math.min(line.top, r.top)
+      line.bottom = Math.max(line.bottom, r.bottom)
     } else lines.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })
   }
   return lines
@@ -67,14 +75,19 @@ export function textSelection(range: Range, reader: HTMLElement, byPage: Map<num
   const pages = [...reader.querySelectorAll<HTMLElement>('.page')].map(el => ({ el, box: el.getBoundingClientRect() }))
   const rects: { page: number; rect: Rect }[] = []
   for (const r of mergeLines(all.filter(r => r.height < lineH * 2.5))) {
-    const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2
+    const cx = (r.left + r.right) / 2,
+      cy = (r.top + r.bottom) / 2
     const hit = pages.find(({ box }) => cx >= box.left && cx <= box.right && cy >= box.top && cy <= box.bottom)
     if (!hit) continue
     const { box } = hit
     rects.push({
       page: Number(hit.el.dataset.page),
-      rect: [round((r.left - box.left) / box.width), round((r.top - box.top) / box.height),
-        round((r.right - box.left) / box.width), round((r.bottom - box.top) / box.height)],
+      rect: [
+        round((r.left - box.left) / box.width),
+        round((r.top - box.top) / box.height),
+        round((r.right - box.left) / box.width),
+        round((r.bottom - box.top) / box.height),
+      ],
     })
   }
   if (!rects.length) return
