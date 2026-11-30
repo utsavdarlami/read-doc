@@ -242,6 +242,18 @@
 .zoom button:hover {
   background: var(--hover);
 }
+/* The page readout, divided from the zoom buttons. */
+.zoom .pageCount {
+  min-width: 0;
+  padding: 0 10px 0 7px;
+  margin-right: 2px;
+  border-right: 1px solid var(--border);
+  white-space: nowrap;
+}
+.zoom .pageTotal {
+  min-width: 0;
+  color: var(--muted);
+}
 /* Floating cards centre on the paper, not under the notes. */
 .app.withNotes .floating {
   right: var(--notes-w);

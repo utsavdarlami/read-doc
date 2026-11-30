@@ -15,10 +15,12 @@ type Props = {
   onCloseBlock: () => void
   /** The zoom control, while a document is drawn. */
   zoom?: { scale: number; step: (dir: 1 | -1) => void }
+  /** The page being read and the document's page count, shown beside zoom. */
+  page?: { current: number; total: number }
 }
 
 /** Cards floating over the bottom of the paper: notices, segmentation progress, the selected block, and zoom. */
-export function FloatingBar({ notice, onDismiss, open, onRetrySegment, block, onCloseBlock, zoom }: Props) {
+export function FloatingBar({ notice, onDismiss, open, onRetrySegment, block, onCloseBlock, zoom, page }: Props) {
   return (
     <div className="floating">
       {notice && (
@@ -56,6 +58,12 @@ export function FloatingBar({ notice, onDismiss, open, onRetrySegment, block, on
       {block && <RefCard key={block.id} block={block} onClose={onCloseBlock} />}
       {zoom && (
         <div className="zoom">
+          {page && (
+            <span className="pageCount" aria-label={`Page ${page.current} of ${page.total}`}>
+              {page.current}
+              <span className="pageTotal"> / {page.total}</span>
+            </span>
+          )}
           <button onClick={() => zoom.step(-1)} aria-label="Zoom out">
             −
           </button>

@@ -24,6 +24,7 @@ import { Pages, Reader, type PageHandlers } from './features/reader/Reader'
 import { readerMessage } from './features/reader/readerMessage'
 import { useAnnotations } from './features/reader/useAnnotations'
 import { useBlockLinks } from './features/reader/useBlockLinks'
+import { useCurrentPage } from './features/reader/useCurrentPage'
 import { useDocument } from './features/reader/useDocument'
 import { useSelection } from './features/reader/useSelection'
 import { AppDialogs, type Dialog, type DialogActions } from './shell/AppDialogs'
@@ -57,6 +58,7 @@ export default function App() {
   const reading = useDocument(open, openKey, docs.replace, notices)
   const selection = useSelection(readerRef, reading.byPage, openKey)
   const marks = useAnnotations(open?.id, openKey, readerRef, notices)
+  const pageNo = useCurrentPage(readerRef, reading.doc)
   const ask = useAsk(projectId)
   const current = useLatest({ projectId, openId }) // read when an upload finishes
   const uploads = useUploads((pdf, pid) => {
@@ -374,6 +376,7 @@ export default function App() {
         block={selection.picked.at(-1)}
         onCloseBlock={selection.clear}
         zoom={reading.doc ? { scale, step: zoom } : undefined}
+        page={reading.doc ? { current: pageNo, total: reading.doc.numPages } : undefined}
       />
     </div>
   )
