@@ -378,6 +378,11 @@ def test_search_ranks_by_meaning_and_keyword_and_cites_blocks(library):
         assert c.get(f"/projects/{p}/search", params={"q": 'H1 "AND" (NEAR* -'}).status_code == 200
         assert c.get(f"/projects/{p}/search", params={"q": ""}).status_code == 422
         assert c.get("/projects/999/search", params={"q": "x"}).status_code == 404
+        # POST takes the same fields in the body (the question stays out of the access log).
+        posted = c.post(f"/projects/{p}/search", json={"q": "participants", "pdf_id": b}).json()["results"]
+        assert posted == only
+        assert c.post(f"/projects/{p}/search", json={"q": ""}).status_code == 422
+        assert c.post(f"/projects/{p}/search", json={"q": "x", "limit": 0}).status_code == 422
 
         # Indexing again embeds only text that changed; deleting a PDF drops its chunks.
         with closing(library.connect()) as con:

@@ -76,7 +76,7 @@ done
 
 Open **http://localhost:8080**. From your other devices, over Tailscale only: `sudo tailscale serve --bg --http 8080 http://127.0.0.1:8080` once (and `--http 9181 http://127.0.0.1:9181` for the job dashboard), then `http://<your-machine>:8080`. Every port is published on 127.0.0.1 only: Docker skips the host firewall, so `0.0.0.0` would reach the LAN, and over IPv6 possibly the internet. Everything starts with the machine and restarts if it crashes; the workers need `loginctl enable-linger` to start at boot without logging in.
 
-- **Four containers.** `redis` holds the job queues and the results stream; `backend` runs the API (a small image: no models); `web` serves the built app and forwards `/api/*` to the backend, so the app needs only one port; `rq-dashboard` shows the queues (below).
+- **Five containers.** `redis` holds the job queues and the results stream; `backend` runs the API (a small image: no models); `web` serves the built app and forwards `/api/*` to the backend and `/mcp` to `mcp`, so the app needs only one port; `mcp` is the MCP server over HTTP (see Ask Claude about your documents); `rq-dashboard` shows the queues (below).
 - **Three workers on the host.** `worker/` has its own environment with docling, the embedder, the reranker and CUDA PyTorch. The workers read PDFs from `backend/data/pdfs/` and send results through Redis; only the backend writes the database. The unit files assume the repo is at `~/Desktop/homeServer/apps/paper-reader`; edit their paths if not. Logs: `journalctl --user -u document-reader-gpu -f` (or `-query`, `-rerank`). On a 6 GB GPU the GPU worker (up to ~3 GB after embedding) and the rerank worker (~1 GB) share it.
 - **Your data stays where it was.** The library is `backend/data/`, shared with a local run, and the workers keep their models in `~/.cache/huggingface`. Don't run both at once: stop one before starting the other.
 - **The MCP server still works.** The backend is also published on `localhost:8000`, as before. Redis is on `localhost:6379`, never on the network.
@@ -149,7 +149,18 @@ Claude cites the passages it relies on by their block ids (like `[7:5:3]`), so y
 claude mcp add document-reader -- uv run /path/to/paper-reader/backend/app/mcp_server.py
 ```
 
-What Claude can do with it: `list_documents`, `outline`, `read`, `get_blocks`, `search` and `notes` to read; `annotate`, `edit_annotation` and `delete_annotation` to write.
+**From another device, by URL (nothing to install):** with Docker, the `mcp` service serves it over HTTP at `/mcp` on the app's own address. Set `MCP_HOST` in `.env` to the name your devices use for the app (behind a reverse proxy, its host name), then:
+
+```bash
+claude mcp add --transport http document-reader https://<app address>/mcp
+```
+
+This works for Claude Code and the Agent SDK. Claude Desktop's and claude.ai's custom connectors connect from Anthropic's servers, so they can't reach an address that is only on your private network.
+
+What Claude can do with it:
+- **Read:** `list_documents`, `outline`, `read`, `get_blocks`.
+- **Find:** `search` (meaning and keyword, reranked, with a relevance score; weak matches left out), `similar` (passages that make the same point as given blocks, in other documents by default), `notes` (your highlights and notes, filtered by colour or words) and `chats` (the questions you asked in the Ask panel, with what they found).
+- **Write:** `annotate`, `edit_annotation` and `delete_annotation`.
 
 ## Using it from other devices
 
@@ -168,7 +179,8 @@ The app works from any device that can reach your machine, e.g. over [Tailscale]
 | `RERANK_DEVICE` | rerank worker | automatic | Force the reranker onto `cpu` or `cuda` |
 | `VITE_API_URL` | frontend | port 8000 on the same host | Where the app finds the backend |
 | `VITE_ALLOWED_HOSTS` | frontend | none | Extra hostnames the dev server answers to |
-| `DOCUMENT_READER_API` | MCP server | `http://localhost:8000` | Where the MCP server finds the backend |
+| `DOCUMENT_READER_API` | MCP server | `http://localhost:8000` | Where the MCP server finds the backend (from another device: the app's address plus `/api`) |
+| `MCP_HOST` | `mcp` service | `localhost` | The host name agents use to reach `/mcp`; requests naming any other host are refused |
 
 ## For developers
 
@@ -224,7 +236,7 @@ Style: `uvx ruff check --fix && uvx ruff format` for Python (settings in `ruff.t
 `npm run lint` in `frontend/` (Prettier, oxlint). The UI follows `ui_design_guide.md`; Python follows
 `code_writing_tips.md`.
 
-Main API routes: `GET/POST /projects`, `GET/POST /projects/{id}/pdfs`, `GET /projects/{id}/search?q=`, `GET /projects/{id}/sessions` (Ask chats), `GET /sessions/{id}/asks`, `PATCH/DELETE /sessions/{id}`, `POST /projects/{id}/asks` (ask and save), `POST /asks/{id}/rerun`, `GET /pdfs/{id}/blocks`, `GET /pdfs/{id}/file`, `GET/POST /pdfs/{id}/annotations`, `PATCH/DELETE /annotations/{id}`. Interactive docs are at http://localhost:8000/docs while the backend runs.
+Main API routes: `GET/POST /projects`, `GET/POST /projects/{id}/pdfs`, `GET /projects/{id}/search?q=` (or `POST` with the question in the body), `GET /projects/{id}/sessions` (Ask chats), `GET /sessions/{id}/asks`, `PATCH/DELETE /sessions/{id}`, `POST /projects/{id}/asks` (ask and save), `POST /asks/{id}/rerun`, `GET /pdfs/{id}/blocks`, `GET /pdfs/{id}/file`, `GET/POST /pdfs/{id}/annotations`, `PATCH/DELETE /annotations/{id}`. Interactive docs are at http://localhost:8000/docs while the backend runs.
 
 Run the tests with `cd backend && uv run pytest` and `cd worker && uv run pytest` (Redis is faked; nothing needs to be running).
 

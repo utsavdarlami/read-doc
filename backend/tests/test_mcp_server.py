@@ -2,7 +2,9 @@
 
 import asyncio
 
+import numpy as np
 import pytest
+from conftest import InlinePipeline
 from fastapi.testclient import TestClient
 from mcp.server.mcpserver.exceptions import ToolError
 from test_app import block, seed
@@ -75,7 +77,8 @@ def test_get_blocks_with_context(lib):
 def test_search_and_notes(lib):
     p, d = lib
     out = tools.search("participants layouts", p)
-    assert out.startswith(f"#1 Vistribute.pdf (doc {d}), p2, blocks {d}:2:0, {d}:2:1, {d}:2:2")
+    assert out.startswith(f"#1 Vistribute.pdf (doc {d}), p2, blocks {d}:2:0, {d}:2:1, {d}:2:2\nsection: Study\n")
+    assert "Not reranked" in out  # no rerank worker in tests unless one is patched in
     with pytest.raises(ToolError, match="no such project"):
         tools.search("x", 999)
     expected = (
@@ -83,8 +86,57 @@ def test_search_and_notes(lib):
     )
     assert tools.notes(project_id=p) == expected == tools.notes(doc_id=d, color="green", with_text_only=True)
     assert tools.notes(doc_id=d, color="pink") == "No matching notes."
+    assert tools.notes(project_id=p, contains="KEY") == expected == tools.notes(doc_id=d, contains="distribute")
+    assert tools.notes(project_id=p, contains="tablets") == "No matching notes."
     with pytest.raises(ToolError):
         tools.notes()
+
+
+def test_search_shows_relevance(lib, monkeypatch):
+    p, _ = lib
+    monkeypatch.setattr(
+        InlinePipeline,
+        "rerank",
+        lambda self, q, passages: np.array([0.8 if "layouts" in t else 0.1 for t in passages], np.float32),
+    )
+    out = tools.search("participants layouts", p)
+    assert out.splitlines()[0].endswith(", relevance 0.80")
+    assert "1 weaker match(es) scored below 0.5" in out and "Not reranked" not in out
+
+
+def test_similar_leaves_out_the_blocks_given(lib):
+    _, d = lib
+    _, e = seed(
+        state.library,
+        "Vis",
+        "Other.pdf",
+        [block("P:1:0", "section_header", "Method"), block("P:1:1", "text", "Participants arranged layouts.")],
+    )
+    out = tools.similar([f"{d}:2:1"])
+    assert out.startswith(f"#1 Other.pdf (doc {e}), p1, blocks {e}:1:0, {e}:1:1")
+    assert f"(doc {d})" not in out  # scope "others": not the same document
+    assert f"(doc {d})" in tools.similar([f"{e}:1:1"], scope="project")
+    assert f"{d}:2:1" not in tools.similar([f"{d}:2:1"], scope="document")
+    for bad in ([], [f"{d}:2:1", f"{e}:1:1"], [f"{d}:9:9"], ["nonsense"]):
+        with pytest.raises(ToolError):
+            tools.similar(bad)
+    with pytest.raises(ToolError, match="scope"):
+        tools.similar([f"{d}:2:1"], scope="everywhere")
+
+
+def test_chats_list_and_read(lib):
+    p, d = lib
+    assert tools.chats(p) == "No chats in this project."
+    asked = tools.client.post(f"/projects/{p}/asks", json={"q": "participants layouts", "pdf_id": d}).json()
+    chat = asked["session_id"]
+    assert tools.chats(p).startswith(f"chat {chat}: participants layouts (1 question, last ")
+    out = tools.chats(p, chat)
+    assert out.startswith(f"Q: participants layouts  (in Vistribute.pdf (doc {d}), searched ")
+    assert f"#1 Vistribute.pdf (doc {d}), p2" in out and "section: Study" in out
+    with pytest.raises(ToolError, match="not in project"):
+        tools.chats(999, chat)
+    with pytest.raises(ToolError):
+        tools.chats(p, "no-such-chat")
 
 
 def test_annotate_edit_and_delete(lib):
@@ -119,7 +171,10 @@ def test_tools_are_registered(lib):
     _, d = lib
     listed = {t.name: t for t in asyncio.run(tools.server.list_tools())}
     writes = {"annotate", "edit_annotation", "delete_annotation"}
-    assert set(listed) == {"list_documents", "outline", "read", "get_blocks", "search", "notes"} | writes
+    assert (
+        set(listed)
+        == {"list_documents", "outline", "read", "get_blocks", "search", "similar", "chats", "notes"} | writes
+    )
     assert all(t.annotations.read_only_hint == (n not in writes) for n, t in listed.items())
     assert listed["delete_annotation"].annotations.destructive_hint
     result = asyncio.run(tools.server.call_tool("outline", {"doc_id": d}))

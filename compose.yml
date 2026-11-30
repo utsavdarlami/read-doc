@@ -60,10 +60,29 @@ services:
     ports:
       - "127.0.0.1:9181:9181"   # loopback only: it can delete and requeue jobs, and has no login
 
+  # The MCP server over HTTP, so agents on other devices connect by URL (https://<reader host>/mcp, through web's
+  # Caddy) with nothing installed. It calls the backend like any client. No port of its own: only web reaches it.
+  mcp:
+    build:
+      context: ./backend/app
+      dockerfile_inline: |
+        FROM python:3.12-slim
+        RUN pip install --no-cache-dir mcp==2.3.0 httpx==0.28.1 uvicorn==0.54.0
+        COPY mcp_server.py /app/
+    restart: unless-stopped
+    depends_on:
+      backend: { condition: service_healthy }
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      DOCUMENT_READER_API: http://backend:8000
+      PYTHONUNBUFFERED: "1"
+    # MCP_HOST: the name clients use (the reader's ingress host, in .env); requests naming any other host are refused.
+    command: ["python", "/app/mcp_server.py", "--http", "--host", "0.0.0.0", "--allow-host", "${MCP_HOST:-localhost}"]
+
   web:
     build: ./frontend
     restart: unless-stopped
-    depends_on: [backend]
+    depends_on: [backend, mcp]
     ports:
       - "127.0.0.1:8080:80"   # loopback only; the tailnet reaches it via `tailscale serve` (README). Never 0.0.0.0:
                               # Docker skips firewalld, and this machine has a public IPv6 address.

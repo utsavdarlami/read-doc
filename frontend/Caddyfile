@@ -5,6 +5,13 @@
 		reverse_proxy backend:8000
 	}
 
+	# The MCP server (compose service mcp), path kept: it serves /mcp. flush_interval -1 streams its events as sent.
+	handle /mcp* {
+		reverse_proxy mcp:8765 {
+			flush_interval -1
+		}
+	}
+
 	handle {
 		root * /srv
 		encode gzip zstd

@@ -12,8 +12,9 @@ source of truth, and turns its JSON into compact text: one line per block, led b
     uv run backend/app/mcp_server.py --http --host 0.0.0.0 --allow-host my-pc
                                                       # HTTP at http://my-pc:8765/mcp, for agents on other machines
 
-Only mcp and httpx are needed (declared above), so `uv run` sets it up on any machine, e.g. a laptop reaching the
-backend on another PC: DOCUMENT_READER_API=http://that-pc:8000.
+The `mcp` service in compose.yml runs it the second way, reached at https://<reader host>/mcp through the app's
+Caddy, so other devices connect by URL with nothing installed. Only mcp and httpx are needed (declared above), so
+`uv run` also sets up stdio on any machine, e.g. a laptop: DOCUMENT_READER_API=https://<reader host>/api.
 """
 
 import logging
@@ -41,9 +42,11 @@ server = MCPServer(
         "Read and search the user's document library (research papers, financial documents and other PDFs, segmented into blocks by "
         "docling). Every block has a stable id 'doc:page:index'; cite the ids of the blocks you rely on, e.g. "
         "[6:3:2], so the user can jump to them. Start with list_documents, use search to find passages by "
-        "meaning or keyword, outline and read to go through a document, get_blocks for exact text around a "
-        "citation, and notes for what the user highlighted and wrote. annotate highlights whole blocks with an "
-        "optional note; edit_annotation and delete_annotation change one by the id notes shows."
+        "meaning or keyword (reranked, with a relevance score), similar for passages that say what given blocks "
+        "say, outline and read to go through a document, get_blocks for exact text around a citation, notes for "
+        "what the user highlighted and wrote, and chats for the questions the user asked in the reader's Ask "
+        "panel. annotate highlights whole blocks with an optional note; edit_annotation and delete_annotation "
+        "change one by the id notes shows."
     ),
 )
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
@@ -51,6 +54,9 @@ WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempoten
 DESTRUCTIVE = ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False)
 COLORS, KINDS = ("yellow", "green", "blue", "pink"), ("highlight", "underline")
 QUOTE_MAX = 2000  # the API's limit on an annotation's quote
+QUERY_MAX = 2000  # the API's limit on a search query
+SEARCH_MAX = 50  # the API's limit on results per search
+PREVIEW = 300  # characters of a passage shown when listing a saved chat
 
 
 def call(method: str, path: str, params: dict | None = None, body: dict | None = None) -> Any:
@@ -187,40 +193,134 @@ def get_blocks(block_ids: list[str], context: int = 0) -> str:
     return "\n".join(out)
 
 
-@server.tool(annotations=READ_ONLY)
-def search(query: str, project_id: int, doc_id: int | None = None, limit: int = 6) -> str:
-    """Find passages by meaning and by keyword across a project (or one document of it). Each result is a paragraph
-    (led by its section's heading path) with its document, page and the block ids it is made of; cite those ids."""
-    res = get(f"/projects/{project_id}/search", q=query, pdf_id=doc_id, limit=limit)
+def passage(n: int, r: dict, chars: int | None = None) -> str:
+    """`#1 name (doc 6), p3, blocks 6:3:2, 6:3:3, relevance 0.91` then the heading path and the text."""
+    score = f", relevance {r['relevance']:.2f}" if r.get("relevance") is not None else ""
+    head = f"#{n} {r['pdf_name']} (doc {r['pdf_id']}), p{r['page']}, blocks {', '.join(r['block_ids'])}{score}"
+    body = r["body"] if chars is None or len(r["body"]) <= chars else r["body"][:chars].rstrip() + " …"
+    return "\n".join([head, *([f"section: {r['heading']}"] if r.get("heading") else []), body])
+
+
+def caveats(res: dict) -> list[str]:
+    """What the agent should know about how a search went: weaker ranking, dropped matches, unsearchable docs."""
     out = []
-    for n, r in enumerate(res["results"], 1):
-        out.append(
-            f"#{n} {r['pdf_name']} (doc {r['pdf_id']}), p{r['page']}, blocks {', '.join(r['block_ids'])}\n{r['text']}"
-        )
     if not res.get("semantic", True):
         out.append(
             "(Keyword matches only: the search model isn't available right now, so passages that say the same "
             "thing in other words were missed. Try again shortly, or search with the exact terms.)"
         )
+    elif not res.get("reranked", True):
+        out.append("(Not reranked: the reranker didn't answer in time, so the order is rougher and has no scores.)")
     if res.get("weak"):
         out.append(
             f"({res['weak']} weaker match(es) scored below {res['min_relevance']} and were left out; rephrase or "
             "read around the results to find more.)"
         )
-    if res["unindexed"]:
+    if res.get("unindexed"):
         out.append(
             f"(Not searchable yet: doc {', '.join(map(str, res['unindexed']))}, still segmenting, indexing or failed.)"
         )
-    return "\n\n".join(out) or "No matches."
+    return out
+
+
+def find(project_id: int, query: str, doc_id: int | None, limit: int) -> dict:
+    """The backend's search: meaning + keyword, fused, the best reranked and weak ones dropped. The query goes in
+    a POST body, so it stays out of the access log."""
+    return call("POST", f"/projects/{project_id}/search", body={"q": query, "pdf_id": doc_id, "limit": limit})
+
+
+@server.tool(annotations=READ_ONLY)
+def search(query: str, project_id: int, doc_id: int | None = None, limit: int = 6) -> str:
+    """Find passages by meaning and by keyword across a project (or one document of it). The best candidates are
+    reranked by a model that reads the question with each passage; each result shows that relevance (0..1, best
+    first) and passages judged too weak are left out. Each result is a paragraph with its document, page, section
+    heading path and the block ids it is made of; cite those ids."""
+    res = find(project_id, query, doc_id, max(1, min(limit, SEARCH_MAX)))
+    out = [passage(n, r) for n, r in enumerate(res["results"], 1)]
+    return "\n\n".join(out + caveats(res)) or "No matches."
+
+
+@server.tool(annotations=READ_ONLY)
+def similar(block_ids: list[str], scope: str = "others", limit: int = 6) -> str:
+    """Passages that say what the given blocks say (same claim, method or finding), found with the blocks' own text
+    as the query and reranked. Use it to compare papers or to find where else a point is made. block_ids from one
+    document, e.g. a search result's. scope: "others" (other documents of the project, default), "project" (every
+    document) or "document" (the same one). The given blocks themselves are never returned."""
+    if scope not in ("others", "project", "document"):
+        raise ToolError('scope must be "others", "project" or "document".')
+    if not block_ids:
+        raise ToolError("Give at least one block id.")
+    docs = {bid.split(":")[0] for bid in block_ids}
+    if len(docs) > 1:
+        raise ToolError("All block ids must be from one document.")
+    try:
+        doc_id = int(docs.pop())
+    except ValueError:
+        raise ToolError("Bad block id; ids look like '6:3:2'.") from None
+    pdf, blocks = doc_and_blocks(doc_id)
+    by_id = {b["id"]: b for b in blocks}
+    missing = [bid for bid in block_ids if bid not in by_id]
+    if missing:
+        raise ToolError(f"No such block(s) in doc {doc_id}: {', '.join(missing)}.")
+    query = " ".join(by_id[bid]["text"].strip() for bid in block_ids).strip()[:QUERY_MAX]
+    if not query:
+        raise ToolError("Those blocks have no text to compare (tables and figures have none yet).")
+    # Ask for extra: the blocks' own passage, and in scope "others" their whole document, are filtered out after.
+    res = find(pdf["project_id"], query, doc_id if scope == "document" else None, SEARCH_MAX)
+    given = set(block_ids)
+    results = [
+        r for r in res["results"] if not given & set(r["block_ids"]) and (scope != "others" or r["pdf_id"] != doc_id)
+    ][:limit]
+    out = [passage(n, r) for n, r in enumerate(results, 1)]
+    return "\n\n".join(out + caveats(res)) or "Nothing similar found."
+
+
+@server.tool(annotations=READ_ONLY)
+def chats(project_id: int, chat_id: str | None = None) -> str:
+    """The questions the user asked in the reader's Ask panel, grouped into chats. Without chat_id, the project's
+    chats, most recently active first (id, title, number of questions). With chat_id, that chat's questions oldest
+    first, each with the passages search found when it was asked (shortened; get_blocks gives the full text).
+    Useful to see what the user is researching or has already looked up."""
+    if chat_id is None:
+        sessions = get(f"/projects/{project_id}/sessions")
+        return (
+            "\n".join(
+                f"chat {c['id']}: {c['title']} ({c['asks']} question{'s' if c['asks'] != 1 else ''}, last {c['active']})"
+                for c in sessions
+            )
+            or "No chats in this project."
+        )
+    asks = get(f"/sessions/{chat_id}/asks")
+    if asks and asks[0]["project_id"] != project_id:
+        raise ToolError(f"Chat {chat_id} is not in project {project_id}.")
+    out = []
+    for a in asks:
+        where = f"in {a['pdf_name']} (doc {a['pdf_id']})" if a["pdf_id"] is not None else "in the whole project"
+        found = [r for r in a["result"]["results"] if not r.get("gone")]
+        out.append(
+            "\n".join(
+                [
+                    f"Q: {a['q']}  ({where}, searched {a['searched']})",
+                    *[passage(n, r, PREVIEW) for n, r in enumerate(found, 1)],
+                    *([] if found else ["(no passages)"]),
+                ]
+            )
+        )
+    return "\n\n".join(out) or "This chat has no questions."
 
 
 @server.tool(annotations=READ_ONLY)
 def notes(
-    project_id: int | None = None, doc_id: int | None = None, color: str | None = None, with_text_only: bool = False
+    project_id: int | None = None,
+    doc_id: int | None = None,
+    color: str | None = None,
+    with_text_only: bool = False,
+    contains: str | None = None,
 ) -> str:
     """The user's highlights, underlines and notes, in reading order, with the quoted text and the block ids they
     sit on. Give project_id (every document in it) or doc_id. color: yellow, green, blue or pink. with_text_only:
-    only annotations where the user wrote a note."""
+    only annotations where the user wrote a note. contains: only those whose note or quote has this text (any
+    case); notes aren't in search, so this is how to find one by its words."""
     if (project_id is None) == (doc_id is None):
         raise ToolError("Give exactly one of project_id or doc_id.")
     docs = (
@@ -228,12 +328,15 @@ def notes(
         if project_id is not None
         else [get(f"/pdfs/{doc_id}/blocks", after_page=10**9)["pdf"]]
     )
+    needle = contains.casefold().strip() if contains else ""
     out = []
     for d in docs:
         items = [
             a
             for a in get(f"/pdfs/{d['id']}/annotations")
-            if (color is None or a["color"] == color) and (not with_text_only or a["note"].strip())
+            if (color is None or a["color"] == color)
+            and (not with_text_only or a["note"].strip())
+            and (not needle or needle in f"{a['note']}\n{a['quote']}".casefold())
         ]
         out += [describe(a, f"{d['name']} (doc {d['id']}), ") for a in items]
     return "\n".join(out) or "No matching notes."
@@ -333,7 +436,8 @@ if __name__ == "__main__":
                 ["localhost", "127.0.0.1", *([args.host] if args.host != "0.0.0.0" else []), *args.allow_host]
             )
         )
-        security = TransportSecuritySettings(allowed_hosts=[f"{n}:*" for n in names])
+        # Bare names too: behind a proxy on port 443 the Host header carries no port.
+        security = TransportSecuritySettings(allowed_hosts=[*names, *(f"{n}:*" for n in names)])
         app = server.streamable_http_app(transport_security=security, host=args.host)
         log.info("Document Reader MCP: serving at %s", ", ".join(f"http://{n}:{args.port}/mcp" for n in names))
         # uvicorn's own log at info: "running on", then one line per request. A connected agent holds a stream

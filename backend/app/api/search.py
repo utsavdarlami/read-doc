@@ -4,6 +4,7 @@ app.api.chats, which saves what it finds."""
 from typing import Annotated
 
 from fastapi import APIRouter, Query
+from pydantic import BaseModel, Field
 
 from app import state
 from app.api.deps import Con, get_project
@@ -13,6 +14,13 @@ router = APIRouter(tags=["search"])
 
 QUERY_MAX = 2000  # characters
 LIMIT_MAX = 50
+
+
+class SearchBody(BaseModel):
+    q: str = Field(min_length=1, max_length=QUERY_MAX)
+    pdf_id: int | None = None
+    limit: int = Field(10, ge=1, le=LIMIT_MAX)
+    rerank: bool = True
 
 
 @router.get("/projects/{project_id}/search")
@@ -33,3 +41,10 @@ def search(
     (still segmenting or indexing, failed, or without text)."""
     get_project(con, project_id)
     return find_passages(con, state.pipe, project_id, q, pdf_id=pdf_id, limit=limit, rerank=rerank)
+
+
+@router.post("/projects/{project_id}/search")
+def search_post(project_id: int, con: Con, body: SearchBody):
+    """GET /search with the question in the body, so it stays out of the access log (the MCP server uses this)."""
+    get_project(con, project_id)
+    return find_passages(con, state.pipe, project_id, body.q, pdf_id=body.pdf_id, limit=body.limit, rerank=body.rerank)
