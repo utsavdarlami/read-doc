@@ -62,7 +62,7 @@ def test_to_blocks_keep_the_text_cells_of_a_block_made_of_several():
     blocks = jobs.to_blocks(fake_doc(range(3, 4)), pdf_id=7, pages=[page])
     assert "lines" not in blocks[0]
     assert blocks[1]["lines"] == [
-        {"text": "Order total:", "box": [0.0, 0.125, 0.5, 0.1875]},
+        {"text": "Order  total:", "box": [0.0, 0.125, 0.5, 0.1875]},  # docling's text: ends stripped only
         {"text": "$14.71", "box": [0.7, 0.2, 1.0, 0.25]},
     ]
     one = fake_page(3, para, [("P3", para)])  # one cell says no more than the block's own box
@@ -298,17 +298,17 @@ RECEIPT = {
         },
     },
 }
-ROWS = [  # as the API sends them (backend/app/extraction.py rows_payload)
-    {"text": "Walmart", "spans": [[0, 7, "9:1:0", None]], "table": None, "one_line": True},
+ROWS = [  # as the API sends them (backend/app/extraction.py rows_payload): [start, end, block, cell, line]
+    {"text": "Walmart", "spans": [[0, 7, "9:1:0", None, None]], "table": None, "one_line": True},
     {
         "text": "Name: Milk  Price: $3.00",
-        "spans": [[6, 10, "9:1:1", [1, 0]], [19, 24, "9:1:1", [1, 1]]],
+        "spans": [[6, 10, "9:1:1", [1, 0], None], [19, 24, "9:1:1", [1, 1], None]],
         "table": "9:1:1",
         "one_line": False,
     },
-    {
-        "text": "Total  $14.71",
-        "spans": [[0, 5, "9:1:2", None], [7, 13, "9:1:3", None]],
+    {  # one block docling built from two text cells: "Total" and "$14.71"
+        "text": "Total $14.71",
+        "spans": [[0, 5, "9:1:2", None, 0], [6, 12, "9:1:2", None, 1]],
         "table": None,
         "one_line": True,
     },
@@ -335,7 +335,9 @@ def test_extract_job_cites_blocks_and_cells_and_tags_the_run(monkeypatch):
     result = json.loads(entry["result"])
     assert list(result) == ["store", "total", "items"]  # the schema's order
     assert result["store"] == {"text": "Walmart", "confidence": 0.97, "source": [{"block": "9:1:0", "cell": None}]}
-    assert result["total"]["source"] == [{"block": "9:1:3", "cell": None}]
+    assert result["total"]["source"] == [
+        {"block": "9:1:2", "cell": None, "line": 1}
+    ]  # the text cell GLiNER's span is in
     assert result["items"] == [
         {
             "name": {"text": "Milk", "confidence": 0.9, "source": [{"block": "9:1:1", "cell": [1, 0]}]},

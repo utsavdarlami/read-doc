@@ -83,10 +83,17 @@ selected its whole table. Now:
 - The worker keeps where text sits inside a block: each table cell's `box`, and a block's `lines` [{text, box}]
   when docling built it from several text cells (lines; words read by OCR). From the assembled page's clusters,
   matched to items by box. Results grow ~50% (the W-2: 25 → 39 KB). `blocks.lines` is not sent to the reader.
-- The API serves each value with `places` [{page, box}] (`extraction.places`): the cell's box; else the part of the
-  block's lines spelling the value, narrowed within a line by its share of the characters (each word on its own
-  when the whole isn't there, e.g. a value joined from two blocks); else the whole block. Edits too, so "Use as"
-  and typed values point somewhere.
+- **No position is computed by us; every box comes from a package.** The rows the extractor reads take a block
+  with `lines` piece by piece (layout.py), as tables already were, so GLiNER's character span (its own output) lands
+  on docling's text cell, and the value cites it: `{block, cell}` for a table cell, `{block, line}` for a text cell.
+  The API serves `places` [{page, box}] (`extraction.places`) straight from docling's boxes: the cell's, the line's,
+  else the whole block. A value picked with "Use as" keeps pdf.js's selection rectangles (`places` saved with the
+  edit); a typed value points at its sources' blocks. Line text is docling's (`cell_text_lines`,
+  `normalize_extracted_text`), joined with spaces as docling joins it, so results are unchanged: on a copy, the W-2
+  gives the same 9, the brokerage statement its 2 fields and 3 accounts.
+- The finest box is what docling gives: a line of a digital PDF, a line read by OCR on a scan. A value inside a
+  longer line (the W-2's "PA" in "PITTSBURGH, PA 15260") fills that whole line; the block is outlined around it.
+  Word boxes exist in docling-parse for digital PDFs (`generate_parsed_pages`), not kept yet.
 - The page draws a `--target` (orange) highlight on top of everything, Blocks on or off, with a short flare, and
   outlines the block (or table) it came from in the same colour; the
   value in the panel is marked in the same colour. Click on the page or Esc clears it. No selection, no toolbar.

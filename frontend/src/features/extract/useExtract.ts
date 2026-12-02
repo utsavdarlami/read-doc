@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import * as api from '../../lib/api'
-import type { Extraction, ExtractSchema, JsonSchema, Source } from '../../lib/api'
+import type { Extraction, ExtractSchema, JsonSchema, NewValue } from '../../lib/api'
 import { store, stored } from '../../lib/storage'
 import { useLatest } from '../../hooks/useLatest'
 import { useResetOnChange } from '../../hooks/useResetOnChange'
@@ -130,7 +130,7 @@ export function useExtract(projectId: number | undefined, pdfId: number | undefi
   }
 
   /** Sets the user's value at `path` (null: back to the model's). Throws, so the editor can stay open. */
-  async function edit(path: string, value: { text: string; source: Source[] } | null) {
+  async function edit(path: string, value: NewValue | null) {
     if (!extraction) return
     const forPdf = pdfId
     const x = await api.editValue(extraction.id, path, value)

@@ -1,13 +1,15 @@
 import { call, json } from './client'
 import type { Rect } from './annotations'
 
-/** Where a value was read: a block, and in a table the cell [row, col]. */
-export type Source = { block: string; cell: [number, number] | null }
+/** Where a value was read: a block, and in a table the cell [row, col], or else the block's line (docling's cell). */
+export type Source = { block: string; cell: [number, number] | null; line?: number }
 /** Where a value is on a page: its table cell, the part of its block's lines holding it, or the whole block. */
 export type Place = { page: number; box: Rect }
 /** One extracted value: text as printed in the document. `confidence` (0..1) is the model's; an edit has none.
  * `places` come from the server, worked out from its sources each time it's served. */
 export type FieldValue = { text: string; confidence?: number; source: Source[]; places?: Place[] }
+/** A value the user sets: typed (cited to the model's sources), or picked in the page with its selection's places. */
+export type NewValue = { text: string; source: Source[]; places?: Place[] }
 
 /** A field of a schema, in JSON Schema. Tables are arrays of objects; their columns are text or numbers. */
 export type Prop = {
@@ -73,5 +75,5 @@ export const listExtractions = (pdfId: number, signal?: AbortSignal) =>
 export const runExtraction = (pdfId: number, schemaId: string) =>
   call<Extraction>(`/pdfs/${pdfId}/extractions`, json('POST', { schema_id: schemaId }))
 /** Sets the user's value for a field, or (null) goes back to the model's. */
-export const editValue = (id: string, path: string, value: { text: string; source: Source[] } | null) =>
+export const editValue = (id: string, path: string, value: NewValue | null) =>
   call<Extraction>(`/extractions/${id}/edits`, json('PATCH', { path, value }))

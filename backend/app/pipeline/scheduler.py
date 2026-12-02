@@ -119,7 +119,7 @@ class Scheduler:
             if extraction is None or extraction["status"] != "queued":
                 return
             schema = SchemaRepo(con).get(extraction["schema_id"])
-            payload = rows_payload(rows(BlockRepo(con).list(extraction["pdf_id"])))
+            payload = rows_payload(rows(BlockRepo(con).list(extraction["pdf_id"], lines=True)))
         run = extraction["run"]
         args = (extraction_id, run, extraction["pdf_id"], payload, schema["json"])
         try:

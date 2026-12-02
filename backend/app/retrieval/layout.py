@@ -7,6 +7,8 @@ docling's page headers and footers (chunking.SKIP); only the chunker also drops 
 - A tall block (a paragraph) is a row of its own, so paragraphs in two columns never merge.
 - A table is one row per table row, each cell prefixed by its column header when it has one:
   `Account Number: 111-111111  Ending Value: $103,351.18`.
+- A block docling built from several text cells (its `lines`: lines of text, or what OCR read) is read cell by cell,
+  joined by spaces as docling joins them, so a value found in it points at its cell's box, as a table value does.
 """
 
 from dataclasses import dataclass, field
@@ -21,19 +23,28 @@ SKIP_LABELS = SKIP | {"picture"}  # the chunker's page headers and footers, and 
 
 @dataclass
 class Row:
-    """One row of text, and where each piece came from: spans [(start, end, block id, (row, col) or None)]."""
+    """One row of text, and where each piece came from: spans [(start, end, block id, (row, col) or None, line or
+    None)], the last two a table cell and an index into the block's `lines`."""
 
     text: str = ""
     spans: list = field(default_factory=list)
     table: str | None = None  # the table block this row belongs to
     one_line: bool = False  # made only of short blocks: a line of a list or a form, not a paragraph
 
-    def add(self, piece: str, block_id: str, cell: tuple[int, int] | None = None, prefix: str = "") -> None:
-        """Append `piece` (after a gap, and `prefix` such as a column header), remembering where it came from."""
-        gap = GAP if self.text else ""
+    def add(
+        self,
+        piece: str,
+        block_id: str,
+        cell: tuple[int, int] | None = None,
+        prefix: str = "",
+        line: int | None = None,
+        gap: str = GAP,
+    ) -> None:
+        """Append `piece` (after `gap`, and `prefix` such as a column header), remembering where it came from."""
+        gap = gap if self.text else ""
         start = len(self.text) + len(gap) + len(prefix)
         self.text += gap + prefix + piece
-        self.spans.append((start, start + len(piece), block_id, cell))
+        self.spans.append((start, start + len(piece), block_id, cell, line))
 
 
 def _order(block: dict) -> int:
@@ -99,7 +110,11 @@ def _visual_lines(blocks: list[dict]) -> list[list[dict]]:
 def _line_row(line: list[dict]) -> Row:
     row = Row(one_line=all(_is_short(b) for b in line))
     for b in line:
-        row.add(" ".join(b["text"].split()), b["id"])
+        if b.get("lines"):
+            for i, ln in enumerate(b["lines"]):
+                row.add(" ".join(ln["text"].split()), b["id"], line=i, gap=" " if i else GAP)
+        else:
+            row.add(" ".join(b["text"].split()), b["id"])
     return row
 
 
@@ -113,7 +128,8 @@ def _page_rows(blocks: list[dict]) -> list[Row]:
 
 def rows(blocks: list[dict]) -> list[Row]:
     """The document as rows of text, in reading order. `blocks` as Document Reader stores them
-    ({id, page, label, text, box}, box in page fractions), with `cells` on tables (see parse.py)."""
+    ({id, page, label, text, box}, box in page fractions), with `cells` on tables and `lines` on blocks made of
+    several text cells (BlockRepo.list with lines=True)."""
     usable = [b for b in blocks if b["label"] not in SKIP_LABELS and (b["text"].strip() or b.get("cells"))]
     pages = sorted({b["page"] for b in usable})
     return [row for page in pages for row in _page_rows([b for b in usable if b["page"] == page])]
@@ -123,6 +139,6 @@ def as_text(doc_rows: list[Row]) -> tuple[str, list]:
     """The rows as one text, one per line, with their spans moved to document offsets."""
     text, spans = "", []
     for row in doc_rows:
-        spans += [(s + len(text), e + len(text), block, cell) for s, e, block, cell in row.spans]
+        spans += [(s + len(text), e + len(text), block, cell, line) for s, e, block, cell, line in row.spans]
         text += row.text + "\n"
     return text, spans

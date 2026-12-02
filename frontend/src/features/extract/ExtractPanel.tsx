@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Extraction, ExtractSchema, FieldValue, Pdf, Prop, Source } from '../../lib/api'
+import type { Extraction, ExtractSchema, FieldValue, NewValue, Pdf, Prop } from '../../lib/api'
 import { agoPhrase } from '../../lib/format'
 import { CloseIcon, CopyIcon, FieldsIcon, PencilIcon, RetryIcon } from '../../components/icons'
 import { ConfirmDialog } from '../../components/Dialogs'
@@ -27,7 +27,7 @@ type Props = {
 const NEW = '__new' // the picker's "New schema…" option
 const LONG_PAGES = 10 // past this, the panel says long documents aren't handled well yet
 
-type Edit = (path: string, value: { text: string; source: Source[] } | null) => Promise<void>
+type Edit = (path: string, value: NewValue | null) => Promise<void>
 
 /**
  * Extract: run a schema on the open document and see each value, with where it came from. Click a value to show it
@@ -432,7 +432,7 @@ function ValueEditor({
   name: string
   value?: FieldValue
   edited: boolean
-  onSave: (v: { text: string; source: Source[] } | null) => Promise<void>
+  onSave: (v: NewValue | null) => Promise<void>
   onClose: () => void
 }) {
   const [text, setText] = useState(value?.text ?? '')
@@ -441,7 +441,7 @@ function ValueEditor({
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => input.current?.select(), [])
 
-  async function save(v: { text: string; source: Source[] } | null) {
+  async function save(v: NewValue | null) {
     setBusy(true)
     setError(undefined)
     try {

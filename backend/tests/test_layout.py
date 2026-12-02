@@ -21,7 +21,23 @@ def test_short_blocks_on_one_line_join_left_to_right():
     )
     assert [r.text for r in out] == ["Order total:  $14.71", "Thank you"]
     assert out[0].one_line
-    assert out[0].spans == [(0, 12, "D:1:0", None), (14, 20, "D:1:1", None)]
+    assert out[0].spans == [(0, 12, "D:1:0", None, None), (14, 20, "D:1:1", None, None)]
+
+
+def test_a_block_with_lines_is_read_line_by_line():
+    """docling built "Wages, tips, other comp. 44629.35" from two OCR'd cells: each piece cites its line."""
+    wages = block("D:1:0", "Wages, tips, other comp. 44629.35", (0.06, 0.02, 0.18, 0.04))
+    wages["lines"] = [
+        {"text": "Wages, tips, other comp.", "box": [0.06, 0.02, 0.17, 0.03]},
+        {"text": "44629.35", "box": [0.12, 0.03, 0.18, 0.04]},
+    ]
+    (row,) = rows([wages, block("D:1:1", "7631.62", (0.3, 0.02, 0.4, 0.04))])
+    assert row.text == "Wages, tips, other comp. 44629.35  7631.62"  # a block's lines joined as docling joins them
+    assert [(row.text[s:e], line) for s, e, _, _, line in row.spans] == [
+        ("Wages, tips, other comp.", 0),
+        ("44629.35", 1),
+        ("7631.62", None),
+    ]
 
 
 def test_a_paragraph_is_a_row_of_its_own():
@@ -49,7 +65,7 @@ def test_table_rows_carry_their_column_headers():
     (row,) = rows([table])
     assert row.text == "Account: 111-111  Value Begin: $88.00  Value End: $103.00"
     assert row.table == "D:1:0"
-    assert [(row.text[s:e], c) for s, e, _, c in row.spans] == [
+    assert [(row.text[s:e], c) for s, e, _, c, _ in row.spans] == [
         ("111-111", (2, 0)),
         ("$88.00", (2, 1)),
         ("$103.00", (2, 2)),
@@ -73,4 +89,4 @@ def test_as_text_moves_spans_to_document_offsets():
     out = rows([block("D:1:0", "First.", (0.1, 0.1, 0.5, 0.3)), block("D:1:1", "Second.", (0.1, 0.4, 0.5, 0.6))])
     text, spans = as_text(out)
     assert text == "First.\nSecond.\n"
-    assert [text[s:e] for s, e, _, _ in spans] == ["First.", "Second."]
+    assert [text[s:e] for s, e, *_ in spans] == ["First.", "Second."]

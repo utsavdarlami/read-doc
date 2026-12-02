@@ -16,6 +16,7 @@ router = APIRouter(tags=["extraction"])
 NAME_MAX = 200
 TEXT_MAX = 2000  # an edited value
 SOURCES_MAX = 20
+PLACES_MAX = 100  # rectangles of a selection: one per line of text it covers
 
 
 class SchemaBody(BaseModel):
@@ -30,11 +31,20 @@ class Run(BaseModel):
 class Source(BaseModel):
     block: str = Field(max_length=64)
     cell: Annotated[list[int], Field(min_length=2, max_length=2)] | None = None
+    line: int | None = Field(default=None, ge=0)
+
+
+class Place(BaseModel):
+    """A rectangle on a page: what a selection covered, as pdf.js measured it."""
+
+    page: int = Field(ge=1)
+    box: Annotated[list[Annotated[float, Field(ge=0, le=1)]], Field(min_length=4, max_length=4)]
 
 
 class Value(BaseModel):
     text: str = Field(max_length=TEXT_MAX)
     source: list[Source] = Field(default_factory=list, max_length=SOURCES_MAX)
+    places: list[Place] | None = Field(default=None, max_length=PLACES_MAX)  # set from a selection: where it was
 
 
 class Edit(BaseModel):
@@ -42,6 +52,15 @@ class Edit(BaseModel):
 
     path: str = Field(min_length=1, max_length=300)
     value: Value | None
+
+
+def _stored(value: Value) -> dict:
+    """An edit as stored: `line` only on sources that have one, `places` only when set from a selection."""
+    out = value.model_dump()
+    out["source"] = [{k: v for k, v in s.items() if k != "line" or v is not None} for s in out["source"]]
+    if out["places"] is None:
+        del out["places"]
+    return out
 
 
 def get_schema(con, schema_id: str) -> dict:
@@ -156,7 +175,7 @@ def edit_value(extraction_id: str, body: Edit, con: Con):
         schema = get_schema(con, extraction["schema_id"])
         if body.path.split(".", 1)[0] not in schema["json"]["properties"]:
             raise HTTPException(422, "no such field in the schema")
-        ExtractionRepo(con).set_edit(extraction_id, body.path, body.value.model_dump() if body.value else None)
+        ExtractionRepo(con).set_edit(extraction_id, body.path, _stored(body.value) if body.value else None)
     return _live(con, get_extraction(con, extraction_id))
 
 

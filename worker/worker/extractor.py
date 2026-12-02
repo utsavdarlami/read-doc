@@ -6,7 +6,8 @@ the embedder; jobs in this worker run one at a time, so their memory peaks never
 `extract` is the extractor itself; extractor/ runs it on fixed samples for the experiment.
 
 Input: the document as rows of text from the parser (backend/app/retrieval/layout.py), each piece of text remembering
-its block and table cell, and a JSON Schema. Output: the schema's shape, each value `{"text", "confidence", "source": [{"block", "cell"}]}`.
+its block, and its table cell or line in the block, and a JSON Schema. Output: the schema's shape, each value
+`{"text", "confidence", "source": [{"block", "cell", "line"?}]}`: the pieces GLiNER's span overlaps.
 Nothing is generated: every value is a span of the document's text, so it always points at where it came from. Values
 are raw text, as printed: "$274,222.20", not 274222.2.
 
@@ -40,8 +41,9 @@ LINES = "lines"  # the name of the array source made of one-line rows outside ta
 
 @dataclass
 class Row:
-    """One row of text and where each piece came from: spans [(start, end, block id, [row, col] or None)]. Built by
-    backend/app/retrieval/layout.py, which has the same fields; this side only reads them."""
+    """One row of text and where each piece came from: spans [(start, end, block id, [row, col] or None, line or
+    None)]; older rows (the experiment's samples) have no line. Built by backend/app/retrieval/layout.py, which has
+    the same fields; this side only reads them."""
 
     text: str
     spans: list
@@ -53,7 +55,7 @@ def as_text(rows: list[Row]) -> tuple[str, list]:
     """The rows as one text, one per line, with their spans moved to document offsets (as layout.as_text)."""
     text, spans = "", []
     for row in rows:
-        spans += [(s + len(text), e + len(text), block, cell) for s, e, block, cell in row.spans]
+        spans += [(s + len(text), e + len(text), *rest) for s, e, *rest in row.spans]
         text += row.text + "\n"
     return text, spans
 
@@ -106,11 +108,16 @@ def _labels(props: dict) -> dict[str, str]:
 
 
 def _cite(entity: dict, spans: list) -> dict:
-    """An extracted span as a value: its text, the model's confidence, and the blocks (and cells) it overlaps."""
+    """An extracted span as a value: its text, the model's confidence, and the pieces of text it overlaps (block,
+    and table cell or line), so the app can point at exactly those."""
     start, end = entity["start"], entity["end"]
-    source = [
-        {"block": block, "cell": list(cell) if cell else None} for s, e, block, cell in spans if s < end and start < e
-    ]
+    source = []
+    for s, e, block, cell, *line in spans:
+        if s < end and start < e:
+            piece = {"block": block, "cell": list(cell) if cell else None}
+            if line and line[0] is not None:
+                piece["line"] = line[0]
+            source.append(piece)
     return {"text": entity["text"], "confidence": round(entity.get("confidence", 0.0), 3), "source": source}
 
 

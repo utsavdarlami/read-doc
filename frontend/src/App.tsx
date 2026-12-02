@@ -231,8 +231,13 @@ export default function App() {
     if (!pending) return
     selection.clear()
     const blocks = [...new Set(pending.anchors.map(a => a.block_id).filter((b): b is string => !!b))]
+    const places = pending.anchors.flatMap(a => a.rects.map(box => ({ page: a.page, box }))) // pdf.js's rectangles
     try {
-      await extract.edit(path, { text: pending.quote, source: blocks.map(block => ({ block, cell: null })) })
+      await extract.edit(path, {
+        text: pending.quote,
+        source: blocks.map(block => ({ block, cell: null })),
+        places: places.slice(0, 100),
+      })
       info(`${title(path)} set from the selection.`)
     } catch (e) {
       fail(`Couldn't set ${title(path)}.`, e)

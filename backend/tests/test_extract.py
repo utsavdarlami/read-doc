@@ -79,7 +79,7 @@ def test_the_worker_gets_the_documents_rows_of_text_and_the_schema(library, work
         c.post(f"/pdfs/{pdf}/extractions", json={"schema_id": schema["id"]})
         worker.drain()
     assert [r["text"] for r in seen["rows"]] == ["Walmart Supercenter", "Total $14.71"]
-    assert seen["rows"][1]["spans"] == [[0, 12, f"{pdf}:1:1", None]]
+    assert seen["rows"][1]["spans"] == [[0, 12, f"{pdf}:1:1", None, None]]
     assert seen["schema"] == RECEIPT
 
 
@@ -257,32 +257,39 @@ def _blank() -> bytes:
 
 
 def test_values_are_served_with_where_they_are_inside_their_blocks(library, worker, monkeypatch):
-    """The block "Order total: $14.71" kept its two text cells, so the value points at the second one only."""
+    """The block "Order total: $14.71" kept its two text cells; the model's value cites the second, so it points at
+    that cell's box. A value picked in the page keeps the selection's rectangles."""
     lines = [{"text": "Order total:", "box": [0.1, 0.5, 0.3, 0.52]}, {"text": "$14.71", "box": [0.6, 0.5, 0.7, 0.52]}]
     project, pdf = seed(
         library, "Receipts", "r.pdf", [{**block("P:1:0", "text", "Order total: $14.71", top=0.5), "lines": lines}]
     )
-    cited = {"text": "$14.71", "confidence": 0.9, "source": [{"block": f"{pdf}:1:0", "cell": None}]}
-    monkeypatch.setattr(worker, "extract", lambda rows, schema: {"total": cited, "store": None, "items": []})
+    seen = {}
+
+    def extract(rows, schema):
+        seen["spans"] = rows[0]["spans"]
+        cited = {"text": "$14.71", "confidence": 0.9, "source": [{"block": f"{pdf}:1:0", "cell": None, "line": 1}]}
+        return {"total": cited, "store": None, "items": []}
+
+    monkeypatch.setattr(worker, "extract", extract)
     with TestClient(api.app) as c:
         schema = new_schema(c, project)
         c.post(f"/pdfs/{pdf}/extractions", json={"schema_id": schema["id"]})
         worker.drain()
         (done,) = c.get(f"/pdfs/{pdf}/extractions").json()
-        assert done["result"]["total"]["places"] == [{"page": 1, "box": [0.6, 0.5, 0.7, 0.52]}]
-        typed = {"text": "14.71 dollars", "source": [{"block": f"{pdf}:1:0", "cell": None}]}
-        edited = c.patch(f"/extractions/{done['id']}/edits", json={"path": "total", "value": typed}).json()
-    assert edited["edits"]["total"]["places"] == [{"page": 1, "box": [0.61667, 0.5, 0.7, 0.52]}]  # "14.71" of "$14.71"
+        picked = {
+            "text": "14.71",
+            "source": [{"block": f"{pdf}:1:0", "cell": None}],
+            "places": [{"page": 1, "box": [0.61, 0.5, 0.7, 0.52]}],
+        }
+        edited = c.patch(f"/extractions/{done['id']}/edits", json={"path": "store", "value": picked}).json()
+        bad = {**picked, "places": [{"page": 1, "box": [0, 0, 2, 1]}]}
+        assert c.patch(f"/extractions/{done['id']}/edits", json={"path": "store", "value": bad}).status_code == 422
+    assert seen["spans"] == [[0, 12, f"{pdf}:1:0", None, 0], [13, 19, f"{pdf}:1:0", None, 1]]  # read line by line
+    assert done["result"]["total"]["places"] == [{"page": 1, "box": [0.6, 0.5, 0.7, 0.52]}]
+    assert edited["edits"]["store"]["places"] == [{"page": 1, "box": [0.61, 0.5, 0.7, 0.52]}]
 
 
 BOX = [0.0, 0.0, 1.0, 0.1]
-
-
-def test_places_point_at_the_value_within_a_line():
-    lines = [{"text": "Wages, tips 44629.35", "box": [0.0, 0.0, 0.2, 0.01]}]
-    blocks = {"7:1:0": {"page": 1, "box": BOX, "lines": lines}}
-    (place,) = places({"text": "44629.35", "source": [{"block": "7:1:0"}]}, blocks)
-    assert place["page"] == 1 and [round(v, 3) for v in place["box"]] == [0.12, 0.0, 0.2, 0.01]  # the last 8 of 20
 
 
 def test_places_of_a_table_value_are_its_cell():
@@ -295,16 +302,18 @@ def test_places_of_a_table_value_are_its_cell():
     assert places({"text": "$2.17", "source": [{"block": "7:1:3", "cell": [4, 1]}]}, old) == [{"page": 1, "box": BOX}]
 
 
-def test_places_of_a_value_joined_from_two_blocks_and_of_text_not_found():
+def test_places_never_guess_a_part_of_a_block_the_parser_didnt_box():
+    """A value over two lines of one block and a line of another; a block without lines, or one re-parsed away."""
     one = {
         "page": 1,
         "box": BOX,
         "lines": [{"text": "706.68", "box": [0.5, 0.0, 0.6, 0.01]}, {"text": "x", "box": BOX}],
     }
     two = {"page": 2, "box": [0, 0.5, 1, 0.6], "lines": [{"text": "a p", "box": [0.0, 0.5, 0.3, 0.51]}]}
-    value = {"text": "706.68\np", "source": [{"block": "1"}, {"block": "2"}, {"block": "gone"}]}
-    assert places(value, {"1": one, "2": two}) == [
+    plain = {"page": 2, "box": [0, 0.7, 1, 0.8]}
+    sources = [{"block": "1", "line": 0}, {"block": "2", "line": 0}, {"block": "3"}, {"block": "gone", "line": 0}]
+    assert places({"text": "706.68 p", "source": sources}, {"1": one, "2": two, "3": plain}) == [
         {"page": 1, "box": [0.5, 0.0, 0.6, 0.01]},
-        {"page": 2, "box": [0.2, 0.5, 0.3, 0.51]},
+        {"page": 2, "box": [0.0, 0.5, 0.3, 0.51]},
+        {"page": 2, "box": [0, 0.7, 1, 0.8]},
     ]
-    assert places({"text": "nowhere", "source": [{"block": "1"}]}, {"1": one}) == [{"page": 1, "box": BOX}]

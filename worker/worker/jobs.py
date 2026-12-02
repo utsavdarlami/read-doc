@@ -17,6 +17,7 @@ from docling.datamodel.accelerator_options import AcceleratorDevice, Accelerator
 from docling.datamodel.base_models import InputFormat, Page
 from docling.datamodel.pipeline_options import PdfPipelineOptions
 from docling.document_converter import DocumentConverter, PdfFormatOption
+from docling.utils.text_normalization import cell_text_lines, normalize_extracted_text
 from docling_core.types.doc import BoundingBox, CoordOrigin, DoclingDocument, Size, TableItem
 
 from worker.results import publish
@@ -131,10 +132,12 @@ def _clusters(pages: list[Page]) -> dict[int, list[tuple[list[float], list[dict]
         if p.assembled is None or p.size is None:
             continue
         for el in p.assembled.elements:
+            # docling's own reading of the cells: the ones it keeps (cell_text_lines), cleaned the way it cleans a
+            # block's text (normalize_extracted_text); it joins them with spaces into the block's text.
+            kept = [c for c in el.cluster.cells if c.text.strip()]
             cells = [
-                {"text": " ".join(c.text.split()), "box": _fraction(c.rect.to_bounding_box(), p.size)}
-                for c in el.cluster.cells
-                if c.text.strip()
+                {"text": normalize_extracted_text(text), "box": _fraction(c.rect.to_bounding_box(), p.size)}
+                for c, text in zip(kept, cell_text_lines(kept), strict=True)
             ]
             if cells:
                 out.setdefault(p.page_no, []).append((_fraction(el.cluster.bbox, p.size), cells))

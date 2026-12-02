@@ -63,10 +63,12 @@ class BlockRepo:
     def __init__(self, con: sqlite3.Connection):
         self.con = con
 
-    def list(self, pdf_id: int, after_page: int = 0) -> list[dict]:
-        """The PDF's blocks on pages after `after_page`, in page and reading order."""
+    def list(self, pdf_id: int, after_page: int = 0, lines: bool = False) -> list[dict]:
+        """The PDF's blocks on pages after `after_page`, in page and reading order; with `lines` for the extractor
+        (the reader never draws them)."""
         rows = self.con.execute(
-            "SELECT id, page, label, text, box, cells FROM blocks WHERE pdf_id = ? AND page > ? ORDER BY page, rowid",
+            f"SELECT id, page, label, text, box, cells{', lines' if lines else ''} FROM blocks"
+            " WHERE pdf_id = ? AND page > ? ORDER BY page, rowid",
             (pdf_id, after_page),
         )
         return [_block(r) for r in rows]
@@ -88,11 +90,7 @@ class BlockRepo:
         rows = self.con.execute(
             f"SELECT id, page, label, text, box, cells, lines FROM blocks WHERE id IN ({','.join('?' * len(ids))})", ids
         )
-        out = {}
-        for r in rows:
-            lines = r["lines"]
-            out[r["id"]] = _block(r) | ({"lines": json.loads(lines)} if lines else {})
-        return out
+        return {r["id"]: _block(r) for r in rows}
 
     def save_pages(self, pdf_id: int, start: int, end: int, blocks: list[dict]) -> None:
         """Make `blocks` the blocks of pages start..end: any left from an earlier segmenting of them go."""
@@ -119,9 +117,10 @@ class BlockRepo:
 
 
 def _block(row: sqlite3.Row) -> dict:
-    """A stored block as the API gives it: `cells` only on tables."""
-    block = {k: row[k] for k in ("id", "page", "label", "text", "cells")} | {"box": json.loads(row["box"])}
-    cells = block.pop("cells")
-    if cells is not None:
-        block["cells"] = json.loads(cells)
+    """A stored block as the API gives it: `cells` only on tables, `lines` only when asked for and kept."""
+    block = {k: row[k] for k in ("id", "page", "label", "text")} | {"box": json.loads(row["box"])}
+    columns = row.keys()  # (`key in row` would look among the values)
+    for key in ("cells", "lines"):
+        if key in columns and row[key] is not None:
+            block[key] = json.loads(row[key])
     return block

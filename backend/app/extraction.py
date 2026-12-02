@@ -77,11 +77,12 @@ def _check_field(key: str, prop: object, where: str, table: bool = True) -> None
 
 
 def rows_payload(rows: list[Row]) -> list[dict]:
-    """Rows of text as the worker takes them: plain JSON, every piece's span citing its block and cell."""
+    """Rows of text as the worker takes them: plain JSON, every piece's span citing its block, and its table cell or
+    line in the block."""
     return [
         {
             "text": r.text,
-            "spans": [[s, e, block, list(cell) if cell else None] for s, e, block, cell in r.spans],
+            "spans": [[s, e, block, list(cell) if cell else None, line] for s, e, block, cell, line in r.spans],
             "table": r.table,
             "one_line": r.one_line,
         }
@@ -90,69 +91,32 @@ def rows_payload(rows: list[Row]) -> list[dict]:
 
 
 def places(value: dict, blocks: dict[str, dict]) -> list[dict]:
-    """Where a value is on the page, as exactly as its blocks allow: [{page, box}], box in page fractions.
+    """Where a value is on the page: [{page, box}], box in page fractions. Only boxes the parser gave, never guessed:
 
-    - From a table cell: the cell's own box, when the parser kept it.
-    - From a block made of several text cells (`lines`: lines, or words read by OCR): the part of those that holds the
-      value's text, narrowed within a line by the share of its characters.
-    - Otherwise, or when the text isn't found there (an edit typed by hand): the whole block.
+    - a value set from a selection keeps the selection's own rectangles (pdf.js's, saved with the edit);
+    - else each source's table cell, or line of its block, as docling boxed it (the extractor cites the piece of
+      text GLiNER's span fell in: layout.py reads those blocks piece by piece);
+    - else the whole block: documents parsed before cells and lines had boxes, and values typed by hand.
     `blocks` are `BlockRepo.with_lines`; a source block no longer there (re-parsed away) is left out."""
+    if value.get("places"):
+        return value["places"]
     out: list[dict] = []
     for source in value.get("source") or []:
         block = blocks.get(source["block"])
         if block is None:
             continue
-        cell = source.get("cell")
-        boxes = _cell_box(block, cell) if cell else _within(value.get("text") or "", block.get("lines") or [])
-        for box in boxes or [block["box"]]:
-            place = {"page": block["page"], "box": box}
-            if place not in out:
-                out.append(place)
+        box = _part(block, source.get("cell"), source.get("line")) or block["box"]
+        place = {"page": block["page"], "box": box}
+        if place not in out:
+            out.append(place)
     return out
 
 
-def _cell_box(block: dict, cell: list[int]) -> list[list[float]]:
-    row, col = cell
-    for c in block.get("cells") or []:
-        if c["row"] == row and c["col"] <= col < c["col_end"] and c.get("box"):
-            return [c["box"]]
-    return []
-
-
-def _norm(text: str) -> str:
-    return " ".join(text.split()).lower()
-
-
-def _within(text: str, lines: list[dict]) -> list[list[float]]:
-    """The boxes of the parts of `lines` that spell `text`: the whole of it if it's there, else each of its words
-    that is (a value the model joined from two blocks has only some of them in each)."""
-    joined, starts = "", []
-    for line in lines:
-        starts.append(len(joined) + (1 if joined else 0))
-        joined += (" " if joined else "") + _norm(line["text"])
-    want = _norm(text)
-    if not want:
-        return []
-    spans = []
-    if (at := joined.find(want)) >= 0:
-        spans.append((at, at + len(want)))
-    else:
-        pos = 0
-        for word in want.split():
-            if (at := joined.find(word, pos)) >= 0:
-                spans.append((at, at + len(word)))
-                pos = at + len(word)
-    boxes: list[list[float]] = []
-    for a, b in spans:
-        for line, start in zip(lines, starts, strict=True):
-            n = len(_norm(line["text"]))
-            lo, hi = max(a, start), min(b, start + n)
-            if lo >= hi:
-                continue
-            x0, y0, x1, y1 = line["box"]
-            box = [round(x0 + (x1 - x0) * (lo - start) / n, 5), y0, round(x0 + (x1 - x0) * (hi - start) / n, 5), y1]
-            if boxes and boxes[-1][1] == y0 and boxes[-1][3] == y1 and abs(boxes[-1][2] - box[0]) < 0.02:
-                boxes[-1][2] = box[2]  # words next to each other on one line: one box
-            else:
-                boxes.append(box)
-    return boxes
+def _part(block: dict, cell: list[int] | None, line: int | None) -> list[float] | None:
+    """The box of a table cell [row, col] or of line `line` of the block, when the parser kept one."""
+    if cell:
+        row, col = cell
+        found = next((c for c in block.get("cells") or [] if c["row"] == row and c["col"] <= col < c["col_end"]), None)
+        return found.get("box") if found else None
+    lines = block.get("lines") or []
+    return lines[line]["box"] if line is not None and line < len(lines) else None
