@@ -30,8 +30,8 @@ Do these, in order:
    `garbled_pages()` for pages it leaves garbled.
 4. **Re-segment documents with tables** under a parser version, like the chunker's.
 5. **Search: index table text** (bump `CHUNKER`).
-6. **Backend: rows of text** (`extractor/layout.py` moved next to the chunker), for the extractor and anything else
-   that reads a document as text with sources.
+6. **Backend: rows of text**, for the extractor and anything else that reads a document as text with sources.
+   Half done: `layout.py` is at `backend/app/retrieval/layout.py`; serving its rows is left.
 
 1–2 are an afternoon; 3–5 a day; 6 belongs with wiring the extractor in.
 
@@ -87,7 +87,7 @@ headers (`walmart-receipt`), which also works.
 
 and set the block's `text` to the table as rows: one line per body row, cells two spaces apart, each prefixed by its
 column header (`Account Number: 111-111111  Ending Value: $103,351.18`). Then search, MCP, the reference card and
-Copy text work with no other change. `extractor/layout.py` `table_rows` already does exactly this, header folding
+Copy text work with no other change. `backend/app/retrieval/layout.py` `table_rows` already does exactly this, header folding
 and spanning headers included; move it rather than rewrite it. Two lessons from the experiment:
 
 - Separate cells with two spaces, not `"; "`: with `"; "` GLiNER took the previous row's value for a field.
@@ -155,9 +155,14 @@ how: a table as one chunk (small tables), or a chunk per few rows with the heade
 
 The extractor reads a document as rows of text, each piece remembering its block and cell: short blocks on one
 visual line joined left to right (so "Order total:" and "$14.71", two docling blocks, are read together), tables as
-the rows from step 1. That is the parser's view of a document, not the extractor's. Move `extractor/layout.py` into
-the backend next to the chunker (`backend/app/retrieval/layout.py`, or a `text/` package), and give the extractor
-rows from there, through the API or in the job that runs it.
+the rows from step 1. That is the parser's view of a document, not the extractor's.
+
+- ~~Move `extractor/layout.py` into the backend next to the chunker~~ done 2026-12-02: `backend/app/retrieval/layout.py`,
+  tests in `backend/tests/test_layout.py`. It takes the chunker's page header/footer labels (`chunking.SKIP`); the
+  four samples' rows are byte-identical to before. The extractor scripts import it with `backend/` on `sys.path`.
+- Left: give the extractor rows from there, through the API or in the job that runs it. Also open: the chunker drops
+  running heads docling missed (`furniture()`), rows don't. Adding it changes the extractor's input (a name repeated on
+  every page would go), so measure on the samples first.
 
 ## 4. Open questions
 

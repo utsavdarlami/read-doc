@@ -90,13 +90,14 @@ Things to notice in this output:
 
 ```
 PDF ──▶ worker: docling ──▶ blocks (library.db) ──▶ rows of text ──▶ GLiNER2.5 ──▶ filled schema
-        worker/worker/jobs.py parse()             layout.py         extractor.py
+        worker/worker/jobs.py parse()       backend/app/retrieval/  extractor.py
+                                            layout.py
 ```
 
 | Step | Where | What it does |
 | --- | --- | --- |
 | **Parse** | `worker/worker/jobs.py` `parse()`, the app's one parser | docling turns the PDF into blocks. Tables keep docling's cells, and their text is docling's Markdown. Pages with a broken text layer are read with OCR: docling's own check (`replace_broken_text_layer`) catches whole broken pages; `garbled_pages()` catches pages with a few broken characters left (U+FFFD), and converts them again with forced OCR. |
-| **Rows of text** | `layout.py` (moves to the backend, next to the chunker) | Short blocks on one visual line are joined left to right, so "Order total:" and "$14.71", two blocks, are read together. A table becomes one row per table row, each cell prefixed by its column header (above). |
+| **Rows of text** | `backend/app/retrieval/layout.py`, next to the search chunker | Short blocks on one visual line are joined left to right, so "Order total:" and "$14.71", two blocks, are read together. A table becomes one row per table row, each cell prefixed by its column header (above). |
 | **Extract** | `extractor.py` | **Single fields:** one GLiNER label per field ("customerName" → "customer name", plus the field's description), over the whole text; the most confident span wins. **Arrays of objects:** one row = one item; each table and the one-line rows outside tables are read row by row; in a table each field keeps to its column; rows missing a required field are dropped; the source giving the most items wins. **Citations:** character offsets map back to blocks and cells. |
 
 Choices made along the way, and why:
@@ -200,8 +201,7 @@ systemctl --user start document-reader-gpu document-reader-rerank
 
 | File | What it is |
 | --- | --- |
-| `extractor.py` | The extractor, GLiNER only: `extract(model, rows, schema) -> (result, stats)` |
-| `layout.py` | Blocks → rows of text. The parser's side; moves to the backend (docs/table-cells-handoff.md) |
+| `extractor.py` | The extractor, GLiNER only: `extract(model, rows, schema) -> (result, stats)`. Its rows come from `backend/app/retrieval/layout.py` (the scripts put `backend/` on `sys.path`) |
 | `parse.py` | Snapshots each sample's blocks with the worker's `parse()`, so the experiment's input is fixed. It parses nothing itself |
 | `example.py` | The example above, as a script |
 | `experiment.py` | The experiment, as a gpython notebook: every model × device × sample, timed and scored |

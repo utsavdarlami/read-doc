@@ -1,6 +1,6 @@
 """Schema extraction with GLiNER2.5: a document's rows of text and a JSON Schema in, the schema's values out.
 
-Input: the document as rows of text from the parser (layout.py), each piece of text remembering its block and table
+Input: the document as rows of text from the parser (backend/app/retrieval/layout.py), each piece of text remembering its block and table
 cell, and a JSON Schema. Output: the schema's shape, each value `{"text", "confidence", "source": [{"block", "cell"}]}`.
 Nothing is generated: every value is a span of the document's text, so it always points at where it came from. Values
 are raw text, as printed: "$274,222.20", not 274222.2.
@@ -18,8 +18,9 @@ Not handled yet: nested objects, and long documents (it reads the whole text; on
 import re
 import time
 
-from layout import Row, as_text
 from loguru import logger
+
+from app.retrieval.layout import Row, as_text  # the backend's package: callers put backend/ on sys.path
 
 CHUNK_WORDS, CHUNK_OVERLAP = 384, 64  # GLiNER2's long-document windows (its defaults)
 LINES = "lines"  # the name of the array source made of one-line rows outside tables

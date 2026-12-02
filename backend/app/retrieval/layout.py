@@ -1,6 +1,6 @@
 """A document's blocks as rows of text in reading order, each piece remembering the block (and table cell) it came
-from. This is the parser's side, not the extractor's: it belongs in the backend, next to the chunker, once the worker
-stores table cells (docs/table-cells-handoff.md). It lives here until then so the experiment can run.
+from. The extractor reads a document this way (extractor/); search reads it as chunks (chunking.py). Both skip
+docling's page headers and footers (chunking.SKIP); only the chunker also drops running heads docling missed.
 
 - Short blocks on one visual line are joined left to right, so a label and its value are read together: docling
   gives "Order total:" and "$14.71" as two blocks, the row is `Order total:  $14.71`.
@@ -11,10 +11,12 @@ stores table cells (docs/table-cells-handoff.md). It lives here until then so th
 
 from dataclasses import dataclass, field
 
+from app.retrieval.chunking import SKIP
+
 LINE_MAX_HEIGHT = 0.03  # page fraction: a block this short is one line of text and may join others on its line
 SAME_LINE_OVERLAP = 0.5  # two short blocks share a line if they overlap vertically by half the shorter one
 GAP = "  "  # between blocks on a line and between table cells; "; " made the model take the previous row's value
-SKIP_LABELS = {"picture", "page_header", "page_footer"}
+SKIP_LABELS = SKIP | {"picture"}  # the chunker's page headers and footers, and pictures
 
 
 @dataclass

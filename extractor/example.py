@@ -3,14 +3,17 @@ cd worker && CUDA_VISIBLE_DEVICES= uv run --with gliner2 --with loguru python ..
 """
 
 import json
+import sys
 from pathlib import Path
 
 from gliner2 import AutoExtractor
-from layout import rows
 
-from extractor import extract
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "backend"))  # rows of text come from the backend's parser side
+from app.retrieval.layout import rows  # noqa: E402
+from extractor import extract  # noqa: E402
 
-sample = Path(__file__).resolve().parent / "samples" / "brokerage-statement"
+sample = HERE / "samples" / "brokerage-statement"
 blocks = json.loads((sample / "blocks.json").read_text())["blocks"]
 schema = json.loads((sample / "schema.json").read_text())
 model = AutoExtractor.from_pretrained("fastino/gliner2.5-base-v1", map_location="cpu")  # or "cuda"

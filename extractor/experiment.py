@@ -30,8 +30,8 @@ from loguru import logger
 ROOT = next(_p for _p in [Path.cwd(), *Path.cwd().parents] if (_p / "extractor" / "extractor.py").exists())
 HERE = ROOT / "extractor"
 sys.path.insert(0, str(HERE))
-from layout import rows  # noqa: E402  the parser's side: blocks -> rows of text
-
+sys.path.insert(0, str(ROOT / "backend"))
+from app.retrieval.layout import rows  # noqa: E402  the parser's side: blocks -> rows of text
 from extractor import extract  # noqa: E402
 
 RUN = HERE / "runs" / datetime.now().strftime("%Y-%m-%d-%H%M")  # one folder per run
