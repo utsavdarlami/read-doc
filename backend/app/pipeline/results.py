@@ -14,9 +14,9 @@ import numpy as np
 import redis
 
 from app import retrieval
-from app.db import BlockRepo, Library, PdfRepo
+from app.db import BlockRepo, ExtractionRepo, Library, PdfRepo
 from app.pipeline.jobqueue import GROUP, STREAM, record_drop
-from app.pipeline.scheduler import Scheduler, chunk_job, index_job
+from app.pipeline.scheduler import Scheduler, chunk_job, extract_job, index_job
 
 log = logging.getLogger(__name__)
 
@@ -79,14 +79,33 @@ class ResultWriter:
 
     def _give_up(self, entry_id: str, entry: dict) -> None:
         record_drop(self.r, entry_id, entry, f"failed to save {MAX_DELIVERIES} times")
-        if entry.get("type") != "embeddings" and "pdf_id" in entry:  # a failed index only leaves it unsearchable
+        if "extraction_id" in entry:
+            self.scheduler.fail_extraction(entry["extraction_id"], None, "couldn't save the result")
+        elif entry.get("type") != "embeddings" and "pdf_id" in entry:  # a failed index only leaves it unsearchable
             self.scheduler.fail(int(entry["pdf_id"]), f"couldn't save pages {entry.get('start')}–{entry.get('end')}")
 
     def _save(self, entry_id: str, entry: dict) -> int | None:
         """Commit one result. Returns the PDF to move along afterwards, or None."""
         if entry["type"] == "embeddings":
             return self._save_vectors(entry_id, entry)
+        if entry["type"] in ("extraction", "extraction_error"):
+            return self._save_extraction(entry)
         return self._save_pages(entry)
+
+    def _save_extraction(self, entry: dict) -> None:
+        """A run's values, or its error. A result from an older run (the user re-ran meanwhile) changes nothing."""
+        extraction_id, run = entry["extraction_id"], int(entry["run"])
+        with closing(self.library.connect()) as con, con:
+            repo = ExtractionRepo(con)
+            if entry["type"] == "extraction":
+                saved = repo.finish(
+                    extraction_id, run, json.loads(entry["result"]), json.loads(entry["stats"]), entry["model"]
+                )
+            else:
+                saved = repo.fail(extraction_id, run, entry["error"])
+        self.scheduler.done(extract_job(extraction_id, run))
+        log.info("extraction %s run %s: %s%s", extraction_id, run, entry["type"], "" if saved else " (stale, dropped)")
+        return None
 
     def _save_pages(self, entry: dict) -> int | None:
         pdf_id, start, end = int(entry["pdf_id"]), int(entry["start"]), int(entry["end"])

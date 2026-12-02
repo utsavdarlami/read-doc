@@ -206,7 +206,7 @@ def test_worker_and_backend_agree():
     queue = backend_module("pipeline/jobqueue")
     assert queue.STREAM == results.STREAM
     assert {queue.GPU_QUEUE, queue.QUERY_QUEUE, queue.RERANK_QUEUE} == set(serve.QUEUES)
-    for name in (queue.SEGMENT_CHUNK, queue.EMBED_TEXTS, queue.EMBED_QUERY, queue.RERANK):
+    for name in (queue.SEGMENT_CHUNK, queue.EMBED_TEXTS, queue.EMBED_QUERY, queue.RERANK, queue.EXTRACT):
         module, func = name.rsplit(".", 1)
         assert callable(getattr(importlib.import_module(module), func)), name
     retrieval = (BACKEND / "retrieval" / "indexing.py").read_text()  # read, not imported: it needs the backend's db
@@ -224,3 +224,107 @@ def test_rerank_returns_one_float32_score_per_passage_in_order(monkeypatch):
     job = q.enqueue("worker.reranker.rerank", "what", ["a", "bbb", "cc"])
     SimpleWorker([q], connection=q.connection).work(burst=True)
     assert np.frombuffer(job.latest_result().return_value, dtype=np.float32).tolist() == pytest.approx([0.1, 0.3, 0.2])
+
+
+SINGLE = {"total": "$14.71", "store": "Walmart"}  # what FakeGliner finds for each single field
+
+
+class FakeGliner:
+    """Stands in for GLiNER2.5: finds each label's words in the text, with a fixed confidence."""
+
+    def _find(self, text, labels):
+        out = {}
+        for lab in labels:
+            word = SINGLE.get(lab)
+            at = text.find(word) if word else -1
+            out[lab] = [{"text": word, "start": at, "end": at + len(word), "confidence": 0.97}] if at >= 0 else []
+        return {"entities": out}
+
+    def extract_entities_long(self, text, labels, **_):
+        return self._find(text, labels)
+
+    def batch_extract_entities(self, texts, labels, **_):
+        """Item rows ("Name: Milk  Price: $3.00") give a name and a price; other rows nothing."""
+        out = []
+        for t in texts:
+            values = dict(part.split(": ", 1) for part in t.split("  ") if ": " in part)
+            found = {}
+            for lab in labels:
+                word = values.get(lab.capitalize())
+                at = t.find(word) if word else -1
+                found[lab] = [{"text": word, "start": at, "end": at + len(word), "confidence": 0.9}] if word else []
+            out.append({"entities": found})
+        return out
+
+
+RECEIPT = {
+    "type": "object",
+    "properties": {
+        "store": {"type": "string"},
+        "total": {"type": "number"},
+        "items": {
+            "type": "array",
+            "items": {"type": "object", "properties": {"name": {"type": "string"}, "price": {"type": "number"}}},
+        },
+    },
+}
+ROWS = [  # as the API sends them (backend/app/extraction.py rows_payload)
+    {"text": "Walmart", "spans": [[0, 7, "9:1:0", None]], "table": None, "one_line": True},
+    {
+        "text": "Name: Milk  Price: $3.00",
+        "spans": [[6, 10, "9:1:1", [1, 0]], [19, 24, "9:1:1", [1, 1]]],
+        "table": "9:1:1",
+        "one_line": False,
+    },
+    {
+        "text": "Total  $14.71",
+        "spans": [[0, 5, "9:1:2", None], [7, 13, "9:1:3", None]],
+        "table": None,
+        "one_line": True,
+    },
+]
+
+
+def test_extract_job_cites_blocks_and_cells_and_tags_the_run(monkeypatch):
+    from worker import extractor
+
+    monkeypatch.setattr(extractor, "model", lambda: FakeGliner())
+    r = fakeredis.FakeRedis()
+    q = Queue("gpu", connection=r)
+    q.enqueue("worker.extractor.extract_job", "ext-1", 3, 9, ROWS, RECEIPT)
+    SimpleWorker([q], connection=r).work(burst=True)
+    ((_, f),) = r.xrange(results.STREAM)
+    entry = {k.decode(): v.decode() for k, v in f.items()}
+    assert {k: entry[k] for k in ("type", "pdf_id", "extraction_id", "run", "model")} == {
+        "type": "extraction",
+        "pdf_id": "9",
+        "extraction_id": "ext-1",
+        "run": "3",
+        "model": extractor.MODEL,
+    }
+    result = json.loads(entry["result"])
+    assert list(result) == ["store", "total", "items"]  # the schema's order
+    assert result["store"] == {"text": "Walmart", "confidence": 0.97, "source": [{"block": "9:1:0", "cell": None}]}
+    assert result["total"]["source"] == [{"block": "9:1:3", "cell": None}]
+    assert result["items"] == [
+        {
+            "name": {"text": "Milk", "confidence": 0.9, "source": [{"block": "9:1:1", "cell": [1, 0]}]},
+            "price": {"text": "$3.00", "confidence": 0.9, "source": [{"block": "9:1:1", "cell": [1, 1]}]},
+        }
+    ]
+    assert json.loads(entry["stats"])["array_sources"] == {"items": "9:1:1"}
+
+
+def test_extract_job_reports_errors_for_the_user_to_retry(monkeypatch):
+    from worker import extractor
+
+    def oom():
+        raise RuntimeError("CUDA out of memory")
+
+    monkeypatch.setattr(extractor, "model", oom)
+    r = fakeredis.FakeRedis()
+    q = Queue("gpu", connection=r)
+    q.enqueue("worker.extractor.extract_job", "ext-1", 1, 9, ROWS, RECEIPT)
+    SimpleWorker([q], connection=r).work(burst=True)
+    ((_, f),) = r.xrange(results.STREAM)
+    assert (f[b"type"], f[b"error"], f[b"run"]) == (b"extraction_error", b"CUDA out of memory", b"1")

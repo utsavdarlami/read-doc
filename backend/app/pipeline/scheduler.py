@@ -1,5 +1,5 @@
 """Moves each PDF through processing by enqueueing its next job: the next 10 pages to segment, then its search
-indexing. The database says what is done; a job id per step says what is in flight, so nothing is enqueued twice.
+indexing. Extractions the user asked for are enqueued the same way, on the same GPU queue. The database says what is done; a job id per step says what is in flight, so nothing is enqueued twice.
 `reconcile()` re-enqueues whatever is unfinished with nothing in flight, so no upload is lost even if Redis loses
 everything."""
 
@@ -13,8 +13,10 @@ from rq import Queue
 from rq.job import JobStatus
 
 from app import retrieval
-from app.db import ChunkRepo, Library, PdfRepo
-from app.pipeline.jobqueue import DAY, EMBED_TEXTS, GPU_QUEUE, SEGMENT_CHUNK, delete_job, fetch_job
+from app.db import BlockRepo, ChunkRepo, ExtractionRepo, Library, PdfRepo, SchemaRepo
+from app.extraction import rows_payload
+from app.pipeline.jobqueue import DAY, EMBED_TEXTS, EXTRACT, GPU_QUEUE, SEGMENT_CHUNK, delete_job, fetch_job
+from app.retrieval.layout import rows
 
 log = logging.getLogger(__name__)
 
@@ -35,6 +37,11 @@ def chunk_job(pdf_id: int, start: int) -> str:
 
 def index_job(pdf_id: int) -> str:
     return f"pr-emb-{pdf_id}"
+
+
+def extract_job(extraction_id: str, run: int) -> str:
+    """Each run has its own job: a re-run right after a run finishes mustn't be taken for that run's result."""
+    return f"pr-ext-{extraction_id}-{run}"
 
 
 def attempts_key(job_id: str) -> str:
@@ -80,6 +87,52 @@ class Scheduler:
                 self.submit(pdf_id)
             except Exception:  # one PDF's broken data mustn't stop the others from being re-enqueued
                 log.exception("reconcile: pdf %s", pdf_id)
+        with closing(self.library.connect()) as con:
+            queued = [e["id"] for e in ExtractionRepo(con).queued()]
+        for extraction_id in queued:
+            try:
+                self.extract(extraction_id)
+            except Exception:
+                log.exception("reconcile: extraction %s", extraction_id)
+
+    def extract(self, extraction_id: str) -> None:
+        """Enqueue the extraction's current run unless it is in flight: the document's rows of text and the schema
+        go with the job, so the worker never reads the database. Never raises on Redis errors: the reconciler
+        retries."""
+        with closing(self.library.connect()) as con:
+            extraction = ExtractionRepo(con).get(extraction_id)
+            if extraction is None or extraction["status"] != "queued":
+                return
+            schema = SchemaRepo(con).get(extraction["schema_id"])
+            payload = rows_payload(rows(BlockRepo(con).list(extraction["pdf_id"])))
+        run = extraction["run"]
+        args = (extraction_id, run, extraction["pdf_id"], payload, schema["json"])
+        try:
+            with self._lock:
+                ok = self._enqueue(extract_job(extraction_id, run), EXTRACT, args)
+        except redis.RedisError as e:
+            log.warning("can't enqueue extraction %s yet (%s); the reconciler will retry", extraction_id, e)
+            return
+        if not ok:
+            self.fail_extraction(extraction_id, run, f"failed {MAX_ATTEMPTS} times (the worker crashed or timed out)")
+
+    def position(self, extraction_id: str, run: int) -> dict:
+        """Where the run is: {"running": bool, "ahead": jobs before it in the queue}, or {} if Redis can't say."""
+        try:
+            job = fetch_job(self.r, extract_job(extraction_id, run))
+            if job is None:
+                return {}
+            if job.get_status() == JobStatus.STARTED:
+                return {"running": True, "ahead": 0}
+            at = job.get_position()
+            return {"running": False, "ahead": at} if at is not None else {}
+        except redis.RedisError:
+            return {}
+
+    def fail_extraction(self, extraction_id: str, run: int | None, error: str) -> None:
+        with closing(self.library.connect()) as con, con:
+            ExtractionRepo(con).fail(extraction_id, run, error)
+        log.error("extraction %s: %s", extraction_id, error)
 
     def forget(self, job_id: str) -> None:
         """A fresh start for a job: no attempts used, no old job record."""

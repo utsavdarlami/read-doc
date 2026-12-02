@@ -81,12 +81,30 @@ class InlinePipeline(pipeline.Pipeline):
         return None  # as if no rerank worker were running; tests that rerank replace this
 
 
+def fake_extract(rows: list[dict], schema: dict) -> dict:
+    """A stand-in extractor: each single field takes the first row that mentions its name, cited to that row's first
+    block; tables and lists come back empty."""
+    out = {}
+    for key, prop in schema["properties"].items():
+        if prop.get("type") == "array":
+            out[key] = []
+            continue
+        row = next((r for r in rows if key.lower() in r["text"].lower()), None)
+        out[key] = (
+            {"text": row["text"], "confidence": 0.9, "source": [{"block": row["spans"][0][2], "cell": None}]}
+            if row
+            else None
+        )
+    return out
+
+
 class FakeWorker:
-    """Stands in for worker/worker/jobs.py, embedder.py and reranker.py. Set `convert` to change what a chunk returns, or make it
-    raise."""
+    """Stands in for worker/worker/jobs.py, embedder.py, reranker.py and extractor.py. Set `convert` to change what
+    a chunk returns, or make it raise; `extract` likewise for an extraction."""
 
     def __init__(self, r):
-        self.r, self.calls, self.convert = r, [], fake_blocks
+        self.r, self.calls, self.convert, self.extract = r, [], fake_blocks, fake_extract
+        self.extracted: list[tuple[str, int]] = []  # (extraction id, run) of every extraction job run
         sys.modules["worker"] = types.ModuleType("worker")
         jobs = sys.modules["worker.jobs"] = types.ModuleType("worker.jobs")
         jobs.segment_chunk = self.segment_chunk
@@ -95,6 +113,18 @@ class FakeWorker:
         reranker = sys.modules["worker.reranker"] = types.ModuleType("worker.reranker")
         reranker.rerank = lambda q, passages: fake_rerank(q, passages).tobytes()
         embedder.embed_query = lambda q: fake_embed([q])[0].tobytes()
+        extractor = sys.modules["worker.extractor"] = types.ModuleType("worker.extractor")
+        extractor.extract_job = self.extract_job
+
+    def extract_job(self, extraction_id, run, pdf_id, rows, schema):
+        self.extracted.append((extraction_id, run))
+        entry = {"v": "1", "pdf_id": pdf_id, "extraction_id": extraction_id, "run": run}
+        try:
+            result = self.extract(rows, schema)
+            entry |= {"type": "extraction", "result": json.dumps(result), "stats": "{}", "model": "fake"}
+        except RuntimeError as e:
+            entry |= {"type": "extraction_error", "error": str(e)}
+        get_current_job().connection.xadd(jobqueue.STREAM, entry)
 
     def segment_chunk(self, pdf_id, start, end):
         self.calls.append((start, end))
@@ -136,7 +166,7 @@ def redis(monkeypatch):
     monkeypatch.setattr(pipeline, "create", lambda library: InlinePipeline(library, r))
     EMBEDDED.clear()
     yield r
-    for name in ("worker", "worker.jobs", "worker.embedder", "worker.reranker"):
+    for name in ("worker", "worker.jobs", "worker.embedder", "worker.reranker", "worker.extractor"):
         sys.modules.pop(name, None)
 
 

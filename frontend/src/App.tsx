@@ -15,6 +15,9 @@ import { useRoute } from './hooks/useRoute'
 import { useTheme } from './hooks/useTheme'
 import { AskPanel } from './features/ask/AskPanel'
 import { useAsk, type Scope } from './features/ask/useAsk'
+import { ExtractPanel } from './features/extract/ExtractPanel'
+import { kindOf, title } from './features/extract/fields'
+import { useExtract } from './features/extract/useExtract'
 import { Home } from './features/home/Home'
 import { Library } from './features/library/Library'
 import { useDocuments } from './features/library/useDocuments'
@@ -60,6 +63,7 @@ export default function App() {
   const marks = useAnnotations(open?.id, openKey, readerRef, notices)
   const pageNo = useCurrentPage(readerRef, reading.doc)
   const ask = useAsk(projectId)
+  const extract = useExtract(projectKnown ? projectId : undefined, open?.id, notices)
   const current = useLatest({ projectId, openId }) // read when an upload finishes
   const uploads = useUploads((pdf, pid) => {
     if (current.current.projectId !== pid) return
@@ -77,19 +81,35 @@ export default function App() {
   const [notesMode, setNotesMode] = useStoredState<Mode>('notesMode', raw =>
     raw === 'list' || raw === 'outline' ? raw : 'margin',
   )
-  // Ask shares the notes' place beside the paper; opening one hides the other.
+  // Ask and Extract share the notes' place beside the paper; opening one hides the others.
   const [askOpen, setAskOpen] = useStoredState('askOpen', raw => raw === 'true')
+  const [extractOpen, setExtractOpen] = useStoredState('extractOpen', raw => raw === 'true')
   const [askScope, setAskScope] = useStoredState<Scope>('askScope', raw => (raw === 'project' ? 'project' : 'document'))
   const [askFocus, setAskFocus] = useState(0)
   const [dialog, setDialog] = useState<Dialog>()
   const fileInput = useRef<HTMLInputElement>(null)
 
-  const askShown = askOpen && projectKnown
-  const notesShown = !!reading.doc && notesOpen && !askShown
+  const extractShown = extractOpen && projectKnown && !!open
+  const askShown = askOpen && projectKnown && !extractShown
+  const notesShown = !!reading.doc && notesOpen && !askShown && !extractShown
   const showNotes = () => {
     setNotesOpen(true)
     setAskOpen(false)
+    setExtractOpen(false)
   }
+  const showAsk = (on: boolean) => {
+    setAskOpen(on)
+    if (on) setExtractOpen(false)
+  }
+  const showExtract = (on: boolean) => {
+    setExtractOpen(on)
+    if (on) setAskOpen(false)
+  }
+  // Tables parsed before the worker kept cells have no `cells`: values in them are easy to miss.
+  const oldTables = useMemo(
+    () => [...reading.blockById.values()].some(b => b.label === 'table' && !b.cells),
+    [reading.blockById],
+  )
 
   // The tab and history entries are named after what's open.
   const tabTitle = [open && documentName(open.name), project?.name, 'Document Reader'].filter(Boolean).join(' · ')
@@ -107,7 +127,7 @@ export default function App() {
       marks.setActiveId(undefined)
     } else if (e.key === '/' && projectKnown) {
       e.preventDefault()
-      setAskOpen(true)
+      showAsk(true)
       setAskFocus(n => n + 1)
     }
   })
@@ -172,6 +192,32 @@ export default function App() {
     }
   }
 
+  /** Shows an extracted value's blocks, selected. On narrow screens the panel covers the paper, so it closes. */
+  function openValue(blockIds: string[]) {
+    go({ projectId, documentId: openId, blockId: blockIds[0] }, false, blockIds)
+    if (matchMedia(PANEL_COVERS_PAPER).matches) setExtractOpen(false)
+  }
+
+  /** "Use as" in the selection bar: the selected text becomes the field's value, cited to its blocks. */
+  async function useSelectionAs(path: string) {
+    const { pending } = selection
+    if (!pending) return
+    selection.clear()
+    const blocks = [...new Set(pending.anchors.map(a => a.block_id).filter((b): b is string => !!b))]
+    try {
+      await extract.edit(path, { text: pending.quote, source: blocks.map(block => ({ block, cell: null })) })
+      info(`${title(path)} set from the selection.`)
+    } catch (e) {
+      fail(`Couldn't set ${title(path)}.`, e)
+    }
+  }
+  const useAsFields =
+    extractShown && extract.schema && extract.extraction
+      ? Object.entries(extract.schema.json.properties)
+          .filter(([, p]) => ['text', 'number', 'date'].includes(kindOf(p)))
+          .map(([key]) => ({ path: key, label: title(key) }))
+      : []
+
   /** Opens a passage Ask found, with its blocks selected. On narrow screens the panel covers the paper, so it closes. */
   function openPassage(p: Passage) {
     go({ projectId, documentId: p.pdf_id, blockId: p.block_ids[0] }, false, p.block_ids)
@@ -227,7 +273,9 @@ export default function App() {
 
   return (
     <div
-      className={'app' + (notesShown || askShown ? ' withNotes' : '') + (libraryOpen ? '' : ' noLibrary')}
+      className={
+        'app' + (notesShown || askShown || extractShown ? ' withNotes' : '') + (libraryOpen ? '' : ' noLibrary')
+      }
       {...drop.handlers}
     >
       {libraryOpen && (
@@ -259,12 +307,13 @@ export default function App() {
           library={{ on: libraryOpen, toggle: () => setLibraryOpen(v => !v) }}
           place={{ isHome, project, doc: open }}
           go={go}
-          ask={projectKnown ? { on: askShown, toggle: () => setAskOpen(v => !v) } : undefined}
+          ask={projectKnown ? { on: askShown, toggle: () => showAsk(!askShown) } : undefined}
+          extract={projectKnown && open ? { on: extractShown, toggle: () => showExtract(!extractShown) } : undefined}
           notes={
             reading.doc
               ? {
                   on: notesShown,
-                  toggle: () => (askShown ? showNotes() : setNotesOpen(v => !v)),
+                  toggle: () => (askShown || extractShown ? showNotes() : setNotesOpen(v => !v)),
                   count: marks.annotations.length,
                 }
               : undefined
@@ -306,7 +355,11 @@ export default function App() {
                   selection={{ ids: selection.pickedIds, pages: selection.pickedPages, pending: selection.pending }}
                   marks={{ byPage: marks.byPage, activeId: marks.activeId, hotId: marks.hotId, flashId: marks.flashId }}
                   handlers={pageHandlers}
-                  toolbar={{ lastColor: marks.lastColor, annotate }}
+                  toolbar={{
+                    lastColor: marks.lastColor,
+                    annotate,
+                    useAs: useAsFields.length ? { fields: useAsFields, onPick: useSelectionAs } : undefined,
+                  }}
                 />
               )}
             </Reader>
@@ -323,6 +376,17 @@ export default function App() {
                 onDelete={chat => setDialog({ kind: 'deleteChat', chat })}
                 onClose={() => setAskOpen(false)}
                 focusKey={askFocus}
+              />
+            )}
+            {extractShown && open && (
+              <ExtractPanel
+                x={extract}
+                doc={open}
+                segmenting={!finished(open)}
+                oldTables={oldTables}
+                onOpen={openValue}
+                onCopied={() => info('Copied the values as JSON.')}
+                onClose={() => setExtractOpen(false)}
               />
             )}
             {notesShown && (

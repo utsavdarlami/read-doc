@@ -1,10 +1,11 @@
 [project]
 name = "document-reader-worker"
 version = "0.1.0"
-description = "Document Reader's workers: docling and search embeddings, jobs from Redis (RQ), results to the stream pr:results"
+description = "Document Reader's workers: docling, search embeddings and extraction, jobs from Redis (RQ), results to the stream pr:results"
 requires-python = ">=3.12"
 dependencies = [
     "docling>=2.148.0",
+    "gliner2>=2.2.0",  # schema extraction (worker/extractor.py); torch and transformers come from docling
     "numpy>=2.5.5",
     "redis>=5",
     "rq>=2",

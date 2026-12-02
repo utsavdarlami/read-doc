@@ -37,7 +37,9 @@ class ProjectRepo:
         self.con.execute("UPDATE projects SET name = ? WHERE id = ?", (name, project_id))
 
     def delete(self, project_id: int) -> None:
-        """Delete the project row and its chats; delete its PDFs first (PdfRepo.delete), or the foreign key refuses."""
+        """Delete the project row, its chats and its schemas; delete its PDFs first (PdfRepo.delete, which also
+        deletes their extractions), or the foreign key refuses."""
+        self.con.execute("DELETE FROM schemas WHERE project_id = ?", (project_id,))
         self.con.execute("DELETE FROM asks WHERE project_id = ?", (project_id,))
         self.con.execute("DELETE FROM sessions WHERE project_id = ?", (project_id,))
         self.con.execute("DELETE FROM projects WHERE id = ?", (project_id,))

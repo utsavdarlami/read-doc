@@ -25,3 +25,16 @@
     display: none;
   }
 }
+/* A phone: four view toggles and the theme button share the titlebar with the breadcrumbs. */
+@media (max-width: 480px) {
+  .titlebar {
+    gap: 8px;
+    padding: 0 10px;
+  }
+  .actions {
+    gap: 4px;
+  }
+  .actions .pill {
+    padding: 0 9px;
+  }
+}

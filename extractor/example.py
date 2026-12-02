@@ -1,5 +1,5 @@
 """The service on one document: the brokerage statement, with GLiNER2.5-base on the CPU.
-cd worker && CUDA_VISIBLE_DEVICES= uv run --with gliner2 --with loguru python ../extractor/example.py
+cd worker && CUDA_VISIBLE_DEVICES= uv run python ../extractor/example.py
 """
 
 import json
@@ -10,8 +10,9 @@ from gliner2 import AutoExtractor
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "backend"))  # rows of text come from the backend's parser side
+sys.path.insert(0, str(HERE.parent / "worker"))  # the extractor is the worker's
 from app.retrieval.layout import rows  # noqa: E402
-from extractor import extract  # noqa: E402
+from worker.extractor import extract  # noqa: E402
 
 sample = HERE / "samples" / "brokerage-statement"
 blocks = json.loads((sample / "blocks.json").read_text())["blocks"]

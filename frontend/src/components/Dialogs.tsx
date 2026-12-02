@@ -1,8 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { useAction } from '../hooks/useAction'
 import { AlertIcon, CloseIcon } from './icons'
 
 type ModalProps = {
   title: string
+  /** Wider than the default, for a dialog with a form in it. */
+  wide?: boolean
   /** One line under the title saying what the dialog is for. */
   description?: React.ReactNode
   /** Marks the dialog as destructive: a warning icon beside the title. */
@@ -21,7 +24,7 @@ type ModalProps = {
  * A modal that is open while mounted. Built on <dialog>, so focus, Esc and the inert page come from the browser.
  * Header, body and footer sit inside one form; the footer's submit button triggers `onSubmit`.
  */
-function Modal({ title, description, danger, onClose, busy, onSubmit, actions, children }: ModalProps) {
+export function Modal({ title, wide, description, danger, onClose, busy, onSubmit, actions, children }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const pressedBackdrop = useRef(false)
   const titleId = useId()
@@ -38,7 +41,7 @@ function Modal({ title, description, danger, onClose, busy, onSubmit, actions, c
   return (
     <dialog
       ref={ref}
-      className={'modal' + (danger ? ' danger' : '')}
+      className={'modal' + (danger ? ' danger' : '') + (wide ? ' wide' : '')}
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
       onClose={onClose}
@@ -87,24 +90,6 @@ function Modal({ title, description, danger, onClose, busy, onSubmit, actions, c
       </form>
     </dialog>
   )
-}
-
-/** Runs an async action, tracking busy state and an error message; closes the dialog on success. */
-function useAction(onClose: () => void) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string>()
-  async function run(action: () => Promise<void>, failure: string) {
-    setBusy(true)
-    setError(undefined)
-    try {
-      await action()
-      onClose()
-    } catch {
-      setError(failure)
-      setBusy(false)
-    }
-  }
-  return { busy, error, run }
 }
 
 type NameDialogProps = {

@@ -6,7 +6,7 @@ model's confidence and the block (or table cell) it came from. The model is
 in text. It can only point at text that is there, so it can't invent a value.
 
 This folder is a research experiment: how fast and how accurate is that on four sample documents, on the CPU and the
-GPU? It is not wired into the app yet.
+GPU? The app runs the same extractor from the Extract panel ([docs/extract-ui.md](../docs/extract-ui.md)).
 
 ## Example
 
@@ -90,15 +90,15 @@ Things to notice in this output:
 
 ```
 PDF ──▶ worker: docling ──▶ blocks (library.db) ──▶ rows of text ──▶ GLiNER2.5 ──▶ filled schema
-        worker/worker/jobs.py parse()       backend/app/retrieval/  extractor.py
-                                            layout.py
+        worker/worker/jobs.py parse()       backend/app/retrieval/  worker/worker/
+                                            layout.py               extractor.py
 ```
 
 | Step | Where | What it does |
 | --- | --- | --- |
 | **Parse** | `worker/worker/jobs.py` `parse()`, the app's one parser | docling turns the PDF into blocks. Tables keep docling's cells, and their text is docling's Markdown. Pages with a broken text layer are read with OCR: docling's own check (`replace_broken_text_layer`) catches whole broken pages; `garbled_pages()` catches pages with a few broken characters left (U+FFFD), and converts them again with forced OCR. |
 | **Rows of text** | `backend/app/retrieval/layout.py`, next to the search chunker | Short blocks on one visual line are joined left to right, so "Order total:" and "$14.71", two blocks, are read together. A table becomes one row per table row, each cell prefixed by its column header (above). |
-| **Extract** | `extractor.py` | **Single fields:** one GLiNER label per field ("customerName" → "customer name", plus the field's description), over the whole text; the most confident span wins. **Arrays of objects:** one row = one item; each table and the one-line rows outside tables are read row by row; in a table each field keeps to its column; rows missing a required field are dropped; the source giving the most items wins. **Citations:** character offsets map back to blocks and cells. |
+| **Extract** | `worker/worker/extractor.py` | **Single fields:** one GLiNER label per field ("customerName" → "customer name", plus the field's description), over the whole text; the most confident span wins. **Arrays of objects:** one row = one item; each table and the one-line rows outside tables are read row by row; in a table each field keeps to its column; rows missing a required field are dropped; the source giving the most items wins. **Citations:** character offsets map back to blocks and cells. |
 
 Choices made along the way, and why:
 
@@ -179,14 +179,15 @@ account number (a phone number) at 0.998. Confidence can flag values to check, n
 
 ## Running it
 
-There's no environment of its own: everything runs in the worker's (torch, transformers, docling), with `gliner2` and
-`loguru` added for the run only. Nothing is installed.
+There's no environment of its own: everything runs in the worker's (torch, transformers, docling, gliner2). The
+extractor itself is the worker's (`worker/worker/extractor.py`), the one the app runs; these scripts put `worker/` and
+`backend/` on the import path. The experiment adds `loguru` for the run only.
 
 ```bash
 cd worker
 CUDA_VISIBLE_DEVICES= uv run python ../extractor/parse.py                            # samples -> blocks.json, with the worker's parser
-CUDA_VISIBLE_DEVICES= uv run --with gliner2 --with loguru python ../extractor/example.py   # the example above
-uv run --with gliner2 --with loguru python ../extractor/experiment.py                # the experiment (or: gpy --with gliner2 --with loguru ...)
+CUDA_VISIBLE_DEVICES= uv run python ../extractor/example.py                          # the example above
+uv run --with loguru python ../extractor/experiment.py                              # the experiment (or: gpy --with loguru ...)
 ```
 
 The models (~0.3–1.2 GB each) download on first use into `~/.cache/huggingface`. For GPU numbers, free the GPU first,
@@ -201,7 +202,6 @@ systemctl --user start document-reader-gpu document-reader-rerank
 
 | File | What it is |
 | --- | --- |
-| `extractor.py` | The extractor, GLiNER only: `extract(model, rows, schema) -> (result, stats)`. Its rows come from `backend/app/retrieval/layout.py` (the scripts put `backend/` on `sys.path`) |
 | `parse.py` | Snapshots each sample's blocks with the worker's `parse()`, so the experiment's input is fixed. It parses nothing itself |
 | `example.py` | The example above, as a script |
 | `experiment.py` | The experiment, as a gpython notebook: every model × device × sample, timed and scored |

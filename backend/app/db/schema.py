@@ -75,4 +75,30 @@ CREATE TABLE IF NOT EXISTS asks (  -- questions asked in the Ask panel, with wha
   searched TEXT NOT NULL  -- when `result` was found; searching again changes this, not `created`
 );
 CREATE INDEX IF NOT EXISTS asks_project ON asks(project_id, created);
+CREATE TABLE IF NOT EXISTS schemas (  -- what to extract from a project's documents: a JSON Schema object
+  id TEXT PRIMARY KEY,  -- random UUID
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  name TEXT NOT NULL,
+  json TEXT NOT NULL,  -- {"type": "object", "properties": {...}}; see app/extraction.py for what's allowed
+  created TEXT NOT NULL,  -- UTC
+  updated TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS schemas_project ON schemas(project_id, created);
+CREATE TABLE IF NOT EXISTS extractions (  -- one document read with one schema: the latest run, and the user's edits
+  id TEXT PRIMARY KEY,  -- random UUID
+  pdf_id INTEGER NOT NULL REFERENCES pdfs(id),
+  schema_id TEXT NOT NULL REFERENCES schemas(id),
+  run INTEGER NOT NULL,  -- bumped by every run; a result from an older run is dropped when it arrives
+  schema_hash TEXT NOT NULL,  -- of the schema the latest run used: differs from the schema's now if it was edited
+  status TEXT NOT NULL,  -- queued | done | failed
+  result TEXT,  -- JSON: the schema's shape, each value {text, confidence, source: [{block, cell}]} or null
+  stats TEXT,  -- JSON: seconds, words, each array's source
+  model TEXT,
+  error TEXT,
+  edits TEXT NOT NULL,  -- JSON {path: {text, source}}: values the user set, kept across runs ("total", "items.2.price")
+  created TEXT NOT NULL,  -- when the latest run was asked for, UTC
+  finished TEXT,
+  UNIQUE (pdf_id, schema_id)
+);
+CREATE INDEX IF NOT EXISTS extractions_schema ON extractions(schema_id);
 """

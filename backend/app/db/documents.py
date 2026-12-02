@@ -32,8 +32,9 @@ class PdfRepo:
         self.con.execute("UPDATE pdfs SET name = ? WHERE id = ?", (name, pdf_id))
 
     def delete(self, pdf_id: int) -> None:
-        """Delete the PDF row, its blocks, annotations, search chunks and the questions asked of it alone (and chats
-        that leaves empty). The file on disk is the caller's to remove, after commit."""
+        """Delete the PDF row, its blocks, annotations, search chunks, extractions and the questions asked of it alone
+        (and chats that leaves empty). The file on disk is the caller's to remove, after commit."""
+        self.con.execute("DELETE FROM extractions WHERE pdf_id = ?", (pdf_id,))
         self.con.execute("DELETE FROM chunks WHERE pdf_id = ?", (pdf_id,))
         self.con.execute("DELETE FROM asks WHERE pdf_id = ?", (pdf_id,))  # asked of this document alone
         self.con.execute(

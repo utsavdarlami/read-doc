@@ -94,6 +94,9 @@ kbd {
   border-radius: 12px;
   box-shadow: var(--shadow-dialog);
 }
+.modal.wide {
+  width: min(640px, calc(100vw - 32px));
+}
 .modal::backdrop {
   background: var(--backdrop);
   backdrop-filter: blur(4px) saturate(1.1);

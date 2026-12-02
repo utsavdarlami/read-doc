@@ -148,3 +148,15 @@ export const BrandMark = () => (
     <rect x="5" y="14" width="8" height="2" rx="1" fill="var(--on-primary)" opacity="0.45" />
   </svg>
 )
+export const PencilIcon = () => (
+  <Svg>
+    <path d="M10.5 3.5l2 2L6 12H4v-2l6.5-6.5z" />
+  </Svg>
+)
+/** A form with fields: extraction. */
+export const FieldsIcon = () => (
+  <Svg>
+    <rect x="2.5" y="2.5" width="11" height="11" rx="2" />
+    <path d="M5 6h2.5M5 10h2.5M9.5 6H11M9.5 10H11" />
+  </Svg>
+)

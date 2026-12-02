@@ -2,6 +2,7 @@
 process hands them work and saves what they send back. See brainstorm/job-queue.md.
 
     upload ──► Scheduler.submit ──queue "gpu"──► GPU worker: segment 10 pages / embed a PDF's search chunks
+    Extract ─► Scheduler.extract ─┘                              / fill a schema from a document's rows
                                                     │ XADD
     library.db ◄── ResultWriter (group db-writer): save, XACK, submit the next step ◄── stream pr:results
 
@@ -43,6 +44,12 @@ class Pipeline:
 
     def retry(self, pdf_id: int) -> None:
         self.scheduler.retry(pdf_id)
+
+    def extract(self, extraction_id: str) -> None:
+        self.scheduler.extract(extraction_id)
+
+    def position(self, extraction_id: str, run: int) -> dict:
+        return self.scheduler.position(extraction_id, run)
 
     def embed_query(self, q: str) -> np.ndarray | None:
         return embed_query(self.r, q, retrieval.DIM)

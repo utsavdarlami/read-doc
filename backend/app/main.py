@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app import pipeline, state
-from app.api import annotations, chats, documents, projects, search, system
+from app.api import annotations, chats, documents, extract, projects, search, system
 
 # Our own loggers (pipeline, results, scheduler, ...) print through the root logger, like the workers do. uvicorn's
 # loggers keep their own handlers; its access log skips the healthcheck, which Docker calls every 30 s.
@@ -55,5 +55,5 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for module in (system, projects, documents, annotations, search, chats):
+for module in (system, projects, documents, annotations, search, chats, extract):
     app.include_router(module.router)

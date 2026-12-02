@@ -19,11 +19,12 @@ from rq.registry import FailedJobRegistry
 log = logging.getLogger(__name__)
 
 # Queues, and the worker functions their jobs run (enqueued by name: the API never imports worker code).
-GPU_QUEUE = "gpu"  # the GPU worker: segmenting and document embeddings, one job at a time
+GPU_QUEUE = "gpu"  # the GPU worker: segmenting, document embeddings and extraction, one job at a time
 QUERY_QUEUE = "query"  # the query worker: search queries only, so a search never waits behind docling
 RERANK_QUEUE = "rerank"  # the rerank worker: re-scores search candidates, for the same reason
 SEGMENT_CHUNK = "worker.jobs.segment_chunk"
 EMBED_TEXTS = "worker.embedder.embed_texts"
+EXTRACT = "worker.extractor.extract_job"
 EMBED_QUERY = "worker.embedder.embed_query"
 RERANK = "worker.reranker.rerank"
 
@@ -55,7 +56,7 @@ def connect() -> redis.Redis:
 
 def record_drop(r: redis.Redis, entry_id: str, entry: dict, reason: str) -> None:
     """Remember a result that was dropped, without its payload (blocks or vectors)."""
-    keep = {k: entry[k] for k in ("type", "pdf_id", "start", "end", "model") if k in entry}
+    keep = {k: entry[k] for k in ("type", "pdf_id", "start", "end", "model", "extraction_id", "run") if k in entry}
     r.lpush(DROPPED, json.dumps({"id": entry_id, **keep, "reason": reason, "at": int(time.time())}))
     r.ltrim(DROPPED, 0, KEEP_DROPPED - 1)
 

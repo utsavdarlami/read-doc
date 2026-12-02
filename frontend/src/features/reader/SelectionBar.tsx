@@ -2,15 +2,22 @@ import { COLORS, type Color } from '../../lib/api'
 import type { Pending } from '../../lib/annotate'
 import { NoteIcon, UnderlineIcon } from '../../components/icons'
 
+/** The longest selection offered as a value: a word, a number, a name or an address, not a paragraph or a table. */
+const USE_AS_MAX = 300
+
+/** Fields the selection can fill, when the Extract panel is open: "Use as" sets the field to the selected text. */
+export type UseAs = { fields: { path: string; label: string }[]; onPick: (path: string) => void }
+
 type Props = {
   pending: Pending
   onHighlight: (color: Color) => void
   onUnderline: () => void
   onNote: () => void
+  useAs?: UseAs
 }
 
-/** Floats over the selection on its page: a colour highlights, then underline, then a note. */
-export function SelectionBar({ pending: { x, y, below }, onHighlight, onUnderline, onNote }: Props) {
+/** Floats over the selection on its page: a colour highlights, then underline, then a note; with Extract open, "Use as". */
+export function SelectionBar({ pending: { x, y, below, quote }, onHighlight, onUnderline, onNote, useAs }: Props) {
   return (
     <div
       className={'selectionBar' + (below ? ' below' : '')}
@@ -38,6 +45,28 @@ export function SelectionBar({ pending: { x, y, below }, onHighlight, onUnderlin
         <NoteIcon />
         Note
       </button>
+      {useAs && quote && quote.length <= USE_AS_MAX && (
+        <>
+          <span className="barSep" aria-hidden="true" />
+          <div className="select barUseAs">
+            <select
+              value=""
+              onChange={e => e.target.value && useAs.onPick(e.target.value)}
+              aria-label="Use the selection as the value of a field"
+              title="Use the selection as an extracted value"
+            >
+              <option value="" disabled>
+                Use as…
+              </option>
+              {useAs.fields.map(f => (
+                <option key={f.path} value={f.path}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </>
+      )}
     </div>
   )
 }

@@ -3,7 +3,7 @@ import type { Annotation, Block, Color, Rect } from '../../lib/api'
 import type { ReaderMessage } from './readerMessage'
 import { UploadIcon } from '../../components/icons'
 import { PdfPage } from './PdfPage'
-import { SelectionBar } from './SelectionBar'
+import { SelectionBar, type UseAs } from './SelectionBar'
 import type { Selection } from './useSelection'
 
 type MessageActions = { onRetry: () => void; onHome: () => void; onProject: () => void; onUpload: () => void }
@@ -110,7 +110,11 @@ type PagesProps = {
   selection: { ids: Set<string>; pages: Set<number>; pending?: Selection }
   marks: { byPage: Map<number, Annotation[]>; activeId?: number; hotId?: number; flashId?: number }
   handlers: PageHandlers
-  toolbar: { lastColor: Color; annotate: (kind: Annotation['kind'], color: Color, withNote?: boolean) => void }
+  toolbar: {
+    lastColor: Color
+    annotate: (kind: Annotation['kind'], color: Color, withNote?: boolean) => void
+    useAs?: UseAs
+  }
 }
 
 /** Every page of the document, with the selection toolbar on the page where the selection starts. */
@@ -153,6 +157,7 @@ export function Pages({
             onHighlight={c => toolbar.annotate('highlight', c)}
             onUnderline={() => toolbar.annotate('underline', toolbar.lastColor)}
             onNote={() => toolbar.annotate('highlight', toolbar.lastColor, true)}
+            useAs={toolbar.useAs}
           />
         )}
       </PdfPage>

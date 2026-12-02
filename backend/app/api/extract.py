@@ -1,0 +1,144 @@
+"""Extraction: a project's schemas, and running one on a document. Runs happen only when asked (POST), on the GPU
+worker; the panel polls GET until the run is done. See docs/extract-ui.md."""
+
+from typing import Annotated, Any
+
+from fastapi import APIRouter, HTTPException, Response
+from pydantic import BaseModel, Field
+
+from app import state
+from app.api.deps import Con, found, get_pdf, get_project
+from app.db import ExtractionRepo, SchemaRepo
+from app.extraction import BadSchema, check_schema
+
+router = APIRouter(tags=["extraction"])
+
+NAME_MAX = 200
+TEXT_MAX = 2000  # an edited value
+SOURCES_MAX = 20
+
+
+class SchemaBody(BaseModel):
+    name: str = Field(max_length=NAME_MAX)
+    json_schema: dict[str, Any] = Field(alias="json")
+
+
+class Run(BaseModel):
+    schema_id: str
+
+
+class Source(BaseModel):
+    block: str = Field(max_length=64)
+    cell: Annotated[list[int], Field(min_length=2, max_length=2)] | None = None
+
+
+class Value(BaseModel):
+    text: str = Field(max_length=TEXT_MAX)
+    source: list[Source] = Field(default_factory=list, max_length=SOURCES_MAX)
+
+
+class Edit(BaseModel):
+    """The user's value for one field (`total`, `items.2.price`), or null to go back to the model's."""
+
+    path: str = Field(min_length=1, max_length=300)
+    value: Value | None
+
+
+def get_schema(con, schema_id: str) -> dict:
+    return found(SchemaRepo(con).get(schema_id), "schema")
+
+
+def get_extraction(con, extraction_id: str) -> dict:
+    return found(ExtractionRepo(con).get(extraction_id), "extraction")
+
+
+def _valid(body: SchemaBody) -> tuple[str, dict]:
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(422, "name is required")
+    try:
+        return name, check_schema(body.json_schema)
+    except BadSchema as e:
+        raise HTTPException(422, str(e)) from e
+
+
+def _live(extraction: dict) -> dict:
+    """The extraction, with where a queued run is now (running, or how many jobs are ahead of it) when Redis knows."""
+    if extraction["status"] != "queued":
+        return extraction
+    return {**extraction, **state.pipe.position(extraction["id"], extraction["run"])}
+
+
+@router.get("/projects/{project_id}/schemas")
+def list_schemas(project_id: int, con: Con):
+    get_project(con, project_id)
+    return SchemaRepo(con).list(project_id)
+
+
+@router.post("/projects/{project_id}/schemas")
+def create_schema(project_id: int, body: SchemaBody, con: Con):
+    name, schema = _valid(body)
+    with con:
+        get_project(con, project_id)
+        return SchemaRepo(con).create(project_id, name, schema)
+
+
+@router.put("/schemas/{schema_id}")
+def update_schema(schema_id: str, body: SchemaBody, con: Con):
+    name, schema = _valid(body)
+    with con:
+        get_schema(con, schema_id)
+        SchemaRepo(con).update(schema_id, name, schema)
+    return get_schema(con, schema_id)
+
+
+@router.delete("/schemas/{schema_id}", status_code=204)
+def delete_schema(schema_id: str, con: Con):
+    """The schema and every extraction made with it."""
+    with con:
+        get_schema(con, schema_id)
+        SchemaRepo(con).delete(schema_id)
+    return Response(status_code=204)
+
+
+@router.get("/pdfs/{pdf_id}/extractions")
+def list_extractions(pdf_id: int, con: Con):
+    """The document's extractions, one per schema it was run with."""
+    get_pdf(con, pdf_id)
+    return [_live(e) for e in ExtractionRepo(con).for_pdf(pdf_id)]
+
+
+@router.post("/pdfs/{pdf_id}/extractions")
+def run_extraction(pdf_id: int, body: Run, con: Con):
+    """Run the schema on the document, now (queued on the GPU worker). Earlier values stay until the new ones
+    arrive; the user's edits stay for good."""
+    pdf = get_pdf(con, pdf_id)
+    if pdf["error"]:
+        raise HTTPException(409, "the document failed to parse; retry parsing first")
+    if pdf["done"] < pdf["pages"]:
+        raise HTTPException(409, "the document is still being parsed")
+    with con:  # commit before enqueueing: the database is the truth, the queue only a trigger
+        schema = get_schema(con, body.schema_id)
+        if schema["project_id"] != pdf["project_id"]:
+            raise HTTPException(422, "the schema belongs to another project")
+        extraction = ExtractionRepo(con).start(pdf_id, schema)
+    state.pipe.extract(extraction["id"])  # if Redis is down, the reconciler enqueues it later
+    return _live(get_extraction(con, extraction["id"]))
+
+
+@router.patch("/extractions/{extraction_id}/edits")
+def edit_value(extraction_id: str, body: Edit, con: Con):
+    with con:
+        extraction = get_extraction(con, extraction_id)
+        schema = get_schema(con, extraction["schema_id"])
+        if body.path.split(".", 1)[0] not in schema["json"]["properties"]:
+            raise HTTPException(422, "no such field in the schema")
+        ExtractionRepo(con).set_edit(extraction_id, body.path, body.value.model_dump() if body.value else None)
+    return get_extraction(con, extraction_id)
+
+
+@router.get("/schemas/{schema_id}/extractions")
+def schema_extractions(schema_id: str, con: Con):
+    """Every document's extraction with this schema: the project table (docs/extract-ui.md, phase 2)."""
+    get_schema(con, schema_id)
+    return ExtractionRepo(con).for_schema(schema_id)

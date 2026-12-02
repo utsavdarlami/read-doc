@@ -43,7 +43,7 @@ Everything to run it, every result table and the code with its output: [extracto
 | No fixed-format models, nothing that needs finetuning | Ruled out Donut/receipt models, LayoutLM finetunes |
 | Reducto's Parse → Extract as inspiration, not to copy | Same two stages: parse (docling) → extract (GLiNER) |
 | Don't pursue LayoutLM; go straight to GLiNER2 | Only GLiNER2.5 was built and measured |
-| No new environment | Runs in the worker's env with `uv run --with gliner2 --with loguru`; nothing installed |
+| No new environment | Runs in the worker's env; `gliner2` became a worker dependency when extraction was wired in (2026-12-02) |
 | Confidence in the output | Every value carries `confidence` |
 | The extractor is GLiNER only; parsing belongs to the parser | `extractor.py` takes rows of text; the worker's `parse()` is the parser; rows come from `backend/app/retrieval/layout.py` |
 | Keep `numind/NuExtract-tiny` (0.5B, MIT) in the backlog | Bullet at the end of NOTES.md "Next" |
@@ -52,7 +52,7 @@ Everything to run it, every result table and the code with its output: [extracto
 
 | File | Role | Belongs in the end |
 | --- | --- | --- |
-| `extractor.py` | The service, GLiNER only: `extract(model, rows, schema) -> (result, stats)` | an extraction job in the worker |
+| ~~`extractor.py`~~ | The service, GLiNER only: `extract(model, rows, schema) -> (result, stats)` | moved 2026-12-02 to `worker/worker/extractor.py`, with `extract_job` |
 | ~~`layout.py`~~ | Blocks → rows of text with sources (lines joined, tables as header-prefixed rows) | moved 2026-12-02 to `backend/app/retrieval/layout.py`, next to the chunker |
 | `parse.py` | Snapshots the samples' blocks with the worker's `parse()`; parses nothing itself | stays (fixed experiment input) |
 | `example.py` | One document through the service | stays as an example |
@@ -127,7 +127,7 @@ values. Confidence medians for base: correct 0.99, wrong 0.91, so it can flag va
    filled), or only use it when there is no table.
 4. **Long documents:** search first (the app's hybrid search with each field's description as the query) and read
    only the top passages; on a paper, reading everything lets the reference list win.
-5. **Wiring:** an extraction job in the worker (CPU, base), `schemas` and `extractions` tables, an Extract panel
+5. **Wiring** (planned in [extract-ui.md](extract-ui.md)): an extraction job in the `gpu` worker (base; see open questions), `schemas` and `extractions` tables, an Extract panel
    that shows each value with its confidence and jumps to its block or cell.
 6. **Compare NuExtract-tiny** behind the same rows and citation steps, on the same samples, if instructions in
    descriptions ("do NOT include the category prefix") turn out to matter.
@@ -135,7 +135,12 @@ values. Confidence medians for base: correct 0.99, wrong 0.91, so it can flag va
 
 ## 8. Open questions
 
-- GPU or CPU for extraction? base (1.13 GB) needs a little more than the ~1 GB the workers leave free; small fits but scores 15/48.
+- ~~GPU or CPU for extraction?~~ Decided 2026-12-02: **GPU, inside the existing `document-reader-gpu` worker, on its
+  `gpu` queue** (load GLiNER2.5-base there beside docling and the embedder). Jobs in that worker run one at a time,
+  so docling's and GLiNER's memory peaks never overlap, and they share one CUDA context. A separate GPU process was
+  ruled out: after a big parse the workers leave ~1 GB, less than base's 1.13 GB in its own process. Cost: an
+  extraction waits behind any docling job in the queue. Still to measure when wiring it in: the worker's memory
+  after a big parse with GLiNER loaded (fp16 if fp32 doesn't fit with room to spare), and fp16's scores on the samples.
 - Should low-confidence values be shown, or held back for review? Confidence overlaps between right and wrong.
 - Nested objects in schemas: skipped with a warning today. Flatten them, or treat each as its own record?
 - Re-run the experiment after the parser work, with the same samples, to see how much of the gap was parsing.

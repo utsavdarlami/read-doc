@@ -4,8 +4,8 @@
 # runs) and score the result against the sample's expected values.
 #
 # Runs in the worker's environment (torch, transformers), with gliner2 and loguru added for the run only:
-#   cd worker && uv run --with gliner2 --with loguru python ../extractor/experiment.py
-#   cd worker && gpy --with gliner2 --with loguru ../extractor/experiment.py      (as a notebook)
+#   cd worker && uv run --with loguru python ../extractor/experiment.py
+#   cd worker && gpy --with loguru ../extractor/experiment.py      (as a notebook)
 # Needs samples/*/blocks.json (parse.py). For the GPU columns, free the GPU first: the Document Reader workers hold
 # ~4.7 of its 6 GB (`systemctl --user stop document-reader-gpu document-reader-rerank`, start them again after).
 #
@@ -26,13 +26,13 @@ from gliner2 import AutoExtractor
 from huggingface_hub import snapshot_download
 from loguru import logger
 
-# The repo root: the first folder at or above here that has extractor/extractor.py.
-ROOT = next(_p for _p in [Path.cwd(), *Path.cwd().parents] if (_p / "extractor" / "extractor.py").exists())
+# The repo root: the first folder at or above here that has extractor/experiment.py.
+ROOT = next(_p for _p in [Path.cwd(), *Path.cwd().parents] if (_p / "extractor" / "experiment.py").exists())
 HERE = ROOT / "extractor"
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(ROOT / "worker"))  # the extractor is the worker's (worker/worker/extractor.py)
 sys.path.insert(0, str(ROOT / "backend"))
 from app.retrieval.layout import rows  # noqa: E402  the parser's side: blocks -> rows of text
-from extractor import extract  # noqa: E402
+from worker.extractor import extract  # noqa: E402
 
 RUN = HERE / "runs" / datetime.now().strftime("%Y-%m-%d-%H%M")  # one folder per run
 RUN.mkdir(parents=True, exist_ok=True)

@@ -15,13 +15,14 @@ type Props = {
   go: Go
   /** Shown only when there's something to show them for. */
   ask?: Toggle
+  extract?: Toggle
   notes?: Toggle & { count: number }
   blocks?: Toggle
   theme: { theme: Theme; toggle: () => void }
 }
 
 /** The bar above the page: the sidebar toggle, breadcrumbs, and the view toggles on the right. */
-export function Titlebar({ library, place, go, ask, notes, blocks, theme }: Props) {
+export function Titlebar({ library, place, go, ask, extract, notes, blocks, theme }: Props) {
   const dark = theme.theme === 'ink'
   return (
     <header className="titlebar">
@@ -44,6 +45,16 @@ export function Titlebar({ library, place, go, ask, notes, blocks, theme }: Prop
             title={ask.on ? 'Hide Ask' : 'Find passages that answer a question  /'}
           >
             Ask
+          </button>
+        )}
+        {extract && (
+          <button
+            className={'pill' + (extract.on ? ' on' : '')}
+            onClick={extract.toggle}
+            aria-pressed={extract.on}
+            title={extract.on ? 'Hide Extract' : 'Pull values out of this document with a schema'}
+          >
+            Extract
           </button>
         )}
         {notes && (
