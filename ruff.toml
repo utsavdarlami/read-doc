@@ -15,7 +15,7 @@ ignore = [
 ]
 
 [lint.isort]
-known-first-party = ["app", "worker"]
+known-first-party = ["app", "worker", "mcp_server"]
 
 [lint.per-file-ignores]
 "backend/tests/*" = ["E731"]  # small lambdas as test helpers

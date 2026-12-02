@@ -13,8 +13,10 @@ from contextlib import closing
 import numpy as np
 import redis
 
-from app import retrieval
-from app.db import BlockRepo, ExtractionRepo, Library, PdfRepo
+from app.core.db import Library
+from app.features.documents.repo import BlockRepo, PdfRepo
+from app.features.extract.repo import ExtractionRepo
+from app.features.search import retrieval
 from app.pipeline.jobqueue import GROUP, STREAM, record_drop
 from app.pipeline.scheduler import Scheduler, chunk_job, extract_job, index_job
 

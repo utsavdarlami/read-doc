@@ -1,4 +1,4 @@
-"""Snapshot the samples' blocks with the worker's own parser (worker/worker/jobs.py `parse`), so the experiment's input
+"""Snapshot the samples' blocks with the worker's own parser (worker/worker/parse/segment.py `parse`), so the experiment's input
 is exactly what Document Reader stores, and fixed: rerunning the experiment doesn't depend on docling's version.
 
 The parser is the worker's; nothing here parses. Each sample's blocks go to samples/<name>/blocks.json. Runs in the
@@ -14,7 +14,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "worker"))  # the worker isn't an installed package; its services run from there
-from worker.jobs import parse  # noqa: E402
+from worker.parse.segment import parse  # noqa: E402
 
 LIBRARY = HERE.parent / "backend" / "data" / "pdfs"  # uploaded images are stored here as one-page PDFs
 

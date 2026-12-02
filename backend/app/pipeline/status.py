@@ -9,7 +9,7 @@ from contextlib import closing
 import redis
 from rq import Queue, Worker
 
-from app.db import Library
+from app.core.db import Library
 from app.pipeline.jobqueue import DROPPED, GPU_QUEUE, GROUP, QUERY_QUEUE, RERANK_QUEUE, STREAM
 
 RECENT_DROPS = 5

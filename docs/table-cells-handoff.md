@@ -32,7 +32,7 @@ Do these, in order:
    automatic part (a parser version, the reconciler re-parsing old documents) is not built.
 5. **Search: index table text** (bump `CHUNKER`).
 6. **Backend: rows of text**, for the extractor and anything else that reads a document as text with sources.
-   Half done: `layout.py` is at `backend/app/retrieval/layout.py`; serving its rows is left.
+   Half done: `layout.py` is at `backend/app/features/extract/layout.py`; serving its rows is left.
 
 1–2 are an afternoon; 3–5 a day; 6 belongs with wiring the extractor in.
 
@@ -41,17 +41,17 @@ Do these, in order:
 ## 1. How it works today
 
 ```
-worker/worker/jobs.py
+worker/worker/parse/segment.py
   segment_chunk(pdf_id, start, end)      10 pages per job (backend/app/pipeline/scheduler.py: CHUNK)
     converter().convert(path, page_range)      docling, default options
     to_blocks(doc, pdf_id)               {id "pdf:page:index", page, label, text, box}   <- item.text only
     publish("blocks", ...)               Redis stream pr:results
 backend/app/pipeline/results.py
   _save_pages -> BlockRepo(con).save(pdf_id, blocks)    blocks table: id, pdf_id, page, label, text, box
-backend/app/api/documents.py:45   GET /pdfs/{id}/blocks   -> {pdf, blocks}
+backend/app/features/documents/routes.py:45   GET /pdfs/{id}/blocks   -> {pdf, blocks}
 consumers of block text:
-  backend/app/retrieval/chunking.py   chunk(): a block with no text is skipped  -> tables never indexed
-  backend/app/mcp_server.py           read / get_blocks print "(no text)"; similar refuses ("tables and figures have none yet")
+  backend/app/features/search/retrieval/chunking.py   chunk(): a block with no text is skipped  -> tables never indexed
+  mcp/mcp_server.py           read / get_blocks print "(no text)"; similar refuses ("tables and figures have none yet")
   frontend RefCard / Copy text        empty for a table
 ```
 
@@ -76,7 +76,7 @@ headers (`walmart-receipt`), which also works.
 
 ### Step 1. Worker: keep table cells, and a text for tables
 
-`worker/worker/jobs.py` `to_blocks`: for a `TableItem`, add
+`worker/worker/parse/segment.py` `to_blocks`: for a `TableItem`, add
 
 ```python
 "cells": [{"row": c.start_row_offset_idx, "row_end": c.end_row_offset_idx,
@@ -88,7 +88,7 @@ headers (`walmart-receipt`), which also works.
 
 and set the block's `text` to the table as rows: one line per body row, cells two spaces apart, each prefixed by its
 column header (`Account Number: 111-111111  Ending Value: $103,351.18`). Then search, MCP, the reference card and
-Copy text work with no other change. `backend/app/retrieval/layout.py` `table_rows` already does exactly this, header folding
+Copy text work with no other change. `backend/app/features/extract/layout.py` `table_rows` already does exactly this, header folding
 and spanning headers included; move it rather than rewrite it. Two lessons from the experiment:
 
 - Separate cells with two spaces, not `"; "`: with `"; "` GLiNER took the previous row's value for a field.
@@ -99,9 +99,9 @@ check `cells`, the cell boxes and the rendered `text`.
 
 ### Step 2. Database and API: store and serve `cells`
 
-- `backend/app/db/schema.py`: `blocks` gets `cells TEXT` (JSON, NULL for everything but tables).
-- `backend/app/db/migrations.py`: add the column to existing libraries (`_columns` check, like `add_created`).
-- `backend/app/db/documents.py` `BlockRepo`: `save` writes it, `list` and `get_many` return it (parsed, or omitted
+- `backend/app/core/db/schema.py`: `blocks` gets `cells TEXT` (JSON, NULL for everything but tables).
+- `backend/app/core/db/migrations.py`: add the column to existing libraries (`_columns` check, like `add_created`).
+- `backend/app/features/documents/repo.py` `BlockRepo`: `save` writes it, `list` and `get_many` return it (parsed, or omitted
   when NULL so other blocks' JSON doesn't grow).
 - `backend/app/pipeline/results.py` needs no change: it saves what the worker sends.
 - `frontend/src/lib/api/documents.ts`: `Block` gets `cells?: Cell[]`. Later the reference card can show a grid and
@@ -155,7 +155,7 @@ table block today; check annotations on re-OCR'd pages before replacing them (th
 
 ### Step 5. Search: index table text
 
-`backend/app/retrieval/chunking.py` skips blocks with no text, so once tables have text they start to count. Decide
+`backend/app/features/search/retrieval/chunking.py` skips blocks with no text, so once tables have text they start to count. Decide
 how: a table as one chunk (small tables), or a chunk per few rows with the header line repeated (large ones). Bump
 `CHUNKER` to 5; the reconciler re-indexes, as it did for v2–v4.
 
@@ -165,7 +165,7 @@ The extractor reads a document as rows of text, each piece remembering its block
 visual line joined left to right (so "Order total:" and "$14.71", two docling blocks, are read together), tables as
 the rows from step 1. That is the parser's view of a document, not the extractor's.
 
-- ~~Move `extractor/layout.py` into the backend next to the chunker~~ done 2026-12-02: `backend/app/retrieval/layout.py`,
+- ~~Move `extractor/layout.py` into the backend next to the chunker~~ done 2026-12-02: `backend/app/features/extract/layout.py`,
   tests in `backend/tests/test_layout.py`. It takes the chunker's page header/footer labels (`chunking.SKIP`); the
   four samples' rows are byte-identical to before. The extractor scripts import it with `backend/` on `sys.path`.
 - Left: give the extractor rows from there, through the API or in the job that runs it. Also open: the chunker drops

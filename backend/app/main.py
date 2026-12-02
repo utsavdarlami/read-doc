@@ -1,7 +1,8 @@
 """Document Reader API: projects of PDFs, segmented once on upload with docling (by the worker, through Redis; see
 app/pipeline/) and stored in SQLite. This process is the only writer to the database.
 
-This module only assembles the app: logging, startup and shutdown, error handling, CORS and the routers in app/api.
+This module only assembles the app: logging, startup and shutdown, error handling, CORS and the routers: one per feature in app/features/,
+plus /health and /status from app/pipeline/.
 """
 
 import logging
@@ -13,8 +14,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app import pipeline, state
-from app.api import annotations, auth, chats, documents, extract, projects, search, system
-from app.api.deps import CORS_ORIGINS, current_user
+from app.access import current_user
+from app.core.http import CORS_ORIGINS
+from app.features.accounts import routes as accounts
+from app.features.annotations import routes as annotations
+from app.features.ask import routes as ask
+from app.features.documents import routes as documents
+from app.features.extract import routes as extract
+from app.features.projects import routes as projects
+from app.features.search import routes as search
+from app.pipeline import routes as system
 
 # Our own loggers (pipeline, results, scheduler, ...) print through the root logger, like the workers do. uvicorn's
 # loggers keep their own handlers; its access log skips the healthcheck, which Docker calls every 30 s.
@@ -61,6 +70,6 @@ app.add_middleware(
 # Open: /health, signing in, and the account routes (which ask for the user themselves). Everything else needs a
 # signed-in user, here as well as in each route, so a route that forgets to ask is still closed.
 app.include_router(system.router)
-app.include_router(auth.router)
-for module in (projects, documents, annotations, search, chats, extract):
+app.include_router(accounts.router)
+for module in (projects, documents, annotations, search, ask, extract):
     app.include_router(module.router, dependencies=[Depends(current_user)])

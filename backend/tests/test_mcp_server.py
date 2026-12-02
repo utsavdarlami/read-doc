@@ -9,10 +9,10 @@ from fastapi.testclient import TestClient
 from mcp.server.mcpserver.exceptions import ToolError
 from test_app import block, seed
 
+import mcp_server as tools
 from app import main as api
-from app import mcp_server as tools
 from app import state
-from app.db import AnnotationRepo
+from app.features.annotations.repo import AnnotationRepo
 
 
 @pytest.fixture

@@ -29,10 +29,10 @@ from loguru import logger
 # The repo root: the first folder at or above here that has extractor/experiment.py.
 ROOT = next(_p for _p in [Path.cwd(), *Path.cwd().parents] if (_p / "extractor" / "experiment.py").exists())
 HERE = ROOT / "extractor"
-sys.path.insert(0, str(ROOT / "worker"))  # the extractor is the worker's (worker/worker/extractor.py)
+sys.path.insert(0, str(ROOT / "worker"))  # the extractor is the worker's (worker/worker/extract/extractor.py)
 sys.path.insert(0, str(ROOT / "backend"))
-from app.retrieval.layout import rows  # noqa: E402  the parser's side: blocks -> rows of text
-from worker.extractor import extract  # noqa: E402
+from app.features.extract.layout import rows  # noqa: E402  the parser's side: blocks -> rows of text
+from worker.extract.extractor import extract  # noqa: E402
 
 RUN = HERE / "runs" / datetime.now().strftime("%Y-%m-%d-%H%M")  # one folder per run
 RUN.mkdir(parents=True, exist_ok=True)

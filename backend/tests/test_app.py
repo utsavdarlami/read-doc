@@ -10,12 +10,16 @@ from conftest import EMBEDDED, InlinePipeline, index_now
 from fastapi.testclient import TestClient
 
 from app import main as api
-from app import retrieval, state
-from app.api.deps import current_user
-from app.db import BlockRepo, ChunkRepo, Library, PdfRepo, ProjectRepo
-from app.db.users import UserRepo
+from app import state
+from app.access import current_user
+from app.core.db import Library
+from app.features.accounts.repo import UserRepo
+from app.features.documents.repo import BlockRepo, PdfRepo
+from app.features.projects.repo import ProjectRepo
+from app.features.search import retrieval
+from app.features.search.repo import ChunkRepo
+from app.features.search.retrieval import passages
 from app.pipeline import scheduler
-from app.retrieval import passages
 
 
 def blank_pdf(pages: int) -> bytes:
@@ -351,7 +355,8 @@ def owner_id(con) -> str:
 
 def seed(library, project_name, pdf_name, blocks):
     """A fully segmented PDF with the given blocks, indexed. Returns (project id, pdf id)."""
-    from app.db import BlockRepo, ProjectRepo
+    from app.features.documents.repo import BlockRepo
+    from app.features.projects.repo import ProjectRepo
 
     with closing(library.connect()) as con, con:
         user_id = owner_id(con)

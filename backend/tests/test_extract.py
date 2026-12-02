@@ -9,7 +9,7 @@ from test_app import block, seed
 
 from app import main as api
 from app import state
-from app.extraction import BadSchema, check_schema, places
+from app.features.extract.rules import BadSchema, check_schema, places
 from app.pipeline.jobqueue import STREAM
 
 RECEIPT = {

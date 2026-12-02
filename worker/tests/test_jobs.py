@@ -19,7 +19,8 @@ from docling_core.types.doc import (
 )
 from rq import Queue, SimpleWorker
 
-from worker import jobs, results
+from worker import results
+from worker.parse import segment
 
 BACKEND = Path(__file__).resolve().parents[2] / "backend" / "app"
 HALF = 0.5  # any constant vector value, to check it arrives unchanged
@@ -39,7 +40,7 @@ def fake_doc(pages: range) -> DoclingDocument:
 
 
 def test_to_blocks_ids_and_boxes():
-    blocks = jobs.to_blocks(fake_doc(range(3, 5)), pdf_id=7)
+    blocks = segment.to_blocks(fake_doc(range(3, 5)), pdf_id=7)
     assert [b["id"] for b in blocks] == ["7:3:0", "7:3:1", "7:4:0", "7:4:1"]
     assert blocks[0]["box"] == [0.1, 0.05, 0.5, 0.1] and blocks[0]["label"] == "title"
 
@@ -59,14 +60,14 @@ def test_to_blocks_keep_the_text_cells_of_a_block_made_of_several():
     label = BoundingBox(l=0, t=100, r=300, b=150, coord_origin=CoordOrigin.TOPLEFT)
     value = BoundingBox(l=420, t=640, r=600, b=600, coord_origin=CoordOrigin.BOTTOMLEFT)  # (420,160)-(600,200)
     page = fake_page(3, para, [("Order  total:", label), ("$14.71", value), (" ", label)])
-    blocks = jobs.to_blocks(fake_doc(range(3, 4)), pdf_id=7, pages=[page])
+    blocks = segment.to_blocks(fake_doc(range(3, 4)), pdf_id=7, pages=[page])
     assert "lines" not in blocks[0]
     assert blocks[1]["lines"] == [
         {"text": "Order  total:", "box": [0.0, 0.125, 0.5, 0.1875]},  # docling's text: ends stripped only
         {"text": "$14.71", "box": [0.7, 0.2, 1.0, 0.25]},
     ]
     one = fake_page(3, para, [("P3", para)])  # one cell says no more than the block's own box
-    assert "lines" not in jobs.to_blocks(fake_doc(range(3, 4)), pdf_id=7, pages=[one])[1]
+    assert "lines" not in segment.to_blocks(fake_doc(range(3, 4)), pdf_id=7, pages=[one])[1]
 
 
 def table_doc(page: int = 1) -> DoclingDocument:
@@ -115,7 +116,7 @@ def table_doc(page: int = 1) -> DoclingDocument:
 
 
 def test_to_blocks_tables_keep_cells_and_get_markdown_text():
-    [table] = jobs.to_blocks(table_doc(), pdf_id=7)
+    [table] = segment.to_blocks(table_doc(), pdf_id=7)
     assert table["label"] == "table"
     assert table["cells"] == [
         {"row": 0, "col": 0, "col_end": 1, "text": "Item", "header": True},
@@ -142,23 +143,23 @@ def test_parse_converts_garbled_pages_again_with_ocr(monkeypatch, tmp_path):
 
         return SimpleNamespace(convert=convert)
 
-    monkeypatch.setattr(jobs, "converter", converter)
-    blocks = jobs.parse(tmp_path / "7.pdf", 7, 11, 13)
+    monkeypatch.setattr(segment, "converter", converter)
+    blocks = segment.parse(tmp_path / "7.pdf", 7, 11, 13)
     assert calls == [(False, (11, 13)), (True, (12, 12))]
     assert [b["id"] for b in blocks] == ["7:11:0", "7:11:1", "7:12:0", "7:12:1", "7:13:0", "7:13:1"]
-    assert jobs.garbled_pages(blocks) == []
+    assert segment.garbled_pages(blocks) == []
 
 
 @pytest.fixture
 def run(tmp_path, monkeypatch):
     """Runs one segment_chunk job through a real RQ SimpleWorker on fakeredis; returns the stream's entries."""
-    monkeypatch.setattr(jobs, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(segment, "DATA_DIR", tmp_path)
     (tmp_path / "pdfs").mkdir()
     r = fakeredis.FakeRedis()
 
     def run(pdf_id, start, end):
         q = Queue("gpu", connection=r)
-        q.enqueue("worker.jobs.segment_chunk", pdf_id, start, end)
+        q.enqueue("worker.parse.segment.segment_chunk", pdf_id, start, end)
         SimpleWorker([q], connection=r).work(burst=True)
         return [{k.decode(): v.decode() for k, v in f.items()} for _, f in r.xrange(results.STREAM)]
 
@@ -173,7 +174,7 @@ def test_segment_chunk_adds_blocks_to_the_stream(run, tmp_path, monkeypatch):
         calls.append(page_range)
         return SimpleNamespace(document=fake_doc(range(page_range[0], page_range[1] + 1)), pages=[])
 
-    monkeypatch.setattr(jobs, "converter", lambda force_ocr=False: SimpleNamespace(convert=convert))
+    monkeypatch.setattr(segment, "converter", lambda force_ocr=False: SimpleNamespace(convert=convert))
 
     [entry] = run(7, 11, 12)
     assert calls == [(11, 12)]
@@ -193,7 +194,7 @@ def test_segment_chunk_reports_errors_and_skips_deleted_pdfs(run, tmp_path, monk
     def convert(*_, **__):
         raise RuntimeError("model crashed")
 
-    monkeypatch.setattr(jobs, "converter", lambda force_ocr=False: SimpleNamespace(convert=convert))
+    monkeypatch.setattr(segment, "converter", lambda force_ocr=False: SimpleNamespace(convert=convert))
     [entry] = run(7, 1, 10)
     assert (entry["type"], entry["error"]) == ("error", "model crashed")
     assert len(run(8, 1, 10)) == 1  # no file for pdf 8: nothing new in the stream
@@ -202,13 +203,13 @@ def test_segment_chunk_reports_errors_and_skips_deleted_pdfs(run, tmp_path, monk
 def test_embed_texts_adds_vectors_to_the_stream(monkeypatch):
     import numpy as np
 
-    from worker import embedder
+    from worker.search import embedder
 
     monkeypatch.setattr(embedder, "embed", lambda texts, **_: np.full((len(texts), embedder.DIM), HALF, np.float32))
     r = fakeredis.FakeRedis()
     q = Queue("gpu", connection=r)
-    q.enqueue("worker.embedder.embed_texts", 7, [("h1", "title: a | text: one"), ("h2", "title: a | text: two")])
-    job = q.enqueue("worker.embedder.embed_query", "what")
+    q.enqueue("worker.search.embedder.embed_texts", 7, [("h1", "title: a | text: one"), ("h2", "title: a | text: two")])
+    job = q.enqueue("worker.search.embedder.embed_query", "what")
     SimpleWorker([q], connection=r).work(burst=True)
 
     [(_, f)] = r.xrange(results.STREAM)
@@ -231,7 +232,8 @@ def backend_module(name: str):
 def test_worker_and_backend_agree():
     """The contract between the two sides, which have no shared package: same stream, same queues, job names that
     exist here, and the same embedding model and size (stored and query vectors must match)."""
-    from worker import embedder, serve
+    from worker import serve
+    from worker.search import embedder
 
     queue = backend_module("pipeline/jobqueue")
     assert queue.STREAM == results.STREAM
@@ -239,7 +241,9 @@ def test_worker_and_backend_agree():
     for name in (queue.SEGMENT_CHUNK, queue.EMBED_TEXTS, queue.EMBED_QUERY, queue.RERANK, queue.EXTRACT):
         module, func = name.rsplit(".", 1)
         assert callable(getattr(importlib.import_module(module), func)), name
-    retrieval = (BACKEND / "retrieval" / "indexing.py").read_text()  # read, not imported: it needs the backend's db
+    retrieval = (
+        BACKEND / "features" / "search" / "retrieval" / "indexing.py"
+    ).read_text()  # read, not imported: it needs the backend's db
     assert re.search(r'^MODEL = "(.+)"', retrieval, re.M).group(1) == embedder.MODEL
     assert int(re.search(r"^DIM = (\d+)", retrieval, re.M).group(1)) == embedder.DIM
 
@@ -247,11 +251,11 @@ def test_worker_and_backend_agree():
 def test_rerank_returns_one_float32_score_per_passage_in_order(monkeypatch):
     import numpy as np
 
-    from worker import reranker
+    from worker.search import reranker
 
     monkeypatch.setattr(reranker, "score", lambda q, passages: np.array([len(p) / 10 for p in passages], np.float64))
     q = Queue("rerank", connection=fakeredis.FakeRedis())
-    job = q.enqueue("worker.reranker.rerank", "what", ["a", "bbb", "cc"])
+    job = q.enqueue("worker.search.reranker.rerank", "what", ["a", "bbb", "cc"])
     SimpleWorker([q], connection=q.connection).work(burst=True)
     assert np.frombuffer(job.latest_result().return_value, dtype=np.float32).tolist() == pytest.approx([0.1, 0.3, 0.2])
 
@@ -298,7 +302,7 @@ RECEIPT = {
         },
     },
 }
-ROWS = [  # as the API sends them (backend/app/extraction.py rows_payload): [start, end, block, cell, line]
+ROWS = [  # as the API sends them (backend/app/features/extract/rules.py rows_payload): [start, end, block, cell, line]
     {"text": "Walmart", "spans": [[0, 7, "9:1:0", None, None]], "table": None, "one_line": True},
     {
         "text": "Name: Milk  Price: $3.00",
@@ -316,12 +320,12 @@ ROWS = [  # as the API sends them (backend/app/extraction.py rows_payload): [sta
 
 
 def test_extract_job_cites_blocks_and_cells_and_tags_the_run(monkeypatch):
-    from worker import extractor
+    from worker.extract import extractor
 
     monkeypatch.setattr(extractor, "model", lambda: FakeGliner())
     r = fakeredis.FakeRedis()
     q = Queue("gpu", connection=r)
-    q.enqueue("worker.extractor.extract_job", "ext-1", 3, 9, ROWS, RECEIPT)
+    q.enqueue("worker.extract.extractor.extract_job", "ext-1", 3, 9, ROWS, RECEIPT)
     SimpleWorker([q], connection=r).work(burst=True)
     ((_, f),) = r.xrange(results.STREAM)
     entry = {k.decode(): v.decode() for k, v in f.items()}
@@ -348,7 +352,7 @@ def test_extract_job_cites_blocks_and_cells_and_tags_the_run(monkeypatch):
 
 
 def test_extract_job_reports_errors_for_the_user_to_retry(monkeypatch):
-    from worker import extractor
+    from worker.extract import extractor
 
     def oom():
         raise RuntimeError("CUDA out of memory")
@@ -356,7 +360,7 @@ def test_extract_job_reports_errors_for_the_user_to_retry(monkeypatch):
     monkeypatch.setattr(extractor, "model", oom)
     r = fakeredis.FakeRedis()
     q = Queue("gpu", connection=r)
-    q.enqueue("worker.extractor.extract_job", "ext-1", 1, 9, ROWS, RECEIPT)
+    q.enqueue("worker.extract.extractor.extract_job", "ext-1", 1, 9, ROWS, RECEIPT)
     SimpleWorker([q], connection=r).work(burst=True)
     ((_, f),) = r.xrange(results.STREAM)
     assert (f[b"type"], f[b"error"], f[b"run"]) == (b"extraction_error", b"CUDA out of memory", b"1")

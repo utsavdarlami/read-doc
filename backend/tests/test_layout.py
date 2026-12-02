@@ -1,6 +1,6 @@
 """A document as rows of text: lines joined, tables as header-prefixed rows, every piece citing its block or cell."""
 
-from app.retrieval.layout import as_text, rows
+from app.features.extract.layout import as_text, rows
 
 
 def block(id_: str, text: str, box: tuple[float, float, float, float], label: str = "text", **extra) -> dict:

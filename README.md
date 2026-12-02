@@ -60,7 +60,7 @@ The AI work happens in three **workers**, which take jobs from Redis queues: the
 
    ```bash
    cd backend
-   uv run python -m app.accounts add <name> <email> --admin
+   uv run python -m app.features.accounts.cli add <name> <email> --admin
    ```
 
 The first time they start, the workers download docling's models, the search model and the reranker (about 2 GB). After that it works offline. Uploads are accepted while a worker or Redis is down and are processed once they're back; while the query worker is down, search finds passages by keyword only, and while the rerank worker is down (or busy for more than 5 seconds) it returns them unreranked.
@@ -79,7 +79,7 @@ for w in gpu query rerank; do
 done
 ```
 
-Make the first account with `docker compose exec backend python -m app.accounts add <name> <email> --admin` (it asks for a password), then open **http://localhost:8080** and sign in. From your other devices, over Tailscale only: `sudo tailscale serve --bg --http 8080 http://127.0.0.1:8080` once (and `--http 9181 http://127.0.0.1:9181` for the job dashboard), then `http://<your-machine>:8080`. Every port is published on 127.0.0.1 only: Docker skips the host firewall, so `0.0.0.0` would reach the LAN, and over IPv6 possibly the internet. Everything starts with the machine and restarts if it crashes; the workers need `loginctl enable-linger` to start at boot without logging in.
+Make the first account with `docker compose exec backend python -m app.features.accounts.cli add <name> <email> --admin` (it asks for a password), then open **http://localhost:8080** and sign in. From your other devices, over Tailscale only: `sudo tailscale serve --bg --http 8080 http://127.0.0.1:8080` once (and `--http 9181 http://127.0.0.1:9181` for the job dashboard), then `http://<your-machine>:8080`. Every port is published on 127.0.0.1 only: Docker skips the host firewall, so `0.0.0.0` would reach the LAN, and over IPv6 possibly the internet. Everything starts with the machine and restarts if it crashes; the workers need `loginctl enable-linger` to start at boot without logging in.
 
 - **Five containers.** `redis` holds the job queues and the results stream; `backend` runs the API (a small image: no models); `web` serves the built app and forwards `/api/*` to the backend and `/mcp` to `mcp`, so the app needs only one port; `mcp` is the MCP server over HTTP (see Ask Claude about your documents); `rq-dashboard` shows the queues (below).
 - **Three workers on the host.** `worker/` has its own environment with docling, the embedder, the reranker and CUDA PyTorch. The workers read PDFs from `backend/data/pdfs/` and send results through Redis; only the backend writes the database. The unit files assume the repo is at `~/Desktop/homeServer/apps/paper-reader`; edit their paths if not. Logs: `journalctl --user -u document-reader-gpu -f` (or `-query`, `-rerank`). On a 6 GB GPU the GPU worker (up to ~3 GB after embedding) and the rerank worker (~1 GB) share it.
@@ -164,7 +164,7 @@ One `mcp` service serves everyone: it passes each caller's token on to the backe
 **From anywhere else on the same machine:**
 
 ```bash
-claude mcp add document-reader -e DOCUMENT_READER_TOKEN=<token> -- uv run /path/to/paper-reader/backend/app/mcp_server.py
+claude mcp add document-reader -e DOCUMENT_READER_TOKEN=<token> -- uv run /path/to/paper-reader/mcp/mcp_server.py
 ```
 
 What Claude can do with it:
@@ -176,7 +176,7 @@ What Claude can do with it:
 
 Everyone signs in, with their name or email and a password, and has their own library: their projects, documents, notes, chats and extractions, which nobody else can see or reach, even with a link. There's no sign-up page. An admin adds people in **Settings → People** and can set a forgotten password or remove someone (with their whole library).
 
-- **The first admin** is made on the server: `python -m app.accounts add <name> <email> --admin` (in Docker: `docker compose exec backend python -m app.accounts ...`). It asks for the password, or reads one line from stdin. A library from before accounts goes to this first admin. `python -m app.accounts password <name>` sets a new password if an admin is locked out; `list` shows everyone.
+- **The first admin** is made on the server: `python -m app.features.accounts.cli add <name> <email> --admin` (in Docker: `docker compose exec backend python -m app.features.accounts.cli ...`). It asks for the password, or reads one line from stdin. A library from before accounts goes to this first admin. `python -m app.features.accounts.cli password <name>` sets a new password if an admin is locked out; `list` shows everyone.
 - **Signing in** sets a cookie (HttpOnly, SameSite=Lax, Secure over HTTPS) that lasts 30 days from its last use. Ten wrong passwords for one name within 15 minutes lock that name for the rest of them. Changes sent from another site's page are refused.
 - **Access tokens** (`drt_...`, sent as `Authorization: Bearer`) are for agents and scripts; they act as their user until revoked.
 - Passwords are hashed with scrypt; of sessions and tokens only a SHA-256 is stored.
@@ -209,7 +209,7 @@ The app works from any device that can reach your machine, e.g. over [Tailscale]
 - `backend/`: FastAPI, [docling](https://github.com/docling-project/docling) and SQLite.
   - Uploading a PDF stores it and queues it (Redis + RQ). The worker segments it 10 pages per job and adds each result to the Redis Stream `pr:results`; the backend's `db-writer` consumer saves it, then queues the next chunk, so several uploads take turns. A reconciler re-queues anything unfinished, so nothing is lost if Redis, a worker or the backend restarts.
   - Once segmented, it's indexed for search: the backend groups blocks into paragraphs (each led by its section's heading path; small pieces such as list items or a receipt's price join their neighbours), the GPU worker embeds the new ones with a local model (EmbeddingGemma 2), and SQLite full-text search covers keywords; results merge both rankings. Each query is embedded by the query worker; if it doesn't answer within 2 seconds, search ranks by keyword alone and says so (`"semantic": false`). A keyword match counts only if it is at least averagely similar in meaning. The best 30 are then re-scored by the rerank worker (gte-reranker-modernbert-base, which reads the question and each passage together) and re-sorted by its `relevance`; if it doesn't answer within 5 seconds, the order stays (`"reranked": false`). `rerank=false` skips it.
-  - Block ids are `pdf:page:index` and never change, so links, notes and citations stay valid. Ids are random text (`app/ids.py`); a library from before that is converted once on start (`migrations.random_ids`: every place a block id is kept, and the PDF files), after copying the database to `library.before-random-ids-*.db`.
+  - Block ids are `pdf:page:index` and never change, so links, notes and citations stay valid. Ids are random text (`app/core/ids.py`); a library from before that is converted once on start (`migrations.random_ids`: every place a block id is kept, and the PDF files), after copying the database to `library.before-random-ids-*.db`.
 
 Where things are. Each layer has one job: the HTTP layer validates and maps errors, the work happens in the modules
 below it, and storage never commits on its own.
@@ -233,28 +233,36 @@ frontend/src/
   features/ask/          Ask: AskPanel, ChatPicker, Turn, PassageCard; useAsk holds the chats
   styles/                index.css (imports every stylesheet in cascade order), tokens.css (colours, shadows,
                          radii for both themes), base.css, controls.css; each feature keeps its own .css
-backend/app/
+backend/app/              one folder per feature, each with its routes (routes.py) and its tables (repo.py)
   main.py                assembles the app: logging, startup, error handling, CORS, routers; `uvicorn app.main:app`
   state.py               the library and the pipeline, shared by the routes
-  auth.py                password hashing (scrypt), session and token secrets, the sign-in throttle
-  accounts.py            `python -m app.accounts add|password|list`: the first admin, and a way back in
-  ids.py                 random ids for projects, documents, annotations, users and tokens
-  api/                   HTTP routes by area: auth (sign-in, account, tokens, people), projects, documents,
-                         annotations, search, chats, extract, system; deps.py (a connection per request, who is
-                         asking, and lookups that 404 on anything missing or someone else's)
-  db/                    SQLite: schema, migrations, Library, and a repository per area (no commits inside)
-  retrieval/             search: chunking (blocks into paragraphs), indexing (vectors in step with blocks),
-                         ranking (cosine + BM25, fused), passages (rerank, relevance floor, headings)
-  convert.py             uploads as PDFs: images become one-page PDFs
+  access.py              who is asking (cookie or access token), and the lookups that keep each user to their own
+                         library: anything missing or someone else's is a 404
+  core/                  what every feature uses: ids.py (random ids), http.py (a connection per request, the
+                         same-site check, 404s), db/ (schema, migrations, Library)
+  features/
+    accounts/            sign-in, your account, access tokens, people (admins); security.py (scrypt, secrets,
+                         the sign-in throttle); cli.py: `python -m app.features.accounts.cli add|password|list`
+    projects/            projects, and deleting one with its files
+    documents/           uploads (convert.py: images become one-page PDFs), the PDF, its blocks, re-parse
+    annotations/         highlights and notes
+    search/              GET/POST /projects/{id}/search; retrieval/: chunking (blocks into paragraphs), indexing
+                         (vectors in step with blocks), ranking (cosine + BM25, fused), passages (rerank, headings)
+    ask/                 the Ask panel's chats and their saved questions
+    extract/             schemas and extractions; rules.py (allowed schemas, value places), layout.py (a
+                         document as rows of text for the extractor)
   pipeline/              the job pipeline: __init__ (wiring, background loops), scheduler (what each PDF needs
                          next), results (saving what the workers send), jobqueue (queue, stream and job names),
-                         status (GET /status)
-  mcp_server.py          the MCP server: talks to the backend over HTTP, declares its own dependencies
+                         status and routes (GET /health, GET /status)
 backend/tests/           pytest; Redis is fakeredis, the workers are fakes run by a real RQ worker
+mcp/
+  mcp_server.py          the MCP server: talks to the backend over HTTP, declares its own dependencies
+  Dockerfile             the `mcp` service; its tests are backend/tests/test_mcp_server.py
 worker/
   worker/serve.py        `python -m worker.serve gpu|query|rerank`
-  worker/jobs.py         docling segmentation;  worker/embedder.py: search embeddings
-  worker/reranker.py     search reranking (gte-reranker-modernbert-base, fp32)
+  worker/parse/          docling: a PDF's pages into blocks (README.md has an example)
+  worker/search/         EmbeddingGemma 2 vectors for chunks and questions; the gte reranker
+  worker/extract/        GLiNER: an extraction schema filled from a document's rows
   worker/results.py      the results stream
   tests/                 pytest; also checks worker and backend agree on job names and the model
 ```

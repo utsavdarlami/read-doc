@@ -45,15 +45,15 @@ Everything to run it, every result table and the code with its output: [extracto
 | Don't pursue LayoutLM; go straight to GLiNER2 | Only GLiNER2.5 was built and measured |
 | No new environment | Runs in the worker's env; `gliner2` became a worker dependency when extraction was wired in (2026-12-02) |
 | Confidence in the output | Every value carries `confidence` |
-| The extractor is GLiNER only; parsing belongs to the parser | `extractor.py` takes rows of text; the worker's `parse()` is the parser; rows come from `backend/app/retrieval/layout.py` |
+| The extractor is GLiNER only; parsing belongs to the parser | `extractor.py` takes rows of text; the worker's `parse()` is the parser; rows come from `backend/app/features/extract/layout.py` |
 | Keep `numind/NuExtract-tiny` (0.5B, MIT) in the backlog | Bullet at the end of NOTES.md "Next" |
 
 ## 2. What's in `extractor/`
 
 | File | Role | Belongs in the end |
 | --- | --- | --- |
-| ~~`extractor.py`~~ | The service, GLiNER only: `extract(model, rows, schema) -> (result, stats)` | moved 2026-12-02 to `worker/worker/extractor.py`, with `extract_job` |
-| ~~`layout.py`~~ | Blocks → rows of text with sources (lines joined, tables as header-prefixed rows) | moved 2026-12-02 to `backend/app/retrieval/layout.py`, next to the chunker |
+| ~~`extractor.py`~~ | The service, GLiNER only: `extract(model, rows, schema) -> (result, stats)` | moved 2026-12-02 to `worker/worker/extract/extractor.py`, with `extract_job` |
+| ~~`layout.py`~~ | Blocks → rows of text with sources (lines joined, tables as header-prefixed rows) | moved 2026-12-02 to `backend/app/features/extract/layout.py`, next to the chunker |
 | `parse.py` | Snapshots the samples' blocks with the worker's `parse()`; parses nothing itself | stays (fixed experiment input) |
 | `example.py` | One document through the service | stays as an example |
 | `experiment.py` | gpython notebook: 3 models × CPU/GPU × 4 samples, timed and scored | stays |
@@ -66,7 +66,7 @@ and not tuned afterwards.
 
 ## 3. How the extractor works
 
-1. **Rows of text** (parser side, `backend/app/retrieval/layout.py`): short blocks on one visual line are joined left to right with two
+1. **Rows of text** (parser side, `backend/app/features/extract/layout.py`): short blocks on one visual line are joined left to right with two
    spaces; a table is one row per table row, each cell as `Header: value`. Each piece keeps its block id and cell.
 2. **Single fields:** one GLiNER label per schema property (`customerName` → "customer name", described by the
    property's description), `extract_entities_long` over the whole text. Best = highest confidence, ties to the

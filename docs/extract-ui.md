@@ -22,7 +22,7 @@ Later, a **project table** shows every document × one schema, for reading acros
 | Editing values | **Yes**: inline, or Pick in page. The model's value is kept; edits survive re-runs | Confidence can't separate right from wrong (median 0.99 vs 0.91) |
 | Project table | **Phase 2**, after the panel works | It only reads what the panel creates; nothing underneath changes |
 | Where it runs | GLiNER2.5-base **inside `document-reader-gpu`, on the `gpu` queue** | One job at a time, so docling's and GLiNER's memory peaks never overlap ([extractor-handoff.md](extractor-handoff.md) §8) |
-| Where rows come from | The backend builds them (`app/retrieval/layout.py`) and puts them in the job | The worker never reads the database |
+| Where rows come from | The backend builds them (`app/features/extract/layout.py`) and puts them in the job | The worker never reads the database |
 
 ---
 
@@ -30,11 +30,11 @@ Later, a **project table** shows every document × one schema, for reading acros
 
 | Part | Where |
 | --- | --- |
-| Tables, repositories | `backend/app/db/schema.py`, `backend/app/db/extractions.py` (`SchemaRepo`, `ExtractionRepo`) |
-| Which schemas are allowed; rows for the worker | `backend/app/extraction.py` (`check_schema`, `rows_payload`) |
-| Routes | `backend/app/api/extract.py` |
+| Tables, repositories | `backend/app/core/db/schema.py`, `backend/app/features/extract/repo.py` (`SchemaRepo`, `ExtractionRepo`) |
+| Which schemas are allowed; rows for the worker | `backend/app/features/extract/rules.py` (`check_schema`, `rows_payload`) |
+| Routes | `backend/app/features/extract/routes.py` |
 | Queueing, reconciling, saving results | `backend/app/pipeline/scheduler.py` (`extract`, `position`), `results.py` (`_save_extraction`) |
-| The job | `worker/worker/extractor.py` (`extract_job`; moved from `extractor/`), `gliner2` added to the worker |
+| The job | `worker/worker/extract/extractor.py` (`extract_job`; moved from `extractor/`), `gliner2` added to the worker |
 | Panel, editor, state | `frontend/src/features/extract/` (`ExtractPanel`, `SchemaDialog`, `useExtract`, `fields.ts`) |
 | "Use as" | `frontend/src/features/reader/SelectionBar.tsx`, wired in `App.tsx` |
 | Tests | `backend/tests/test_extract.py` (16), `worker/tests/test_jobs.py` (job + contract) |

@@ -17,10 +17,11 @@ import numpy as np
 import pytest
 from rq import Queue, SimpleWorker, get_current_job
 
-from app import main, pipeline, retrieval, state
-from app.api.deps import current_user
-from app.db import Library
-from app.db.users import UserRepo
+from app import main, pipeline, state
+from app.access import current_user
+from app.core.db import Library
+from app.features.accounts.repo import UserRepo
+from app.features.search import retrieval
 from app.pipeline import jobqueue
 
 EMBEDDED: list[str] = []  # every document text the fake embedder was given, to check what gets re-embedded
@@ -101,21 +102,21 @@ def fake_extract(rows: list[dict], schema: dict) -> dict:
 
 
 class FakeWorker:
-    """Stands in for worker/worker/jobs.py, embedder.py, reranker.py and extractor.py. Set `convert` to change what
+    """Stands in for the worker's jobs (worker/worker/parse/, search/ and extract/). Set `convert` to change what
     a chunk returns, or make it raise; `extract` likewise for an extraction."""
 
     def __init__(self, r):
         self.r, self.calls, self.convert, self.extract = r, [], fake_blocks, fake_extract
         self.extracted: list[tuple[str, int]] = []  # (extraction id, run) of every extraction job run
         sys.modules["worker"] = types.ModuleType("worker")
-        jobs = sys.modules["worker.jobs"] = types.ModuleType("worker.jobs")
+        jobs = sys.modules["worker.parse.segment"] = types.ModuleType("worker.parse.segment")
         jobs.segment_chunk = self.segment_chunk
-        embedder = sys.modules["worker.embedder"] = types.ModuleType("worker.embedder")
+        embedder = sys.modules["worker.search.embedder"] = types.ModuleType("worker.search.embedder")
         embedder.embed_texts = self.embed_texts
-        reranker = sys.modules["worker.reranker"] = types.ModuleType("worker.reranker")
+        reranker = sys.modules["worker.search.reranker"] = types.ModuleType("worker.search.reranker")
         reranker.rerank = lambda q, passages: fake_rerank(q, passages).tobytes()
         embedder.embed_query = lambda q: fake_embed([q])[0].tobytes()
-        extractor = sys.modules["worker.extractor"] = types.ModuleType("worker.extractor")
+        extractor = sys.modules["worker.extract.extractor"] = types.ModuleType("worker.extract.extractor")
         extractor.extract_job = self.extract_job
 
     def extract_job(self, extraction_id, run, pdf_id, rows, schema):
@@ -168,7 +169,13 @@ def redis(monkeypatch):
     monkeypatch.setattr(pipeline, "create", lambda library: InlinePipeline(library, r))
     EMBEDDED.clear()
     yield r
-    for name in ("worker", "worker.jobs", "worker.embedder", "worker.reranker", "worker.extractor"):
+    for name in (
+        "worker",
+        "worker.parse.segment",
+        "worker.search.embedder",
+        "worker.search.reranker",
+        "worker.extract.extractor",
+    ):
         sys.modules.pop(name, None)
 
 

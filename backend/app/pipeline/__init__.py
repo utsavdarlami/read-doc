@@ -18,8 +18,8 @@ import threading
 import numpy as np
 import redis
 
-from app import retrieval
-from app.db import Library
+from app.core.db import Library
+from app.features.search import retrieval
 from app.pipeline import jobqueue
 from app.pipeline.jobqueue import connect, embed_query
 from app.pipeline.results import ResultWriter

@@ -63,12 +63,7 @@ services:
   # The MCP server over HTTP, so agents on other devices connect by URL (https://<reader host>/mcp, through web's
   # Caddy) with nothing installed. It calls the backend like any client. No port of its own: only web reaches it.
   mcp:
-    build:
-      context: ./backend/app
-      dockerfile_inline: |
-        FROM python:3.12-slim
-        RUN pip install --no-cache-dir mcp==2.3.0 httpx==0.28.1 uvicorn==0.54.0
-        COPY mcp_server.py /app/
+    build: ./mcp
     restart: unless-stopped
     depends_on:
       backend: { condition: service_healthy }

@@ -22,11 +22,11 @@ log = logging.getLogger(__name__)
 GPU_QUEUE = "gpu"  # the GPU worker: segmenting, document embeddings and extraction, one job at a time
 QUERY_QUEUE = "query"  # the query worker: search queries only, so a search never waits behind docling
 RERANK_QUEUE = "rerank"  # the rerank worker: re-scores search candidates, for the same reason
-SEGMENT_CHUNK = "worker.jobs.segment_chunk"
-EMBED_TEXTS = "worker.embedder.embed_texts"
-EXTRACT = "worker.extractor.extract_job"
-EMBED_QUERY = "worker.embedder.embed_query"
-RERANK = "worker.reranker.rerank"
+SEGMENT_CHUNK = "worker.parse.segment.segment_chunk"
+EMBED_TEXTS = "worker.search.embedder.embed_texts"
+EXTRACT = "worker.extract.extractor.extract_job"
+EMBED_QUERY = "worker.search.embedder.embed_query"
+RERANK = "worker.search.reranker.rerank"
 
 # Results: the workers XADD to this stream; the API's consumer group saves them.
 STREAM = "pr:results"

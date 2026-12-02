@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 from app import pipeline
-from app.db import Library
+from app.core.db import Library
 
 library = Library(Path(os.environ.get("DATA_DIR", Path(__file__).resolve().parents[1] / "data")))
 pipe: pipeline.Pipeline  # set by main.lifespan

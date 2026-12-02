@@ -11,8 +11,8 @@ from gliner2 import AutoExtractor
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "backend"))  # rows of text come from the backend's parser side
 sys.path.insert(0, str(HERE.parent / "worker"))  # the extractor is the worker's
-from app.retrieval.layout import rows  # noqa: E402
-from worker.extractor import extract  # noqa: E402
+from app.features.extract.layout import rows  # noqa: E402
+from worker.extract.extractor import extract  # noqa: E402
 
 sample = HERE / "samples" / "brokerage-statement"
 blocks = json.loads((sample / "blocks.json").read_text())["blocks"]

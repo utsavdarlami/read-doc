@@ -8,10 +8,10 @@ from fastapi.testclient import TestClient
 from test_app import blank_pdf
 
 from app import main as api
-from app.api import auth
-from app.api.deps import current_user
-from app.auth import Throttle, hash_password
-from app.db.users import UserRepo
+from app.access import current_user
+from app.features.accounts import routes as auth
+from app.features.accounts.repo import UserRepo
+from app.features.accounts.security import Throttle, hash_password
 
 ORIGIN = {"Origin": "http://testserver"}  # what a browser sends from the app's own page
 

@@ -14,8 +14,10 @@ from rq.job import Job
 from test_app import blank_pdf, block, owner_id, seed
 
 from app import main as api
-from app import pipeline, retrieval, state
-from app.db import BlockRepo, PdfRepo, ProjectRepo
+from app import pipeline, state
+from app.features.documents.repo import BlockRepo, PdfRepo
+from app.features.projects.repo import ProjectRepo
+from app.features.search import retrieval
 from app.pipeline import jobqueue, results, scheduler
 from app.pipeline.jobqueue import GROUP, STREAM
 

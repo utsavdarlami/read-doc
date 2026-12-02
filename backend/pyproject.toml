@@ -24,4 +24,4 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]  # so tests import the `app` package
+pythonpath = [".", "../mcp"]  # so tests import the `app` package, and the MCP server (../mcp) they test against it

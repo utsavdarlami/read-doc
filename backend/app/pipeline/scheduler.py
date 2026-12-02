@@ -12,11 +12,14 @@ import redis
 from rq import Queue
 from rq.job import JobStatus
 
-from app import retrieval
-from app.db import BlockRepo, ChunkRepo, ExtractionRepo, Library, PdfRepo, SchemaRepo
-from app.extraction import rows_payload
+from app.core.db import Library
+from app.features.documents.repo import BlockRepo, PdfRepo
+from app.features.extract.layout import rows
+from app.features.extract.repo import ExtractionRepo, SchemaRepo
+from app.features.extract.rules import rows_payload
+from app.features.search import retrieval
+from app.features.search.repo import ChunkRepo
 from app.pipeline.jobqueue import DAY, EMBED_TEXTS, EXTRACT, GPU_QUEUE, SEGMENT_CHUNK, delete_job, fetch_job
-from app.retrieval.layout import rows
 
 log = logging.getLogger(__name__)
 
