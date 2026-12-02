@@ -4,10 +4,25 @@ A document reader for your browser that understands how each document is built.
 
 Drop in research papers, statements, or photos of receipts. Every page is split into its parts (headings, paragraphs,
 tables, figures), so you can read, highlight and take notes, find passages by asking a question, pull values out into
-fields, and have Claude read and search your library for you. Every passage has a permanent address, so a note, a link or
+fields, and have Claude read and search your library for you. Every passage has a permanent address, so a note, a link
+or
 a citation points at the exact sentence.
 
 It runs on your own machine: the documents, the notes and the AI models that read them stay with you.
+
+![How the parts connect](docs/diagrams/architecture.svg)
+
+- **web** (Caddy) serves the app and passes `/api` to the backend and `/mcp` to the MCP server, so everything is on one
+  address.
+- **backend** (FastAPI) handles accounts, projects, documents, notes, search, chats and extraction. It's the only
+  process that writes the database, and it loads no models.
+- **redis** holds the job queues (`gpu`, `query`, `rerank`) and the stream the workers send their results back on.
+- **Workers** on the host run the models with PyTorch: the GPU worker (docling, document embeddings, extraction, one
+  job at a time), the query worker (question embeddings, on the CPU) and the rerank worker. They read the PDFs but never
+  the database.
+- **mcp** turns the backend's API into tools for Claude. It never touches the database or the queues: each tool call is
+  an HTTP request to the backend with the caller's access token, so Claude sees and changes exactly what that person
+  could in the app.
 
 ## Features
 
@@ -29,45 +44,25 @@ It runs on your own machine: the documents, the notes and the AI models that rea
 
 How to use each of these: [docs/user-guide.md](docs/user-guide.md).
 
-## How it works
-
-![From a document to answers and extracted values](docs/diagrams/document-flow.svg)
-
-1. **Upload and parse.** The backend stores the file and queues it, 10 pages per job. The GPU worker runs docling,
-   which finds every block on the page with its kind and box (Heron), reads tables into rows and cells (TableFormer),
-   and reads scans and photos with OCR (RapidOCR). The blocks are saved in SQLite, each with an id like
-   `k3x9p2qa7m:1:2` (document, page, position) that never changes.
-2. **Index for search.** The backend groups the blocks into paragraphs, each led by its section's headings.
-   EmbeddingGemma 2 turns each paragraph into 256 numbers that capture its meaning, and SQLite's FTS5 indexes its words.
-3. **Ask.** A question is embedded the same way (on the CPU, so it never waits behind a document). Paragraphs are ranked
-   by meaning and by keyword, the two rankings are merged, and the reranker reads the question with each of the best 30
-   to score them. Weak matches are left out. Each passage cites its blocks.
-4. **Extract.** The backend reads the blocks as rows of text (a table row becomes
-   `Item: Croissant  Qty: 2  Price: $5.00`), with every piece remembering its block and cell. GLiNER2.5 finds the text
-   for each field of the schema, so a value always points back to where it is on the page.
-
-![How the parts connect](docs/diagrams/architecture.svg)
-
-- **web** (Caddy) serves the app and passes `/api` to the backend and `/mcp` to the MCP server, so everything is on one
-  address.
-- **backend** (FastAPI) handles accounts, projects, documents, notes, search, chats and extraction. It's the only
-  process that writes the database, and it loads no models.
-- **redis** holds the job queues (`gpu`, `query`, `rerank`) and the stream the workers send their results back on.
-- **Workers** on the host run the models with PyTorch: the GPU worker (docling, document embeddings, extraction, one
-  job at a time), the query worker (question embeddings, on the CPU) and the rerank worker. They read the PDFs but never
-  the database.
-- **mcp** turns the API into tools for Claude, acting with each caller's access token.
-
-## Models
+## Services and models
 
 All run locally. The workers download them on first start (about 3.5 GB), then work offline. They're grouped below by
-the feature they serve and the worker that runs them. Each row shows what the model did with the same sample, a small
+the service that runs them, each with the path a document takes through it. Each row shows what the model did with the
+same sample, a small
 bakery receipt; **See it →** opens the worker's README with the full input and output.
 
 ### Parser service
 
+![Parser service: from a file to blocks](docs/diagrams/parser-flow.svg)
+
+The backend stores the file and queues it, 10 pages per job. The GPU worker runs docling, which finds every block on the
+page with its kind and box (Heron), reads tables into rows and cells (TableFormer), and reads scans and photos with OCR
+(RapidOCR). The blocks are saved in SQLite, each with an id like `k3x9p2qa7m:1:2` (document, page, position) that never
+changes.
+
 Used by [uploads](docs/user-guide.md#adding-documents) (PDFs, photos and scans), the
-[blocks you see on each page](docs/user-guide.md#reading), [highlights and notes](docs/user-guide.md#highlights-and-notes),
+[blocks you see on each page](docs/user-guide.md#reading), [highlights and
+notes](docs/user-guide.md#highlights-and-notes),
 and everything after it: search and extraction read these blocks. Runs in the **gpu worker**, through docling
 ([`worker/worker/parse/`](worker/worker/parse/README.md)).
 
@@ -78,6 +73,14 @@ and everything after it: search and extraction read these blocks. Runs in the **
 | [RapidOCR](https://github.com/RapidAI/RapidOCR) (PP-OCR) | Reads the text in photos and scans, and in pages whose text layer is broken, so they get blocks like any PDF. | 62 MB, ships with the `rapidocr` package |
 
 ### Search and ranking service
+
+![Search and ranking service](docs/diagrams/search-flow.svg)
+
+The backend groups the blocks into paragraphs, each led by its section's headings. EmbeddingGemma 2 turns each paragraph
+into 256 numbers that capture its meaning, and SQLite's FTS5 indexes its words. A question is embedded the same way (on
+the CPU, so it never waits behind a document). Paragraphs are ranked by meaning and by keyword, the two rankings are
+merged, and the reranker reads the question with each of the best 30 to score them. Weak matches are left out. Each
+passage cites its blocks.
 
 Used by [Ask](docs/user-guide.md#asking-questions) and by Claude's `search` and `similar` tools
 ([MCP](#connect-claude-mcp)). Documents are embedded in the **gpu worker**, questions in the **query worker** (on the
@@ -90,6 +93,12 @@ CPU, so a search never waits behind a document), and the best results are re-sco
 | [gte-reranker-modernbert-base](https://huggingface.co/Alibaba-NLP/gte-reranker-modernbert-base) | Reads a question and a passage together and scores the match from 0 to 1. For "how much was the croissant": the croissant's line 0.93, the total 0.78, the thank-you line 0.62. [See it →](worker/worker/search/README.md#example-reranking) | 575 MB |
 
 ### Extraction service
+
+![Extraction service: from a schema to values on the page](docs/diagrams/extraction-flow.svg)
+
+The backend reads the blocks as rows of text (a table row becomes `Item: Croissant  Qty: 2  Price: $5.00`), with every
+piece remembering its block and cell. GLiNER2.5 finds the text for each field of the schema, so a value always points
+back to where it is on the page.
 
 Used by [Extract](docs/user-guide.md#extracting-values): a schema's fields filled from the open document, each value
 shown where it was found. Runs in the **gpu worker**, one job at a time beside docling

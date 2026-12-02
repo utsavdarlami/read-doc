@@ -1,4 +1,5 @@
-"""Draws docs/diagrams/architecture.svg and docs/diagrams/document-flow.svg, the two pictures in the README.
+"""Draws the README's pictures in docs/diagrams/: architecture.svg (how the parts connect) and one flow per
+service: parser-flow.svg, search-flow.svg and extraction-flow.svg.
 
     python3 docs/diagrams/make_diagrams.py
 
@@ -150,7 +151,7 @@ def architecture() -> str:
             230,
             112,
             "mcp",
-            ["MCP server (Python SDK):", "tools that call the API", "as the caller"],
+            ["MCP server (Python SDK):", "each tool is an API call;", "no database access"],
             icons=["modelcontextprotocol"],
         )
     )
@@ -164,14 +165,12 @@ def architecture() -> str:
             [
                 "FastAPI, Python 3.12",
                 "",
+                "one API, for the app and mcp:",
                 "accounts and sign-in",
                 "projects, documents, uploads",
                 "highlights and notes",
                 "search and Ask chats",
                 "extraction schemas",
-                "",
-                "the only process that writes",
-                "the database",
             ],
             icons=["fastapi"],
         )
@@ -232,8 +231,8 @@ def architecture() -> str:
     b.append(arrow([(256, 386), (290, 386), (290, 222), (324, 222)], "HTTPS", label_at=(290, 300)))
     b.append(arrow([(554, 180), (624, 180)], "/api", label_dy=-8))
     b.append(arrow([(440, 246), (440, 330)], "/mcp", label_dx=22, label_dy=4))
-    b.append(arrow([(554, 386), (624, 386)], "HTTP,\ncaller's token", label_dy=-22))
-    b.append(arrow([(759, 442), (759, 520)], "reads, writes", label_dx=44, label_dy=4, both=True))
+    b.append(arrow([(554, 386), (624, 386)], "API calls,\ncaller's token", label_dy=-22))
+    b.append(arrow([(759, 442), (759, 520)], "reads, writes:\nthe only writer", label_at=(822, 475), both=True))
     b.append(arrow([(894, 190), (964, 190)], "jobs", label_dy=-8))
     b.append(arrow([(964, 262), (894, 262)], "results", label_dy=-8))
     b.append(arrow([(1110, 296), (1110, 540)], "take jobs", label_at=(1068, 400)))
@@ -242,68 +241,43 @@ def architecture() -> str:
     return svg(1310, 830, "".join(b), "Document Reader architecture")
 
 
-def flow() -> str:
-    b = [text(36, 48, "From a document to answers and extracted values", size=20, weight=600)]
-    b.append(
-        text(
-            36,
-            72,
-            "What happens to an upload, and to a question, step by step. White boxes run in the backend; orange ones are models in the workers.",
-            size=13,
-            color=MUTED,
-        )
-    )
-    model = "#fff7ed"  # a model's box
-    lanes = [
-        (100, "1  Upload and parse"),
-        (290, "2  Index for search"),
-        (450, "3  Ask a question"),
-        (610, "4  Extract values"),
-    ]
-    for y, label in lanes:
-        b.append(f'<line x1="36" y1="{y - 12}" x2="1494" y2="{y - 12}" stroke="#e4e4e7"/>')
-        b.append(text(36, y + 12, label, size=13, weight=600, color=MUTED))
+MODEL_FILL, MODEL_STROKE = "#fff7ed", "#fdba74"  # a model's box (orange); the backend's are white
+STEPS = ((236, 280), (540, 584), (884, 928), (1228, 1272))  # the gaps between the five columns
 
-    # 1 Upload and parse
-    y = 128
+
+def header(title: str) -> list[str]:
+    return [
+        text(36, 48, title, size=20, weight=600),
+        text(36, 72, "White boxes run in the backend; orange ones are models in the workers.", size=13, color=MUTED),
+    ]
+
+
+def model_box(x, y, w, h, title, lines) -> str:
+    return box(x, y, w, h, title, lines, icons=["huggingface"], fill=MODEL_FILL, stroke=MODEL_STROKE, title_size=14)
+
+
+def step(x, y, w, h, title, lines, icon) -> str:
+    return box(x, y, w, h, title, lines, icons=[icon], title_size=14)
+
+
+def parser_flow() -> str:
+    """The parser service: a file in, blocks out."""
+    b, y = header("Parser service: from a file to blocks"), 100
     b.append(
-        box(
+        step(
             36,
             y,
             200,
             120,
             "PDF or photo",
             ["a paper, a receipt, a scan", "(PNG, JPEG, WebP become", "one-page PDFs)"],
-            icons=["react"],
-            title_size=14,
+            "react",
         )
     )
+    b.append(step(280, y, 210, 120, "backend", ["stores the file, queues", "10 pages at a time"], "fastapi"))
+    b.append(step(534, y, 190, 120, "queue gpu", ["Redis + RQ: one job", "at a time on the GPU"], "redis"))
     b.append(
-        box(
-            280,
-            y,
-            210,
-            120,
-            "backend",
-            ["stores the file, queues", "10 pages at a time"],
-            icons=["fastapi"],
-            title_size=14,
-        )
-    )
-    b.append(
-        box(
-            534,
-            y,
-            190,
-            120,
-            "queue gpu",
-            ["Redis + RQ: one job", "at a time on the GPU"],
-            icons=["redis"],
-            title_size=14,
-        )
-    )
-    b.append(
-        box(
+        model_box(
             768,
             y,
             300,
@@ -314,14 +288,10 @@ def flow() -> str:
                 "TableFormer: table rows and cells",
                 "RapidOCR: text of scans and photos",
             ],
-            icons=["huggingface"],
-            fill=model,
-            stroke="#fdba74",
-            title_size=14,
         )
     )
     b.append(
-        box(
+        step(
             1112,
             y,
             382,
@@ -332,190 +302,133 @@ def flow() -> str:
                 "label (heading, text, table…), text,",
                 "box on the page, table cells",
             ],
-            icons=["sqlite"],
-            title_size=14,
+            "sqlite",
         )
     )
     for x1, x2 in ((236, 280), (490, 534), (724, 768), (1068, 1112)):
         b.append(arrow([(x1, y + 60), (x2, y + 60)]))
+    return svg(1530, 250, "".join(b), "Parser service: from a file to blocks")
 
-    # 2 Index
-    y = 318
+
+def search_flow() -> str:
+    """The search and ranking service: indexing a document, then answering a question."""
+    b = header("Search and ranking service: indexing a document, and answering a question")
+    for y, label in ((100, "Once per document"), (290, "For each question")):
+        b.append(text(36, y + 4, label.upper(), size=11.5, weight=600, color=MUTED))
+    y = 116
+    b.append(step(36, y, 200, 104, "blocks", ["from the parser,", "in reading order"], "sqlite"))
     b.append(
-        box(
+        step(
             280,
             y,
             260,
             104,
             "chunking",
             ["blocks into paragraphs, each led", "by its section's heading path"],
-            icons=["fastapi"],
-            title_size=14,
+            "fastapi",
         )
     )
     b.append(
-        box(
-            584,
-            y,
-            300,
-            104,
-            "EmbeddingGemma 2",
-            ["each paragraph as 256 numbers", "that capture its meaning"],
-            icons=["huggingface"],
-            fill=model,
-            stroke="#fdba74",
-            title_size=14,
+        model_box(
+            584, y, 300, 104, "EmbeddingGemma 2", ["each paragraph as 256 numbers", "that capture its meaning (gpu)"]
         )
     )
     b.append(
-        box(
+        step(
             928,
             y,
             300,
             104,
             "search index",
             ["vectors (meaning) and an FTS5", "keyword index, in library.db"],
-            icons=["sqlite"],
-            title_size=14,
+            "sqlite",
         )
     )
+    for x1, x2 in STEPS[:3]:
+        b.append(arrow([(x1, y + 52), (x2, y + 52)]))
+    y = 306
+    b.append(step(36, y, 200, 104, "a question", ["from the Ask panel,", "or Claude via MCP"], "claude"))
     b.append(
-        arrow([(1240, 248), (1240, 290), (410, 290), (410, y)], "once a document's blocks are in", label_at=(825, 284))
-    )
-    b.append(arrow([(540, y + 52), (584, y + 52)]))
-    b.append(arrow([(884, y + 52), (928, y + 52)]))
-
-    # 3 Ask
-    y = 478
-    b.append(
-        box(
-            36, y, 200, 104, "a question", ["from the Ask panel,", "or Claude via MCP"], icons=["claude"], title_size=14
-        )
+        model_box(280, y, 260, 104, "EmbeddingGemma 2", ["the question as 256 numbers", "(query worker, on the CPU)"])
     )
     b.append(
-        box(
-            280,
-            y,
-            260,
-            104,
-            "EmbeddingGemma 2",
-            ["the question as 256 numbers", "(query worker, CPU)"],
-            icons=["huggingface"],
-            fill=model,
-            stroke="#fdba74",
-            title_size=14,
-        )
-    )
-    b.append(
-        box(
+        step(
             584,
             y,
             300,
             104,
             "hybrid ranking",
             ["by meaning (cosine) and by", "keyword (BM25), merged by rank"],
-            icons=["sqlite"],
-            title_size=14,
+            "sqlite",
         )
     )
     b.append(
-        box(
-            928,
-            y,
-            300,
-            104,
-            "gte reranker",
-            ["reads question + passage together,", "scores 0–1, drops weak matches"],
-            icons=["huggingface"],
-            fill=model,
-            stroke="#fdba74",
-            title_size=14,
+        model_box(
+            928, y, 300, 104, "gte reranker", ["reads question + passage together,", "scores 0–1, drops weak matches"]
         )
     )
-    b.append(
-        box(1272, y, 222, 104, "passages", ["best first, each citing", "its block ids"], icons=["react"], title_size=14)
-    )
-    for x1, x2 in ((236, 280), (540, 584), (884, 928), (1228, 1272)):
+    b.append(step(1272, y, 222, 104, "passages", ["best first, each citing", "its block ids"], "react"))
+    for x1, x2 in STEPS:
         b.append(arrow([(x1, y + 52), (x2, y + 52)]))
-    b.append(arrow([(1078, y - 56), (1078, y - 30), (734, y - 30), (734, y)], dashed=True))
+    b.append(arrow([(1078, 220), (1078, 262), (734, 262), (734, y)], "looked up in", label_at=(906, 256), dashed=True))
+    return svg(1530, 440, "".join(b), "Search and ranking service: indexing a document, and answering a question")
 
-    # 4 Extract
-    y = 640
+
+def extraction_flow() -> str:
+    """The extraction service: a schema and a document's blocks in, values pointing at the page out."""
+    b = header("Extraction service: from a schema to values on the page")
     b.append(
-        box(
-            36,
-            y,
-            200,
-            120,
-            "a schema",
-            ["the values to pull out:", "store, total, items…", "(JSON Schema)"],
-            icons=["react"],
-            title_size=14,
-        )
+        step(584, 96, 300, 96, "a schema", ["the values to pull out: store,", "total, items… (JSON Schema)"], "react")
     )
+    y = 236
+    b.append(step(36, y, 200, 120, "blocks", ["from the parser, with", "table cells and lines"], "sqlite"))
     b.append(
-        box(
+        step(
             280,
             y,
             260,
             120,
             "rows of text",
             ["blocks read line by line; a table", 'row as "Item: Croissant  Qty: 2",', "each piece citing its cell"],
-            icons=["fastapi"],
-            title_size=14,
+            "fastapi",
         )
     )
     b.append(
-        box(
+        model_box(
             584,
             y,
             300,
             120,
             "GLiNER2.5",
             ["finds each field's text in the", "rows: nothing is generated, so", "every value is the document's own"],
-            icons=["huggingface"],
-            fill=model,
-            stroke="#fdba74",
-            title_size=14,
         )
     )
     b.append(
-        box(
+        step(
             928,
             y,
             300,
             120,
             "values with sources",
             ['{text: "$11.50", confidence: 0.99,', " source: block, table cell}", "saved; edits survive re-runs"],
-            icons=["sqlite"],
-            title_size=14,
+            "sqlite",
         )
     )
     b.append(
-        box(
-            1272,
-            y,
-            222,
-            120,
-            "on the page",
-            ["click a value: it is", "highlighted where it", "was found"],
-            icons=["react"],
-            title_size=14,
-        )
+        step(1272, y, 222, 120, "on the page", ["click a value: it is", "highlighted where it", "was found"], "react")
     )
-    for x1, x2 in ((236, 280), (540, 584), (884, 928), (1228, 1272)):
+    for x1, x2 in STEPS:
         b.append(arrow([(x1, y + 60), (x2, y + 60)]))
-    b.append(
-        arrow(
-            [(1150, 248), (1150, 270), (1520, 270), (1520, 790), (410, 790), (410, y + 120)],
-            "the same blocks",
-            label_at=(965, 784),
-        )
-    )
-    return svg(1540, 810, "".join(b), "Document Reader: from a document to answers and extracted values")
+    b.append(arrow([(734, 192), (734, y)]))
+    return svg(1530, 386, "".join(b), "Extraction service: from a schema to values on the page")
 
 
 if __name__ == "__main__":
-    (HERE / "architecture.svg").write_text(architecture())
-    (HERE / "document-flow.svg").write_text(flow())
-    print("wrote", HERE / "architecture.svg", "and", HERE / "document-flow.svg")
+    for name, draw in (
+        ("architecture", architecture),
+        ("parser-flow", parser_flow),
+        ("search-flow", search_flow),
+        ("extraction-flow", extraction_flow),
+    ):
+        (HERE / f"{name}.svg").write_text(draw())
+        print("wrote", HERE / f"{name}.svg")
