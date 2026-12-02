@@ -30,6 +30,8 @@ export const renamePdf = (id: number, name: string) => call<Pdf>(`/pdfs/${id}`, 
 export const deletePdf = (id: number) => call<void>(`/pdfs/${id}`, { method: 'DELETE' })
 /** Clears a segmentation error and resumes from the last stored chunk. */
 export const retrySegment = (pdfId: number) => call<Pdf>(`/pdfs/${pdfId}/retry`, { method: 'POST' })
+/** Segments the document again with the current parser; its blocks stay until each page's new ones arrive. */
+export const reparsePdf = (pdfId: number) => call<Pdf>(`/pdfs/${pdfId}/reparse`, { method: 'POST' })
 export const pdfUrl = (pdfId: number) => apiUrl(`/pdfs/${pdfId}/file`)
 /** The PDF's status and its blocks on pages after `afterPage`. */
 export const getBlocks = (pdfId: number, afterPage: number, signal?: AbortSignal) =>

@@ -54,6 +54,10 @@ class PdfRepo:
     def set_error(self, pdf_id: int, error: str | None) -> None:
         self.con.execute("UPDATE pdfs SET error = ? WHERE id = ?", (error, pdf_id))
 
+    def restart(self, pdf_id: int) -> None:
+        """Segment the PDF again from page 1. Its blocks stay until each page's new ones replace them."""
+        self.con.execute("UPDATE pdfs SET done = 0, error = NULL WHERE id = ?", (pdf_id,))
+
 
 class BlockRepo:
     def __init__(self, con: sqlite3.Connection):
@@ -75,6 +79,11 @@ class BlockRepo:
             f"SELECT id, page, label, text, box, cells FROM blocks WHERE id IN ({','.join('?' * len(ids))})", ids
         )
         return {r["id"]: _block(r) for r in rows}
+
+    def save_pages(self, pdf_id: int, start: int, end: int, blocks: list[dict]) -> None:
+        """Make `blocks` the blocks of pages start..end: any left from an earlier segmenting of them go."""
+        self.con.execute("DELETE FROM blocks WHERE pdf_id = ? AND page BETWEEN ? AND ?", (pdf_id, start, end))
+        self.save(pdf_id, blocks)
 
     def save(self, pdf_id: int, blocks: list[dict]) -> None:
         """Insert blocks of the form {id, page, label, text, box} (tables also `cells`), replacing any with the same id."""

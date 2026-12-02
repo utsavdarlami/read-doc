@@ -218,7 +218,8 @@ function Notes({
       )}
       {oldTables && (
         <p className="extractNote">
-          This document's tables were parsed before tables kept their cells, so values in them may be missed.
+          This document's tables were parsed before tables kept their cells, so values in them may be missed. Re-parse
+          it from its ⋯ menu in the sidebar, then run this again.
         </p>
       )}
       {doc.pages > LONG_PAGES && (

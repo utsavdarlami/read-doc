@@ -45,6 +45,9 @@ class Pipeline:
     def retry(self, pdf_id: int) -> None:
         self.scheduler.retry(pdf_id)
 
+    def reparse(self, pdf_id: int) -> None:
+        self.scheduler.reparse(pdf_id)
+
     def extract(self, extraction_id: str) -> None:
         self.scheduler.extract(extraction_id)
 

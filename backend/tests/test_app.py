@@ -100,6 +100,34 @@ def test_retry_resumes_after_failure(monkeypatch, worker):
         assert c.post("/pdfs/999/retry").status_code == 404
 
 
+@pytest.mark.usefixtures("library")
+def test_reparse_replaces_every_page_and_rebuilds_search(monkeypatch, worker):
+    monkeypatch.setattr(scheduler, "CHUNK", 2)
+    with TestClient(api.app) as c:
+        project = c.post("/projects", json={"name": "P"}).json()
+        pdf = c.post(f"/projects/{project['id']}/pdfs", files={"file": ("x.pdf", blank_pdf(3))}).json()
+        assert c.post(f"/pdfs/{pdf['id']}/reparse").status_code == 409  # still being parsed
+        assert len(wait_finished(c, worker, pdf["id"])["blocks"]) == 6
+
+        def one_block(pdf_id, start, end):  # the new parser: one block per page, new text
+            return [
+                {"id": f"{pdf_id}:{p}:0", "page": p, "label": "paragraph", "text": f"new {p}", "box": [0, 0, 1, 1]}
+                for p in range(start, end + 1)
+            ]
+
+        worker.convert, worker.calls = one_block, []
+        res = c.post(f"/pdfs/{pdf['id']}/reparse")
+        assert res.status_code == 200 and res.json()["done"] == 0
+        assert len(c.get(f"/pdfs/{pdf['id']}/blocks").json()["blocks"]) == 6  # readable until new pages arrive
+        res = wait_finished(c, worker, pdf["id"])
+        assert res["pdf"]["done"] == 3 and [b["text"] for b in res["blocks"]] == ["new 1", "new 2", "new 3"]
+        assert worker.calls == [(1, 2), (3, 3)]  # every chunk again, though they had finished
+        with closing(state.library.connect()) as con:
+            texts = [r[0] for r in con.execute("SELECT text FROM chunks WHERE pdf_id = ?", (pdf["id"],))]
+        assert texts and all("new" in t for t in texts)  # search rebuilt from the new blocks
+        assert c.post("/pdfs/999/reparse").status_code == 404
+
+
 def test_rename_and_delete(library, worker):
     with TestClient(api.app) as c:
         project = c.post("/projects", json={"name": "Old"}).json()

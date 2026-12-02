@@ -119,7 +119,7 @@ class ResultWriter:
                 log.warning("pdf %s: pages %s–%s failed in the worker: %s", pdf_id, start, end, entry["error"])
                 return None
             blocks = json.loads(entry["blocks"])
-            BlockRepo(con).save(pdf_id, blocks)
+            BlockRepo(con).save_pages(pdf_id, start, end, blocks)  # a re-parse replaces the pages' old blocks
             pdfs.set_done(pdf_id, end)
         log.info("pdf %s: saved pages %s–%s of %s (%s blocks)", pdf_id, start, end, pdf["pages"], len(blocks))
         self.scheduler.done(chunk_job(pdf_id, start))

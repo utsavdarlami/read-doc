@@ -29,6 +29,7 @@ type Props = {
   onRenameProject: (p: Project) => void
   onDeleteProject: (p: Project) => void
   onRenamePdf: (p: Pdf) => void
+  onReparsePdf: (p: Pdf) => void
   onDeletePdf: (p: Pdf) => void
 }
 
@@ -90,6 +91,7 @@ export function Library({
   onRenameProject,
   onDeleteProject,
   onRenamePdf,
+  onReparsePdf,
   onDeletePdf,
 }: Props) {
   const mine = uploads.filter(u => u.projectId === projectId)
@@ -160,6 +162,7 @@ export function Library({
                     label={`Actions for ${documentName(p.name)}`}
                     items={[
                       { label: 'Rename', onSelect: () => onRenamePdf(p) },
+                      ...(finished(p) ? [{ label: 'Re-parse', onSelect: () => onReparsePdf(p) }] : []),
                       { label: 'Delete', danger: true, onSelect: () => onDeletePdf(p) },
                     ]}
                   />

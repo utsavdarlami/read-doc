@@ -28,7 +28,8 @@ Do these, in order:
 2. ~~**Database and API: store and serve `cells`.**~~ done: `blocks.cells`, migration `add_block_cells`.
 3. ~~**Worker: OCR the pages whose text layer is garbled**~~ done: docling's `replace_broken_text_layer`, then
    `garbled_pages()` for pages it leaves garbled.
-4. **Re-segment documents with tables** under a parser version, like the chunker's.
+4. **Re-segment documents with tables.** Half done 2026-12-02: **Re-parse** in a document's ⋯ menu, by hand. The
+   automatic part (a parser version, the reconciler re-parsing old documents) is not built.
 5. **Search: index table text** (bump `CHUNKER`).
 6. **Backend: rows of text**, for the extractor and anything else that reads a document as text with sources.
    Half done: `layout.py` is at `backend/app/retrieval/layout.py`; serving its rows is left.
@@ -134,8 +135,15 @@ U+FFFD on one page; only that page is converted again.
 
 ### Step 4. Re-segment documents with tables
 
-Existing documents keep their empty tables until they are segmented again. There is no path for that today (only
-`retry` after a failure). Add a parser version, as `CHUNKER` does for search:
+**By hand, done 2026-12-02:** Re-parse in the sidebar's ⋯ menu for a document, after a confirmation.
+`POST /pdfs/{id}/reparse` sets `done = 0` and re-enqueues every chunk (`Scheduler.reparse`). The old blocks stay
+until each chunk's new ones replace those pages (`BlockRepo.save_pages`), so the document stays readable, and search
+is rebuilt after the last page. On `images.png` (document 66, a copy of the stack): the table got its cells, the same
+21 block ids, and the receipt schema then found total and tax in their cells. What follows is the automatic version,
+not built:
+
+Existing documents keep their empty tables until they are segmented again. Without Re-parse the only path was
+`retry` after a failure. Add a parser version, as `CHUNKER` does for search:
 
 - `PARSER = 2` in the worker; `pdfs.parser` (column, default 1); the reconciler re-enqueues finished documents with
   an older version, oldest first, behind new uploads.

@@ -192,6 +192,8 @@ type ConfirmDialogProps = {
   failure: string
   onConfirm: () => Promise<void>
   onClose: () => void
+  /** Delete-like (the default): red. False for an action that redoes work but loses nothing. */
+  danger?: boolean
 }
 
 /** Confirms a destructive action. Cancel is focused first, so Enter alone never deletes anything. */
@@ -203,13 +205,14 @@ export function ConfirmDialog({
   failure,
   onConfirm,
   onClose,
+  danger = true,
 }: ConfirmDialogProps) {
   const { busy, error, run } = useAction(onClose)
   return (
     <Modal
       title={title}
       description={children}
-      danger
+      danger={danger}
       onClose={onClose}
       busy={busy}
       onSubmit={() => {
@@ -220,7 +223,7 @@ export function ConfirmDialog({
           <button type="button" className="pill" onClick={onClose} disabled={busy} data-autofocus>
             Cancel
           </button>
-          <button type="submit" className="pill danger" disabled={busy}>
+          <button type="submit" className={'pill ' + (danger ? 'danger' : 'primary')} disabled={busy}>
             {busy ? busyLabel : confirmLabel}
           </button>
         </>

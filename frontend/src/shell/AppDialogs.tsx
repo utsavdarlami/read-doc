@@ -6,7 +6,7 @@ import { ConfirmDialog, NameDialog } from '../components/Dialogs'
 export type Dialog =
   | { kind: 'newProject' }
   | { kind: 'renameProject' | 'deleteProject'; project: Project }
-  | { kind: 'renamePdf' | 'deletePdf'; pdf: Pdf }
+  | { kind: 'renamePdf' | 'reparsePdf' | 'deletePdf'; pdf: Pdf }
   | { kind: 'renameChat' | 'deleteChat'; chat: Session }
 
 /** What the dialogs do. Each throws on failure; the dialog then shows the error and stays open. */
@@ -15,6 +15,7 @@ export type DialogActions = {
   renameProject: (project: Project, name: string) => Promise<void>
   deleteProject: (project: Project) => Promise<void>
   renamePdf: (pdf: Pdf, name: string) => Promise<void>
+  reparsePdf: (pdf: Pdf) => Promise<void>
   deletePdf: (pdf: Pdf) => Promise<void>
   renameChat: (chat: Session, title: string) => Promise<void>
   deleteChat: (chat: Session) => Promise<void>
@@ -103,6 +104,26 @@ export function AppDialogs({
           onSubmit={name => actions.renamePdf(pdf, name)}
           onClose={onClose}
         />
+      )
+    }
+    case 'reparsePdf': {
+      const { pdf } = dialog
+      return (
+        <ConfirmDialog
+          title={`Re-parse “${documentName(pdf.name)}”?`}
+          confirmLabel="Re-parse"
+          busyLabel="Starting…"
+          failure={`Couldn't start re-parsing the document. ${backendHint}`}
+          onConfirm={() => actions.reparsePdf(pdf)}
+          onClose={onClose}
+          danger={false}
+        >
+          <p>
+            This finds the document's blocks again with the current parser, which keeps table cells and reads garbled
+            text with OCR. Pages stay readable while it runs, and search updates when it finishes. Notes and extracted
+            values stay; one on a block that changes may point at the wrong text. Run extractions again afterwards.
+          </p>
+        </ConfirmDialog>
       )
     }
     case 'deletePdf': {

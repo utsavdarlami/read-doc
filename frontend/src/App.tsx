@@ -247,6 +247,11 @@ export default function App() {
     async renamePdf(pdf, name) {
       docs.replace(await api.renamePdf(pdf.id, name))
     },
+    async reparsePdf(pdf) {
+      docs.replace(await api.reparsePdf(pdf.id))
+      if (pdf.id === openId) reading.rewatch() // follow the new pages as they arrive
+      info(`Re-parsing ${documentName(pdf.name)}.`)
+    },
     async deletePdf(pdf) {
       await api.deletePdf(pdf.id)
       docs.remove(pdf.id)
@@ -299,6 +304,7 @@ export default function App() {
           onRenameProject={pick('renameProject')}
           onDeleteProject={pick('deleteProject')}
           onRenamePdf={pdf => setDialog({ kind: 'renamePdf', pdf })}
+          onReparsePdf={pdf => setDialog({ kind: 'reparsePdf', pdf })}
           onDeletePdf={pdf => setDialog({ kind: 'deletePdf', pdf })}
         />
       )}

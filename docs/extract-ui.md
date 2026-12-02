@@ -60,7 +60,8 @@ Verified on an isolated copy (own Redis on 6390, a copy of `backend/data`, the A
 same as the experiment; queued, done, edit, Use as, Copy JSON, the schema editor in both views, light, dark and 390px.
 Documents parsed before 2026-12-02 have no table cells and keep garbled text (document 65 gives
 `$2��,222�20` and no accounts): they need re-segmenting ([table-cells-handoff.md](table-cells-handoff.md) step 4)
-before extraction is useful on them. The panel says so.
+before extraction is useful on them. The panel says so, and points at **Re-parse** in the document's ⋯ menu (added
+2026-12-02).
 
 **To deploy:** rebuild the backend and web containers (`docker compose up -d --build backend web`; the backend creates
 the two tables on start) and restart the GPU worker (`systemctl --user restart document-reader-gpu`; `uv sync` in

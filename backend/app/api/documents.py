@@ -1,4 +1,4 @@
-"""Documents: upload, the stored file, segmentation progress and blocks, retry, rename and delete."""
+"""Documents: upload, the stored file, segmentation progress and blocks, retry, re-parse, rename and delete."""
 
 from pathlib import Path
 
@@ -60,6 +60,21 @@ def retry_segment(pdf_id: int, con: Con):
         PdfRepo(con).set_error(pdf_id, None)
     state.pipe.retry(pdf_id)
     return {**pdf, "error": None}
+
+
+@router.post("/pdfs/{pdf_id}/reparse")
+def reparse(pdf_id: int, con: Con):
+    """Segment the document again with the current parser, e.g. one parsed before tables kept their cells. Its blocks
+    stay readable until each page's new ones arrive; search is rebuilt after the last page. Block ids are
+    "pdf:page:index" again, so notes and extracted values keep pointing at the same places unless a page's blocks
+    changed. Refused while it is still being segmented."""
+    pdf = get_pdf(con, pdf_id)
+    if pdf["error"] is None and pdf["done"] < pdf["pages"]:
+        raise HTTPException(409, "the document is still being parsed")
+    with con:  # commit before enqueueing: the database is the truth, the queue only a trigger
+        PdfRepo(con).restart(pdf_id)
+    state.pipe.reparse(pdf_id)
+    return {**pdf, "done": 0, "error": None}
 
 
 @router.patch("/pdfs/{pdf_id}")

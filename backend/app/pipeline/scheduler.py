@@ -76,6 +76,21 @@ class Scheduler:
             log.warning("can't reset jobs for pdf %s (%s); the reconciler will retry", pdf_id, e)
         self.submit(pdf_id)
 
+    def reparse(self, pdf_id: int) -> None:
+        """After the user restarts segmenting (`PdfRepo.restart`): fresh jobs and attempts for every chunk and the
+        indexing, since the earlier ones finished and would otherwise look like results still on their way."""
+        with closing(self.library.connect()) as con:
+            pdf = PdfRepo(con).get(pdf_id)
+        if pdf is None:
+            return
+        try:
+            for start in range(1, pdf["pages"] + 1, CHUNK):
+                self.forget(chunk_job(pdf_id, start))
+            self.forget(index_job(pdf_id))
+        except redis.RedisError as e:
+            log.warning("can't reset jobs for pdf %s (%s); the reconciler will retry", pdf_id, e)
+        self.submit(pdf_id)
+
     def reconcile(self) -> None:
         """Re-enqueue every PDF that is unfinished or unindexed with nothing in flight: after a restart, a worker
         crash, lost Redis data, or a change of embedding model."""
