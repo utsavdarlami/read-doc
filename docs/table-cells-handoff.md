@@ -1,6 +1,6 @@
 # Table cells, OCR for garbled text, and rows of text — handoff
 
-**Status:** nothing implemented in the app; a stand-in runs in `extractor/` (`parse.py`, `layout.py`)
+**Status:** steps 1–3 done in code on 2026-12-02 (worker, database, API type), not yet deployed; steps 4–6 open
 **Audience:** whoever picks this up next
 **Scope:** what the parser (worker + backend) gives the rest of the app: table structure, readable text when a PDF's
 text layer is broken, and a document as rows of text with sources
@@ -11,15 +11,23 @@ text layer is broken, and a document as rows of text with sources
 
 ## TL;DR
 
-docling already finds table structure (header rows, columns, spanning cells, a box per cell) and the worker throws it
-away: `to_blocks` keeps `item.text`, which is empty for a table. **All 40 table blocks in the library (in 25 of 53
-documents) have no text**: search can't find them, the MCP tools print "(no text)", the reference card is empty.
+docling already finds table structure (header rows, columns, spanning cells, a box per cell), and the worker used to
+throw it away: `to_blocks` kept `item.text`, which is empty for a table. **All 40 table blocks in the library (in 25
+of 53 documents) have no text**: search can't find them, the MCP tools print "(no text)", the reference card is empty.
+
+**Update 2026-12-02.** Steps 1–3 are in the code, using docling's own tools where it has them:
+- **Table text:** docling's Markdown (`TableItem.export_to_markdown`).
+- **Broken text layers:** docling's own check (`ocr_options.replace_broken_text_layer`).
+- **Pages docling leaves garbled:** one small function, `garbled_pages()`, re-reads them with forced OCR.
+
+They take effect once the backend and the GPU worker restart, and for new uploads only; old documents need step 4.
 
 Do these, in order:
 
-1. **Worker: keep table cells** and give table blocks a text rendering, so everything that reads `text` works at once.
-2. **Database and API: store and serve `cells`.**
-3. **Worker: OCR the pages whose text layer is garbled** (U+FFFD). 3 documents in the library have such text.
+1. ~~**Worker: keep table cells** and give table blocks a text rendering~~ done: `cells` + docling's Markdown.
+2. ~~**Database and API: store and serve `cells`.**~~ done: `blocks.cells`, migration `add_block_cells`.
+3. ~~**Worker: OCR the pages whose text layer is garbled**~~ done: docling's `replace_broken_text_layer`, then
+   `garbled_pages()` for pages it leaves garbled.
 4. **Re-segment documents with tables** under a parser version, like the chunker's.
 5. **Search: index table text** (bump `CHUNKER`).
 6. **Backend: rows of text** (`extractor/layout.py` moved next to the chunker), for the extractor and anything else
@@ -102,6 +110,16 @@ Tests (`backend/tests/test_app.py`): the migration on an old library; blocks wit
 `/pdfs/{id}/blocks`.
 
 ### Step 3. Worker: OCR the pages with a garbled text layer
+
+**Done, differently from the plan below.** docling 2.152 already has this check: `ocr_options.replace_broken_text_layer`
+(`docling/utils/text_quality.py` `is_broken_text_layer`), which OCRs a page whose text layer is broken throughout. On
+the brokerage statement it replaced page 1 but kept pages 2 and 3, whose text was mostly fine apart from a few
+broken numbers, the portfolio value among them. So `parse()` turns docling's check on, and `garbled_pages()`
+converts any page still holding U+FFFD again with forced full-page OCR, on the CPU (the GPU has no room for a second
+set of docling models). Brokerage statement: 38.6 s, no U+FFFD left (whole-document OCR took 68.9 s). Papers 2 and 9,
+garbled in the library, convert clean with today's docling, so nothing is replaced there.
+
+The original plan, kept for the record:
 
 Some PDFs have a font with no usable text mapping: the brokerage statement's text layer reads `$2��,222�20` for
 $274,222.20. Forced OCR fixed every number, but full-page OCR on every page also garbled a paragraph that had been

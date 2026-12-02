@@ -7,7 +7,16 @@ from types import SimpleNamespace
 
 import fakeredis
 import pytest
-from docling_core.types.doc import BoundingBox, CoordOrigin, DocItemLabel, DoclingDocument, ProvenanceItem, Size
+from docling_core.types.doc import (
+    BoundingBox,
+    CoordOrigin,
+    DocItemLabel,
+    DoclingDocument,
+    ProvenanceItem,
+    Size,
+    TableCell,
+    TableData,
+)
 from rq import Queue, SimpleWorker
 
 from worker import jobs, results
@@ -35,6 +44,81 @@ def test_to_blocks_ids_and_boxes():
     assert blocks[0]["box"] == [0.1, 0.05, 0.5, 0.1] and blocks[0]["label"] == "title"
 
 
+def table_doc(page: int = 1) -> DoclingDocument:
+    """One table: a header row whose first header spans both columns' worth of label, an empty cell, two rows."""
+    doc = DoclingDocument(name="t")
+    doc.add_page(page_no=page, size=Size(width=600, height=800))
+    cells = [
+        TableCell(
+            text="Item",
+            start_row_offset_idx=0,
+            end_row_offset_idx=1,
+            start_col_offset_idx=0,
+            end_col_offset_idx=1,
+            column_header=True,
+        ),
+        TableCell(
+            text="Price",
+            start_row_offset_idx=0,
+            end_row_offset_idx=1,
+            start_col_offset_idx=1,
+            end_col_offset_idx=2,
+            column_header=True,
+        ),
+        TableCell(
+            text="Tea  bags", start_row_offset_idx=1, end_row_offset_idx=2, start_col_offset_idx=0, end_col_offset_idx=1
+        ),
+        TableCell(
+            text="$3.10", start_row_offset_idx=1, end_row_offset_idx=2, start_col_offset_idx=1, end_col_offset_idx=2
+        ),
+        TableCell(text=" ", start_row_offset_idx=2, end_row_offset_idx=3, start_col_offset_idx=0, end_col_offset_idx=1),
+        TableCell(
+            text="$0.50", start_row_offset_idx=2, end_row_offset_idx=3, start_col_offset_idx=1, end_col_offset_idx=2
+        ),
+    ]
+    bbox = BoundingBox(l=60, t=100, r=540, b=300, coord_origin=CoordOrigin.TOPLEFT)
+    doc.add_table(
+        data=TableData(num_rows=3, num_cols=2, table_cells=cells),
+        prov=ProvenanceItem(page_no=page, bbox=bbox, charspan=(0, 0)),
+    )
+    return doc
+
+
+def test_to_blocks_tables_keep_cells_and_get_markdown_text():
+    [table] = jobs.to_blocks(table_doc(), pdf_id=7)
+    assert table["label"] == "table"
+    assert table["cells"] == [
+        {"row": 0, "col": 0, "col_end": 1, "text": "Item", "header": True},
+        {"row": 0, "col": 1, "col_end": 2, "text": "Price", "header": True},
+        {"row": 1, "col": 0, "col_end": 1, "text": "Tea bags", "header": False},
+        {"row": 1, "col": 1, "col_end": 2, "text": "$3.10", "header": False},
+        {"row": 2, "col": 1, "col_end": 2, "text": "$0.50", "header": False},
+    ]
+    assert "| Item" in table["text"] and "$3.10" in table["text"]  # docling's Markdown, so search can find it
+
+
+def test_parse_converts_garbled_pages_again_with_ocr(monkeypatch, tmp_path):
+    """Only the page whose text still has U+FFFD after docling's own check goes through forced OCR."""
+    calls = []
+
+    def converter(force_ocr=False):
+        def convert(_path, page_range):
+            calls.append((force_ocr, page_range))
+            doc = fake_doc(range(page_range[0], page_range[1] + 1))
+            if not force_ocr:  # page 12's paragraph read "$2\ufffd\ufffd,222\ufffd20" from a broken font
+                [p12] = [t for t in doc.texts if t.prov and t.prov[0].page_no == 12 and t.text == "P12"]
+                p12.text = "$2\ufffd\ufffd,222\ufffd20"
+            return SimpleNamespace(document=doc)
+
+        return SimpleNamespace(convert=convert)
+
+    monkeypatch.setattr(jobs, "converter", converter)
+    blocks = jobs.parse(tmp_path / "7.pdf", 7, 11, 13)
+    assert calls == [(False, (11, 13)), (True, (12, 12))]
+    assert [b["id"] for b in blocks] == ["7:11:0", "7:11:1", "7:12:0", "7:12:1", "7:13:0", "7:13:1"]
+    assert jobs.garbled_pages(blocks) == []
+
+
 @pytest.fixture
 def run(tmp_path, monkeypatch):
     """Runs one segment_chunk job through a real RQ SimpleWorker on fakeredis; returns the stream's entries."""
@@ -59,7 +143,7 @@ def test_segment_chunk_adds_blocks_to_the_stream(run, tmp_path, monkeypatch):
         calls.append(page_range)
         return SimpleNamespace(document=fake_doc(range(page_range[0], page_range[1] + 1)))
 
-    monkeypatch.setattr(jobs, "converter", lambda: SimpleNamespace(convert=convert))
+    monkeypatch.setattr(jobs, "converter", lambda force_ocr=False: SimpleNamespace(convert=convert))
 
     [entry] = run(7, 11, 12)
     assert calls == [(11, 12)]
@@ -79,7 +163,7 @@ def test_segment_chunk_reports_errors_and_skips_deleted_pdfs(run, tmp_path, monk
     def convert(*_, **__):
         raise RuntimeError("model crashed")
 
-    monkeypatch.setattr(jobs, "converter", lambda: SimpleNamespace(convert=convert))
+    monkeypatch.setattr(jobs, "converter", lambda force_ocr=False: SimpleNamespace(convert=convert))
     [entry] = run(7, 1, 10)
     assert (entry["type"], entry["error"]) == ("error", "model crashed")
     assert len(run(8, 1, 10)) == 1  # no file for pdf 8: nothing new in the stream

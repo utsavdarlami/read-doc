@@ -1,7 +1,17 @@
 import { apiUrl, call, json } from './client'
 
-/** A segmented region of a page. `id` is "pdf:page:index"; `box` is [x0, y0, x1, y1] as page fractions, top-left origin. */
-export type Block = { id: string; page: number; label: string; text: string; box: [number, number, number, number] }
+/** A table cell from docling; `col_end` is exclusive, so a header spanning two columns has col_end = col + 2. */
+export type Cell = { row: number; col: number; col_end: number; text: string; header: boolean }
+/** A segmented region of a page. `id` is "pdf:page:index"; `box` is [x0, y0, x1, y1] as page fractions, top-left origin.
+ * A table's `text` is docling's Markdown of it, and `cells` its structure (only tables have them). */
+export type Block = {
+  id: string
+  page: number
+  label: string
+  text: string
+  box: [number, number, number, number]
+  cells?: Cell[]
+}
 /** `done` counts the pages segmented so far; segmentation is finished when `done === pages` or `error` is set. */
 export type Pdf = { id: number; project_id: number; name: string; pages: number; done: number; error: string | null }
 

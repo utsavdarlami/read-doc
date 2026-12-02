@@ -34,6 +34,7 @@
 - Block ids are `pdf:page:index`, where index is the reading order within the page. They are unique and never change, so `@` references, citations and annotations can point at them.
 - `POST /projects/{id}/pdfs` checks the file is a readable PDF, stores it, and starts segmenting it in a background thread.
 - Segmentation runs 10 pages at a time. Each chunk's blocks and progress are committed together. On startup, unfinished PDFs carry on from the last committed chunk.
+- Parsing (`worker/worker/jobs.py` `parse()`, the one parser): docling with `replace_broken_text_layer`, so a page whose text layer is broken throughout is read with OCR. A page still holding U+FFFD after that (a few broken characters, often the numbers) is converted again with forced full-page OCR, on the CPU (`garbled_pages()`). A table block keeps docling's cells (`cells`: row, col, col_end, text, header) and its text is docling's Markdown; `blocks.cells` stores them (since 2026-12-02).
 - Other endpoints: `GET/POST /projects`, `PATCH/DELETE /projects/{id}` (delete removes its papers, blocks and files), `GET /projects/{id}/pdfs`, `PATCH/DELETE /pdfs/{id}`, `GET /pdfs/{id}/file`, `GET /pdfs/{id}/blocks?after_page=N` (status plus the blocks stored so far on pages after N), `POST /pdfs/{id}/retry` (clears a segmentation error and resumes from the last stored chunk), `GET/POST /pdfs/{id}/annotations`, `PATCH/DELETE /annotations/{id}`. Deleting a paper deletes its annotations.
 - Page headers and footers and the text inside figures are skipped. The demo paper gives 117 blocks.
 - `test_app.py` checks chunking, search (both rankings, project and document scope, FTS5 syntax in queries, reuse of vectors, delete, startup backfill) with a fake embedder, block ids and coordinates, the upload, background segmentation and polling flow, retrying after a failed chunk, and renaming and deleting, and annotations (reading order, validation, edits, deleted with their paper), all with a fake converter.
@@ -77,13 +78,13 @@ Measured on the "vis" project (~1,800 chunks) with `brainstorm/retrieval_demo.py
 - **Agents and grep.** Claude Code finds things in code with grep and reading (agentic search), not embeddings: code has exact names. Papers need meaning-based search because questions rarely use the paper's words; a chat service should combine the `search` tool (with reranking) with agentic reading (`outline`, `read`, `get_blocks`).
 
 ## Known limits
-- Search sees only document text: annotation notes, tables (no text yet) and figures aren't indexed. A failed indexing run is only retried on the next start.
+- Search sees only document text: annotation notes and figures aren't indexed, nor tables in documents segmented before 2026-12-02 (no text until segmented again). A failed indexing run is only retried on the next start.
 - The vector search scans every chunk in the project; fine to about 100k chunks, then sqlite-vec or FAISS.
 - Beside the paper, a card whose passage is in the top ~50 px of the view is hidden behind the panel header until you scroll a little.
 - A card pushed far down by a crowd of notes near the end of a paper can sit past the last page; List mode still shows it.
 - Highlights are drawn from the rects stored when you made them; they don't follow the text if the PDF file is replaced.
 - Block outlines have no hover highlight and can't be reached with the keyboard.
-- Table blocks have no text yet. Figure blocks have no image yet.
+- Table blocks segmented before 2026-12-02 have no text or cells; there's no way to re-segment a finished document yet. Figure blocks have no image yet.
 - Segmentation runs 10 pages at a time, so a paper of 10 pages or fewer shows "0 of N" until it finishes.
 - Upload progress isn't measured (fetch can't report it); uploads show an indeterminate bar.
 

@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from app import main as api
 from app import retrieval, state
-from app.db import ChunkRepo, Library, PdfRepo, ProjectRepo
+from app.db import BlockRepo, ChunkRepo, Library, PdfRepo, ProjectRepo
 from app.pipeline import scheduler
 from app.retrieval import passages
 
@@ -192,6 +192,29 @@ def test_created_backfilled_for_old_libraries(tmp_path):
         old, empty = ProjectRepo(con).list()
     assert (old["created"], old["active"], old["documents"]) == ("2023-11-14 22:13:20", "2023-11-15 22:13:20", 2)
     assert (empty["created"], empty["active"]) == (None, None)
+
+
+def test_table_cells_stored_and_added_to_old_libraries(tmp_path):
+    """A library from before `cells` gets the column; a table keeps its cells, other blocks have none."""
+    (tmp_path / "pdfs").mkdir()
+    with closing(sqlite3.connect(tmp_path / "library.db")) as con, con:
+        con.execute(
+            "CREATE TABLE blocks (id TEXT PRIMARY KEY, pdf_id INTEGER NOT NULL, page INTEGER NOT NULL,"
+            " label TEXT NOT NULL, text TEXT NOT NULL, box TEXT NOT NULL)"
+        )
+        con.execute("INSERT INTO blocks VALUES ('1:1:0', 1, 1, 'table', '', '[0, 0, 1, 1]')")
+    lib = Library(tmp_path)
+    lib.init()
+    lib.init()  # a second start changes nothing
+    cells = [{"row": 0, "col": 0, "col_end": 1, "text": "Total", "header": True}]
+    with closing(lib.connect()) as con, con:
+        repo = BlockRepo(con)
+        repo.save(1, [{**block("1:1:1", "table", "| Total |"), "cells": cells}, block("1:1:2", "text", "Hi")])
+        old, table, text = repo.list(1)
+        by_id = repo.get_many(["1:1:1"])
+    assert "cells" not in old and "cells" not in text
+    assert table["cells"] == cells and table["text"] == "| Total |"
+    assert by_id["1:1:1"]["cells"] == cells
 
 
 def block(id, label, text, page=1, top=0.1):

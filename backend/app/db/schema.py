@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS blocks (
   page INTEGER NOT NULL,
   label TEXT NOT NULL,
   text TEXT NOT NULL,
-  box TEXT NOT NULL  -- JSON [x0, y0, x1, y1], page fractions, top-left origin
+  box TEXT NOT NULL,  -- JSON [x0, y0, x1, y1], page fractions, top-left origin
+  cells TEXT  -- tables only: JSON [{row, col, col_end, text, header}], docling's cells; text is docling's Markdown
 );
 CREATE INDEX IF NOT EXISTS blocks_pdf ON blocks(pdf_id, page);
 CREATE TABLE IF NOT EXISTS annotations (

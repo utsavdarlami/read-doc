@@ -27,6 +27,7 @@ class Library:
             con.executescript(SCHEMA)  # creates what's missing, including indexes dropped by a rebuild
             migrations.add_created(con, self.pdf_path)
             migrations.add_sessions(con)
+            migrations.add_block_cells(con)
         finally:
             con.close()
 

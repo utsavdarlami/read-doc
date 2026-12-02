@@ -62,6 +62,14 @@ def add_sessions(con: sqlite3.Connection) -> None:
         con.execute("CREATE INDEX IF NOT EXISTS asks_session ON asks(session_id, created)")
 
 
+def add_block_cells(con: sqlite3.Connection) -> None:
+    """Gives blocks a `cells` column (table structure) if they were made before it existed. Old tables keep no
+    cells and no text until their document is segmented again."""
+    with con:
+        if "cells" not in _columns(con, "blocks"):
+            con.execute("ALTER TABLE blocks ADD COLUMN cells TEXT")
+
+
 def _gather_into_one_chat(con: sqlite3.Connection, project_id: int) -> None:
     first, created, active = con.execute(
         "SELECT (SELECT q FROM asks WHERE project_id = ?1 AND session_id IS NULL ORDER BY created, rowid LIMIT 1),"

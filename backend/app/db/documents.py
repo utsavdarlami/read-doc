@@ -61,23 +61,41 @@ class BlockRepo:
     def list(self, pdf_id: int, after_page: int = 0) -> list[dict]:
         """The PDF's blocks on pages after `after_page`, in page and reading order."""
         rows = self.con.execute(
-            "SELECT id, page, label, text, box FROM blocks WHERE pdf_id = ? AND page > ? ORDER BY page, rowid",
+            "SELECT id, page, label, text, box, cells FROM blocks WHERE pdf_id = ? AND page > ? ORDER BY page, rowid",
             (pdf_id, after_page),
         )
-        return [{**dict(r), "box": json.loads(r["box"])} for r in rows]
+        return [_block(r) for r in rows]
 
     def get_many(self, ids: list[str]) -> dict[str, dict]:
         """Blocks by id, from any PDFs; ids that don't exist are left out."""
         if not ids:
             return {}
         rows = self.con.execute(
-            f"SELECT id, page, label, text, box FROM blocks WHERE id IN ({','.join('?' * len(ids))})", ids
+            f"SELECT id, page, label, text, box, cells FROM blocks WHERE id IN ({','.join('?' * len(ids))})", ids
         )
-        return {r["id"]: {**dict(r), "box": json.loads(r["box"])} for r in rows}
+        return {r["id"]: _block(r) for r in rows}
 
     def save(self, pdf_id: int, blocks: list[dict]) -> None:
-        """Insert blocks of the form {id, page, label, text, box}, replacing any with the same id."""
+        """Insert blocks of the form {id, page, label, text, box} (tables also `cells`), replacing any with the same id."""
         self.con.executemany(
-            "INSERT OR REPLACE INTO blocks VALUES (:id, :pdf_id, :page, :label, :text, :box)",
-            [{**b, "pdf_id": pdf_id, "box": json.dumps(b["box"])} for b in blocks],
+            "INSERT OR REPLACE INTO blocks (id, pdf_id, page, label, text, box, cells)"
+            " VALUES (:id, :pdf_id, :page, :label, :text, :box, :cells)",
+            [
+                {
+                    **b,
+                    "pdf_id": pdf_id,
+                    "box": json.dumps(b["box"]),
+                    "cells": json.dumps(b["cells"]) if "cells" in b else None,
+                }
+                for b in blocks
+            ],
         )
+
+
+def _block(row: sqlite3.Row) -> dict:
+    """A stored block as the API gives it: `cells` only on tables."""
+    block = {**dict(row), "box": json.loads(row["box"])}
+    cells = block.pop("cells")
+    if cells is not None:
+        block["cells"] = json.loads(cells)
+    return block
