@@ -1,0 +1,180 @@
+# Developing Document Reader
+
+Setting it up, running it as a service, its settings, and where the code is. For what it does and how it works, see the
+[README](../README.md); for using the app, the [user guide](user-guide.md).
+
+## Run it locally
+
+You need [uv](https://docs.astral.sh/uv/) (which installs Python 3.12+ for you), [Node.js](https://nodejs.org/) 20.19+ or 22.12+, and Docker (for Redis).
+
+The AI work happens in three **workers**, which take jobs from Redis queues: the **GPU worker** segments documents with docling and embeds them for search, the **query worker** embeds search queries (on the CPU, so a search never waits behind a document), and the **rerank worker** re-scores each search's best candidates with a reranker model (on the GPU, in its own queue for the same reason). The backend loads no models: it stores your documents, serves the app and saves what the workers send back.
+
+1. Create `.env` with a Redis password, then start Redis:
+
+   ```bash
+   cp .env.example .env        # then set REDIS_PASSWORD to a long random string
+   docker compose up -d redis
+   ```
+
+2. Start the three workers, each in its own terminal (the GPU and rerank workers use the CPU if PyTorch sees no GPU):
+
+   ```bash
+   cd worker
+   uv sync
+   uv run --env-file ../.env python -m worker.serve gpu   # and in two more terminals: ... query, ... rerank
+   ```
+
+3. In another terminal, start the backend:
+
+   ```bash
+   cd backend
+   uv sync
+   uv run --env-file ../.env uvicorn app.main:app --port 8000
+   ```
+
+4. In another terminal, start the app:
+
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+5. Make yourself an account (you're asked for a password), then open **http://localhost:5173**, sign in, create a project, and drop in a PDF:
+
+   ```bash
+   cd backend
+   uv run python -m app.features.accounts.cli add <name> <email> --admin
+   ```
+
+The first time they start, the workers download docling's models, the search model and the reranker (about 2 GB). After that it works offline. Uploads are accepted while a worker or Redis is down and are processed once they're back; while the query worker is down, search finds passages by keyword only, and while the rerank worker is down (or busy for more than 5 seconds) it returns them unreranked.
+
+## Run it as a service, with Docker
+
+To run it as a background service on a home server, use [Docker Compose](https://docs.docker.com/compose/) for Redis, the backend and the app, and run the three workers on the host as systemd user services, where the GPU and rerank workers can use the GPU without the NVIDIA Container Toolkit:
+
+```bash
+cp .env.example .env               # set REDIS_PASSWORD
+docker compose up -d --build
+(cd worker && uv sync)
+for w in gpu query rerank; do
+  systemctl --user link "$PWD/worker/document-reader-$w.service"
+  systemctl --user enable --now "document-reader-$w"
+done
+```
+
+Make the first account with `docker compose exec backend python -m app.features.accounts.cli add <name> <email> --admin` (it asks for a password), then open **http://localhost:8080** and sign in. To reach it from other devices, put an HTTPS reverse proxy in front of port 8080 (the app, `/api` and `/mcp` all go through it) and set `MCP_HOST` in `.env` to its host name. Every port is published on 127.0.0.1 only: Docker skips the host firewall, so `0.0.0.0` would reach the LAN, and over IPv6 possibly the internet. Everything starts with the machine and restarts if it crashes; the workers need `loginctl enable-linger` to start at boot without logging in.
+
+- **Five containers.** `redis` holds the job queues and the results stream; `backend` runs the API (a small image: no models); `web` serves the built app and forwards `/api/*` to the backend and `/mcp` to `mcp`, so the app needs only one port; `mcp` is the MCP server over HTTP (see the README's "Connect Claude"); `rq-dashboard` shows the queues (below).
+- **Three workers on the host.** `worker/` has its own environment with docling, the embedder, the reranker and CUDA PyTorch. The workers read PDFs from `backend/data/pdfs/` and send results through Redis; only the backend writes the database. The unit files assume the repo is at `~/Desktop/homeServer/apps/paper-reader`; edit their paths if not. Logs: `journalctl --user -u document-reader-gpu -f` (or `-query`, `-rerank`). On a 6 GB GPU the GPU worker (up to ~3 GB after embedding) and the rerank worker (~1 GB) share it.
+- **Your data stays where it was.** The library is `backend/data/`, shared with a local run, and the workers keep their models in `~/.cache/huggingface`. Don't run both at once: stop one before starting the other.
+- **Local ports.** The backend is also published on `localhost:8000` (for the stdio MCP server and `curl`), Redis on `localhost:6379`; neither is on the network.
+- **Pipeline status:** `curl -s localhost:8000/status | python3 -m json.tool`, or `/api/status` through the app's address (admins only): the results stream (`undelivered`: not yet read; `pending`: read but not saved, and how old), queue depths, workers, the last results the API dropped and why, and documents in progress or failed. Backend logs: `docker compose logs -f backend` (`LOG_LEVEL=DEBUG` for more).
+- **Job dashboard:** http://localhost:9181 (rq-dashboard) shows the `gpu`, `query` and `rerank` queues, the workers, and failed jobs with their tracebacks. Keep it local: it has no sign-in, and it can delete and requeue jobs.
+
+After changing the code, run `docker compose up -d --build` again, or `systemctl --user restart document-reader-gpu document-reader-query document-reader-rerank` for the workers. Logs: `docker compose logs -f`.
+
+## Accounts from the command line
+
+- **The first admin** is made on the server: `python -m app.features.accounts.cli add <name> <email> --admin` (in Docker: `docker compose exec backend python -m app.features.accounts.cli ...`). It asks for the password, or reads one line from stdin. A library from before accounts goes to this first admin. `python -m app.features.accounts.cli password <name>` sets a new password if an admin is locked out; `list` shows everyone.
+- **Signing in** sets a cookie (HttpOnly, SameSite=Lax, Secure over HTTPS) that lasts 30 days from its last use. Ten wrong passwords for one name within 15 minutes lock that name for the rest of them. Changes sent from another site's page are refused.
+- **Access tokens** (`drt_...`, sent as `Authorization: Bearer`) are for agents and scripts; they act as their user until revoked.
+- Passwords are hashed with scrypt; of sessions and tokens only a SHA-256 is stored.
+- `/status` (the pipeline) is for admins only, as it names everyone's documents.
+
+## Opening the dev server from another device
+
+The Vite dev server finds the backend on port 8000 of the same host. If your device uses a name the dev server doesn't
+know, allow it with `VITE_ALLOWED_HOSTS=<name> npm run dev`, and add the app's address to the backend's `CORS_ORIGINS`.
+
+> Everything in the app and the API needs a sign-in. The job dashboard (`:9181`) and Redis have no accounts of their
+> own: keep them off the public internet.
+
+## Settings
+
+| Variable | Where | Default | What it does |
+| --- | --- | --- | --- |
+| `DATA_DIR` | backend | `backend/data/` | Where your library lives: `library.db` plus the PDFs in `pdfs/`. Back this folder up to keep your work. |
+| `CORS_ORIGINS` | backend | `http://localhost:5173` | Addresses the app may be opened from, comma-separated |
+| `EMBED_DEVICE` | workers | automatic (query worker: `cpu`) | Force the search model onto `cpu` or `cuda` |
+| `MIN_RELEVANCE` | backend | `0.5` | Search leaves out passages the reranker scores below this (0..1); set it in `.env`, then `docker compose up -d backend` |
+| `RERANK_DEVICE` | rerank worker | automatic | Force the reranker onto `cpu` or `cuda` |
+| `VITE_API_URL` | frontend | port 8000 on the same host | Where the app finds the backend |
+| `VITE_ALLOWED_HOSTS` | frontend | none | Extra hostnames the dev server answers to |
+| `DOCUMENT_READER_TOKEN` | MCP server (stdio) | none | The access token it acts with (Settings → Access tokens); over HTTP each caller sends its own instead |
+| `DOCUMENT_READER_API` | MCP server | `http://localhost:8000` | Where the MCP server finds the backend (from another device: the app's address plus `/api`) |
+| `MCP_HOST` | `mcp` service | `localhost` | The host name agents use to reach `/mcp`; requests naming any other host are refused |
+
+## Code
+
+- `frontend/`: React, TypeScript and Vite. pdf.js draws the pages and handles text selection; blocks and highlights are drawn on top.
+- `backend/`: FastAPI and SQLite. It loads no models: those run in `worker/`.
+  - Uploading a PDF stores it and queues it (Redis + RQ). The worker segments it 10 pages per job and adds each result to the Redis Stream `pr:results`; the backend's `db-writer` consumer saves it, then queues the next chunk, so several uploads take turns. A reconciler re-queues anything unfinished, so nothing is lost if Redis, a worker or the backend restarts.
+  - Once segmented, it's indexed for search: the backend groups blocks into paragraphs (each led by its section's heading path; small pieces such as list items or a receipt's price join their neighbours), the GPU worker embeds the new ones with a local model (EmbeddingGemma 2), and SQLite full-text search covers keywords; results merge both rankings. Each query is embedded by the query worker; if it doesn't answer within 2 seconds, search ranks by keyword alone and says so (`"semantic": false`). A keyword match counts only if it is at least averagely similar in meaning. The best 30 are then re-scored by the rerank worker (gte-reranker-modernbert-base, which reads the question and each passage together) and re-sorted by its `relevance`; if it doesn't answer within 5 seconds, the order stays (`"reranked": false`). `rerank=false` skips it.
+  - Block ids are `pdf:page:index` and never change, so links, notes and citations stay valid. Ids are random text (`app/core/ids.py`); a library from before that is converted once on start (`migrations.random_ids`: every place a block id is kept, and the PDF files), after copying the database to `library.before-random-ids-*.db`.
+
+Where things are. Each top-level folder is one thing that runs; inside the backend, each feature keeps its routes and
+its tables together, and storage never commits on its own.
+
+```
+frontend/src/
+  main.tsx, App.tsx      entry point; App only connects the hooks and lays out the screen
+  hooks/                 app-wide state: useRoute (the address bar), useProjects, useNotice, useTheme, useKeyboard
+  shell/                 the frame: Titlebar, AppDialogs, FloatingBar (notices, zoom), file drop; shell.css,
+                         panel.css (the side panel), responsive.css
+  components/            shared controls: Dialogs, Menu, icons
+  lib/api/               the backend client, one module per area (projects, documents, annotations, chats)
+  lib/                   format.ts (times, names), files.ts (what can be uploaded), storage.ts (localStorage),
+                         annotate.ts (selections, anchors), route.ts (URLs)
+  features/account/      Session (who is signed in; the sign-in screen until someone is), SignIn, Settings and its
+                         dialogs (password, access tokens, people)
+  features/home/         the project list
+  features/library/      the sidebar, its documents (useDocuments) and uploads (useUploads)
+  features/reader/       Reader and PdfPage, the open document (useDocument), selection (useSelection),
+                         annotations (useAnnotations), links to blocks (useBlockLinks), Notes, SelectionBar, RefCard
+  features/ask/          Ask: AskPanel, ChatPicker, Turn, PassageCard; useAsk holds the chats
+  styles/                index.css (imports every stylesheet in cascade order), tokens.css (colours, shadows,
+                         radii for both themes), base.css, controls.css; each feature keeps its own .css
+backend/app/              one folder per feature, each with its routes (routes.py) and its tables (repo.py)
+  main.py                assembles the app: logging, startup, error handling, CORS, routers; `uvicorn app.main:app`
+  state.py               the library and the pipeline, shared by the routes
+  access.py              who is asking (cookie or access token), and the lookups that keep each user to their own
+                         library: anything missing or someone else's is a 404
+  core/                  what every feature uses: ids.py (random ids), http.py (a connection per request, the
+                         same-site check, 404s), db/ (schema, migrations, Library)
+  features/
+    accounts/            sign-in, your account, access tokens, people (admins); security.py (scrypt, secrets,
+                         the sign-in throttle); cli.py: `python -m app.features.accounts.cli add|password|list`
+    projects/            projects, and deleting one with its files
+    documents/           uploads (convert.py: images become one-page PDFs), the PDF, its blocks, re-parse
+    annotations/         highlights and notes
+    search/              GET/POST /projects/{id}/search; retrieval/: chunking (blocks into paragraphs), indexing
+                         (vectors in step with blocks), ranking (cosine + BM25, fused), passages (rerank, headings)
+    ask/                 the Ask panel's chats and their saved questions
+    extract/             schemas and extractions; rules.py (allowed schemas, value places), layout.py (a
+                         document as rows of text for the extractor)
+  pipeline/              the job pipeline: __init__ (wiring, background loops), scheduler (what each PDF needs
+                         next), results (saving what the workers send), jobqueue (queue, stream and job names),
+                         status and routes (GET /health, GET /status)
+backend/tests/           pytest; Redis is fakeredis, the workers are fakes run by a real RQ worker
+mcp/
+  mcp_server.py          the MCP server: talks to the backend over HTTP, declares its own dependencies
+  Dockerfile             the `mcp` service; its tests are backend/tests/test_mcp_server.py
+worker/
+  worker/serve.py        `python -m worker.serve gpu|query|rerank`
+  worker/parse/          docling: a PDF's pages into blocks (README.md has an example)
+  worker/search/         EmbeddingGemma 2 vectors for chunks and questions; the gte reranker
+  worker/extract/        GLiNER: an extraction schema filled from a document's rows
+  worker/results.py      the results stream
+  tests/                 pytest; also checks worker and backend agree on job names and the model
+```
+
+Style: `uvx ruff check --fix && uvx ruff format` for Python (settings in `ruff.toml`), `npm run format` and
+`npm run lint` in `frontend/` (Prettier, oxlint). The UI follows [`ui_design_guide.md`](../ui_design_guide.md); Python follows
+[`code_writing_tips.md`](../code_writing_tips.md).
+
+Main API routes: `POST /auth/login`, `POST /auth/logout`, `GET /me`, `PUT /me/password`, `GET/POST /me/tokens`, `DELETE /me/tokens/{id}`, `GET/POST /users`, `PUT /users/{id}/password`, `DELETE /users/{id}` (admins), `GET/POST /projects`, `GET/POST /projects/{id}/pdfs`, `GET /projects/{id}/search?q=` (or `POST` with the question in the body), `GET /projects/{id}/sessions` (Ask chats), `GET /sessions/{id}/asks`, `PATCH/DELETE /sessions/{id}`, `POST /projects/{id}/asks` (ask and save), `POST /asks/{id}/rerun`, `GET /pdfs/{id}/blocks`, `GET /pdfs/{id}/file`, `GET/POST /pdfs/{id}/annotations`, `PATCH/DELETE /annotations/{id}`. Interactive docs are at http://localhost:8000/docs while the backend runs.
+
+Run the tests with `cd backend && uv run pytest` and `cd worker && uv run pytest` (Redis is faked; nothing needs to be running).
+
+[NOTES.md](../NOTES.md) records how things work and why, with the findings behind each decision; [IDEAS.md](../IDEAS.md) holds the roadmap. Each worker folder (`worker/worker/parse/`, `search/`, `extract/`) has a README with a real input and output.
