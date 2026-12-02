@@ -24,6 +24,21 @@ A document reader and writer that runs in the browser, with an agent. Research p
 - Answers come with clickable block citations.
 - Table content and figure images can be used as context.
 
+## Search and Ask: notes and extracted values (later)
+Ask is embedding and keyword search, so notes and extracted values should be found by it too. Discussed 2026-12-02;
+parked for later.
+- Each note, and each extracted value, becomes its own entry in the search index beside the document's chunks (not
+  text appended to a chunk: a note edit would then re-embed the passage, and a match wouldn't show why).
+- A note is indexed with the passage it marks (`note: key result | passage: "…"`); the note alone means little.
+- A value is indexed as its key and value together, with the schema (`Receipt · Tax: $2.17`), edits applied, "not
+  found" skipped, one entry per table row. The key carries the meaning; a bare number doesn't embed well.
+- Results show a tag ("Your note", "Receipt · Tax") above the passage and jump to the block; a note and its passage
+  show once, together.
+- Kept current on note save/edit/delete and extraction finish/edit/revert. Embedded on the query worker (CPU): short
+  texts, and on the GPU queue they'd wait behind parses.
+- Notes help most (your words aren't in the document). Values help most for edited values and forms whose labels sit
+  far from their values (the W-2).
+
 ## Decisions
 - Browser only for now. It may be wrapped in Tauri or Electron later.
 - Storage: SQLite plus a folder of PDFs on the backend.
