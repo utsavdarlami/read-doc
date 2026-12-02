@@ -1,0 +1,4497 @@
+{
+ "machine": {
+  "cpu": "Intel(R) Core(TM) i7-10700 CPU @ 2.90GHz",
+  "torch_threads": 8,
+  "gpu": null,
+  "torch": "2.15.0+cu132"
+ },
+ "repeats": 5,
+ "threshold": 0.5,
+ "records": [
+  {
+   "model": "fastino/gliner2.5-small-v1",
+   "device": "cpu",
+   "load_s": 4.37,
+   "sample": "brokerage-statement",
+   "words": 582,
+   "median_s": 1.854,
+   "min_s": 1.829,
+   "fields_s": 0.481,
+   "arrays_s": 1.376,
+   "array_sources": {
+    "accounts": "65:2:3"
+   },
+   "scores": [
+    {
+     "field": "customerName",
+     "expected": "John W. Doe",
+     "predicted": "John W. Doe",
+     "confidence": 1.0,
+     "source": [
+      {
+       "block": "65:1:1",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "portfolioValue",
+     "expected": "$274,222.20",
+     "predicted": "$253,221.83",
+     "confidence": 0.995,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        7,
+        3
+       ]
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "accounts[0].accountNumber",
+     "expected": "111-111111",
+     "predicted": "111-111111",
+     "confidence": 0.999,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        2,
+        2
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "accounts[0].accountType",
+     "expected": "Individual - TOD",
+     "predicted": "Individual - TOD",
+     "confidence": 0.822,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        2,
+        1
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "accounts[0].endValue",
+     "expected": "$103,351.18",
+     "predicted": "$103,351.18",
+     "confidence": 1.0,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        2,
+        4
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "accounts[1].accountNumber",
+     "expected": "222-222222",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "accounts[1].accountType",
+     "expected": "Traditional IRA",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "accounts[1].endValue",
+     "expected": "142,413.12",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "accounts[2].accountNumber",
+     "expected": "333-333333",
+     "predicted": "333-333333",
+     "confidence": 0.999,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        6,
+        2
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "accounts[2].accountType",
+     "expected": "Education Account",
+     "predicted": "Education Account",
+     "confidence": 0.606,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        6,
+        1
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "accounts[2].endValue",
+     "expected": "28,457.90",
+     "predicted": "28,457.90",
+     "confidence": 1.0,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        6,
+        4
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    }
+   ],
+   "counts": {
+    "correct": 7,
+    "partial": 0,
+    "wrong": 1,
+    "missing": 3,
+    "extra": 0
+   },
+   "result": {
+    "customerName": {
+     "text": "John W. Doe",
+     "confidence": 1.0,
+     "source": [
+      {
+       "block": "65:1:1",
+       "cell": null
+      }
+     ]
+    },
+    "portfolioValue": {
+     "text": "$253,221.83",
+     "confidence": 0.995,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        7,
+        3
+       ]
+      }
+     ]
+    },
+    "accounts": [
+     {
+      "accountNumber": {
+       "text": "111-111111",
+       "confidence": 0.999,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          2,
+          2
+         ]
+        }
+       ]
+      },
+      "accountType": {
+       "text": "Individual - TOD",
+       "confidence": 0.822,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          2,
+          1
+         ]
+        }
+       ]
+      },
+      "endValue": {
+       "text": "$103,351.18",
+       "confidence": 1.0,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          2,
+          4
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "accountNumber": {
+       "text": "333-333333",
+       "confidence": 0.999,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          6,
+          2
+         ]
+        }
+       ]
+      },
+      "accountType": {
+       "text": "Education Account",
+       "confidence": 0.606,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          6,
+          1
+         ]
+        }
+       ]
+      },
+      "endValue": {
+       "text": "28,457.90",
+       "confidence": 1.0,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          6,
+          4
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "model": "fastino/gliner2.5-small-v1",
+   "device": "cpu",
+   "load_s": 4.37,
+   "sample": "walmart-receipt",
+   "words": 70,
+   "median_s": 0.232,
+   "min_s": 0.229,
+   "fields_s": 0.062,
+   "arrays_s": 0.17,
+   "array_sources": {
+    "items": "66:1:3"
+   },
+   "scores": [
+    {
+     "field": "storeName",
+     "expected": "EXAMPLE WALMART SUPERCENTER #4729",
+     "predicted": "EWALMART SUPERCENTER",
+     "confidence": 0.804,
+     "source": [
+      {
+       "block": "66:1:2",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": false
+    },
+    {
+     "field": "storeAddress",
+     "expected": "1234 SHOPPING PLAZA DRIVE",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "storePhone",
+     "expected": "(217) 555-0199",
+     "predicted": "62704 (217) 555-0199\nST# 4729 0P# 00287 TE# 12 TR# 08473\nGV",
+     "confidence": 0.883,
+     "source": [
+      {
+       "block": "66:1:2",
+       "cell": null
+      },
+      {
+       "block": "66:1:3",
+       "cell": [
+        0,
+        1
+       ]
+      },
+      {
+       "block": "66:1:3",
+       "cell": [
+        1,
+        0
+       ]
+      }
+     ],
+     "verdict": "partial",
+     "in_text": true
+    },
+    {
+     "field": "date",
+     "expected": "10/26/2025",
+     "predicted": "10/26/2025",
+     "confidence": 0.924,
+     "source": [
+      {
+       "block": "66:1:19",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "subtotal",
+     "expected": "$16.66",
+     "predicted": "$16,66",
+     "confidence": 0.922,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        3,
+        1
+       ]
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": false
+    },
+    {
+     "field": "tax",
+     "expected": "$2.17",
+     "predicted": "$2.17",
+     "confidence": 0.517,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        4,
+        1
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "total",
+     "expected": "$18.83",
+     "predicted": "$18.83",
+     "confidence": 0.962,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        6,
+        1
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "approvalCode",
+     "expected": "746290",
+     "predicted": "#  746290\nREF #  2343453453",
+     "confidence": 0.61,
+     "source": [
+      {
+       "block": "66:1:6",
+       "cell": null
+      },
+      {
+       "block": "66:1:7",
+       "cell": null
+      },
+      {
+       "block": "66:1:8",
+       "cell": null
+      },
+      {
+       "block": "66:1:9",
+       "cell": null
+      }
+     ],
+     "verdict": "partial",
+     "in_text": true
+    },
+    {
+     "field": "transactionId",
+     "expected": "12312343EC7D3E",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "items[0].name",
+     "expected": "GV WHITE BREAD",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": false
+    },
+    {
+     "field": "items[0].price",
+     "expected": "$3.84",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "items[1].name",
+     "expected": "HDMI 3FT CABLE",
+     "predicted": "HDMI 3FT CABLE",
+     "confidence": 0.989,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        2,
+        0
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "items[1].price",
+     "expected": "$14.99",
+     "predicted": "$14,99",
+     "confidence": 0.96,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        2,
+        1
+       ]
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": false
+    },
+    {
+     "field": "items[+]",
+     "expected": null,
+     "predicted": "GV WHITE E BREAD; $3.84",
+     "confidence": 0.951,
+     "source": [],
+     "verdict": "extra",
+     "in_text": null
+    },
+    {
+     "field": "items[+]",
+     "expected": null,
+     "predicted": "TEND; $18.83",
+     "confidence": 0.629,
+     "source": [],
+     "verdict": "extra",
+     "in_text": null
+    }
+   ],
+   "counts": {
+    "correct": 4,
+    "partial": 2,
+    "wrong": 3,
+    "missing": 4,
+    "extra": 2
+   },
+   "result": {
+    "storeName": {
+     "text": "EWALMART SUPERCENTER",
+     "confidence": 0.804,
+     "source": [
+      {
+       "block": "66:1:2",
+       "cell": null
+      }
+     ]
+    },
+    "storeAddress": null,
+    "storePhone": {
+     "text": "62704 (217) 555-0199\nST# 4729 0P# 00287 TE# 12 TR# 08473\nGV",
+     "confidence": 0.883,
+     "source": [
+      {
+       "block": "66:1:2",
+       "cell": null
+      },
+      {
+       "block": "66:1:3",
+       "cell": [
+        0,
+        1
+       ]
+      },
+      {
+       "block": "66:1:3",
+       "cell": [
+        1,
+        0
+       ]
+      }
+     ]
+    },
+    "date": {
+     "text": "10/26/2025",
+     "confidence": 0.924,
+     "source": [
+      {
+       "block": "66:1:19",
+       "cell": null
+      }
+     ]
+    },
+    "subtotal": {
+     "text": "$16,66",
+     "confidence": 0.922,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        3,
+        1
+       ]
+      }
+     ]
+    },
+    "tax": {
+     "text": "$2.17",
+     "confidence": 0.517,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        4,
+        1
+       ]
+      }
+     ]
+    },
+    "total": {
+     "text": "$18.83",
+     "confidence": 0.962,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        6,
+        1
+       ]
+      }
+     ]
+    },
+    "approvalCode": {
+     "text": "#  746290\nREF #  2343453453",
+     "confidence": 0.61,
+     "source": [
+      {
+       "block": "66:1:6",
+       "cell": null
+      },
+      {
+       "block": "66:1:7",
+       "cell": null
+      },
+      {
+       "block": "66:1:8",
+       "cell": null
+      },
+      {
+       "block": "66:1:9",
+       "cell": null
+      }
+     ]
+    },
+    "transactionId": null,
+    "items": [
+     {
+      "name": {
+       "text": "GV WHITE E BREAD",
+       "confidence": 0.954,
+       "source": [
+        {
+         "block": "66:1:3",
+         "cell": [
+          1,
+          0
+         ]
+        }
+       ]
+      },
+      "price": {
+       "text": "$3.84",
+       "confidence": 0.951,
+       "source": [
+        {
+         "block": "66:1:3",
+         "cell": [
+          1,
+          1
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "name": {
+       "text": "HDMI 3FT CABLE",
+       "confidence": 0.989,
+       "source": [
+        {
+         "block": "66:1:3",
+         "cell": [
+          2,
+          0
+         ]
+        }
+       ]
+      },
+      "price": {
+       "text": "$14,99",
+       "confidence": 0.96,
+       "source": [
+        {
+         "block": "66:1:3",
+         "cell": [
+          2,
+          1
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "name": {
+       "text": "TEND",
+       "confidence": 0.629,
+       "source": [
+        {
+         "block": "66:1:3",
+         "cell": [
+          6,
+          0
+         ]
+        }
+       ]
+      },
+      "price": {
+       "text": "$18.83",
+       "confidence": 0.98,
+       "source": [
+        {
+         "block": "66:1:3",
+         "cell": [
+          6,
+          1
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "model": "fastino/gliner2.5-small-v1",
+   "device": "cpu",
+   "load_s": 4.37,
+   "sample": "w2-form",
+   "words": 582,
+   "median_s": 0.862,
+   "min_s": 0.846,
+   "fields_s": 0.862,
+   "arrays_s": 0.0,
+   "array_sources": {},
+   "scores": [
+    {
+     "field": "employeeSSN",
+     "expected": "XXX-XX-1234",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "employerEIN",
+     "expected": "XX-XXX5591",
+     "predicted": "XXXX5369\nEmployer's state ID no.16",
+     "confidence": 0.686,
+     "source": [
+      {
+       "block": "69:1:96",
+       "cell": null
+      },
+      {
+       "block": "69:1:97",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "employerName",
+     "expected": "UNIVERSITY OF PITTSBURGH",
+     "predicted": "0000005712 UUQ\nDept.  Dept.  Dept.\nCorp. CKR5",
+     "confidence": 0.892,
+     "source": [
+      {
+       "block": "69:1:15",
+       "cell": null
+      },
+      {
+       "block": "69:1:16",
+       "cell": null
+      },
+      {
+       "block": "69:1:24",
+       "cell": null
+      },
+      {
+       "block": "69:1:33",
+       "cell": null
+      },
+      {
+       "block": "69:1:17",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "employeeFirstName",
+     "expected": "ELIZABETH A",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "employeeLastName",
+     "expected": "DARLING",
+     "predicted": "e/f Employee's name",
+     "confidence": 0.612,
+     "source": [
+      {
+       "block": "69:1:63",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "wages",
+     "expected": "44629.35",
+     "predicted": "Local wages, tips, etc.",
+     "confidence": 0.785,
+     "source": [
+      {
+       "block": "69:1:101",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "federalIncomeTaxWithheld",
+     "expected": "7631.62",
+     "predicted": "employee's Federal Income Tax Return",
+     "confidence": 0.568,
+     "source": [
+      {
+       "block": "69:1:113",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "socialSecurityWages",
+     "expected": "48736.35",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "socialSecurityTaxWithheld",
+     "expected": "3021.65",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "medicareWages",
+     "expected": "48736.35",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "medicareTaxWithheld",
+     "expected": "706.68",
+     "predicted": "706.68\nd",
+     "confidence": 0.506,
+     "source": [
+      {
+       "block": "69:1:21",
+       "cell": null
+      },
+      {
+       "block": "69:1:22",
+       "cell": null
+      }
+     ],
+     "verdict": "partial",
+     "in_text": true
+    },
+    {
+     "field": "state",
+     "expected": "PA",
+     "predicted": "PITTSBURGH, PA",
+     "confidence": 0.567,
+     "source": [
+      {
+       "block": "69:1:39",
+       "cell": null
+      }
+     ],
+     "verdict": "partial",
+     "in_text": true
+    },
+    {
+     "field": "stateIncomeTax",
+     "expected": "1467.72",
+     "predicted": "State Income tax 1467.72",
+     "confidence": 0.855,
+     "source": [
+      {
+       "block": "69:1:102",
+       "cell": null
+      }
+     ],
+     "verdict": "partial",
+     "in_text": true
+    }
+   ],
+   "counts": {
+    "correct": 0,
+    "partial": 3,
+    "wrong": 5,
+    "missing": 5,
+    "extra": 0
+   },
+   "result": {
+    "employeeSSN": null,
+    "employerEIN": {
+     "text": "XXXX5369\nEmployer's state ID no.16",
+     "confidence": 0.686,
+     "source": [
+      {
+       "block": "69:1:96",
+       "cell": null
+      },
+      {
+       "block": "69:1:97",
+       "cell": null
+      }
+     ]
+    },
+    "employerName": {
+     "text": "0000005712 UUQ\nDept.  Dept.  Dept.\nCorp. CKR5",
+     "confidence": 0.892,
+     "source": [
+      {
+       "block": "69:1:15",
+       "cell": null
+      },
+      {
+       "block": "69:1:16",
+       "cell": null
+      },
+      {
+       "block": "69:1:24",
+       "cell": null
+      },
+      {
+       "block": "69:1:33",
+       "cell": null
+      },
+      {
+       "block": "69:1:17",
+       "cell": null
+      }
+     ]
+    },
+    "employeeFirstName": null,
+    "employeeLastName": {
+     "text": "e/f Employee's name",
+     "confidence": 0.612,
+     "source": [
+      {
+       "block": "69:1:63",
+       "cell": null
+      }
+     ]
+    },
+    "wages": {
+     "text": "Local wages, tips, etc.",
+     "confidence": 0.785,
+     "source": [
+      {
+       "block": "69:1:101",
+       "cell": null
+      }
+     ]
+    },
+    "federalIncomeTaxWithheld": {
+     "text": "employee's Federal Income Tax Return",
+     "confidence": 0.568,
+     "source": [
+      {
+       "block": "69:1:113",
+       "cell": null
+      }
+     ]
+    },
+    "socialSecurityWages": null,
+    "socialSecurityTaxWithheld": null,
+    "medicareWages": null,
+    "medicareTaxWithheld": {
+     "text": "706.68\nd",
+     "confidence": 0.506,
+     "source": [
+      {
+       "block": "69:1:21",
+       "cell": null
+      },
+      {
+       "block": "69:1:22",
+       "cell": null
+      }
+     ]
+    },
+    "state": {
+     "text": "PITTSBURGH, PA",
+     "confidence": 0.567,
+     "source": [
+      {
+       "block": "69:1:39",
+       "cell": null
+      }
+     ]
+    },
+    "stateIncomeTax": {
+     "text": "State Income tax 1467.72",
+     "confidence": 0.855,
+     "source": [
+      {
+       "block": "69:1:102",
+       "cell": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "model": "fastino/gliner2.5-small-v1",
+   "device": "cpu",
+   "load_s": 4.37,
+   "sample": "utility-bill",
+   "words": 730,
+   "median_s": 1.203,
+   "min_s": 1.194,
+   "fields_s": 0.659,
+   "arrays_s": 0.543,
+   "array_sources": {
+    "charges": "lines"
+   },
+   "scores": [
+    {
+     "field": "provider",
+     "expected": "Clark Regional Wastewater District",
+     "predicted": "County Auditor",
+     "confidence": 0.924,
+     "source": [
+      {
+       "block": "68:2:34",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "accountNumber",
+     "expected": "000000-000",
+     "predicted": "000000-000",
+     "confidence": 0.945,
+     "source": [
+      {
+       "block": "68:1:9",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "customerName",
+     "expected": "CUSTOMER NAME",
+     "predicted": "New Owner's Name",
+     "confidence": 0.926,
+     "source": [
+      {
+       "block": "68:2:42",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "serviceAddress",
+     "expected": "123 MAIN STREET",
+     "predicted": "PO Box 3855; Seattle, WA 98124-3855  DELINQUENT",
+     "confidence": 0.771,
+     "source": [
+      {
+       "block": "68:2:11",
+       "cell": null
+      },
+      {
+       "block": "68:2:31",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "servicePeriod",
+     "expected": "12/1/2017 To 1/31/2018",
+     "predicted": "000000-000\nSERVICE ADDRESS:\nSERVICE PERIOD:\nBILLING DATE:\n123 MAIN STREET 12/1/2017 To 1/31/2018 12/29/2017\nDUE DATE:  1/31/2018\nSEWER SERVICE  76.00\nTOTAL CURRENT CHARGES  76.00",
+     "confidence": 0.7,
+     "source": [
+      {
+       "block": "68:1:9",
+       "cell": null
+      },
+      {
+       "block": "68:1:10",
+       "cell": null
+      },
+      {
+       "block": "68:1:11",
+       "cell": null
+      },
+      {
+       "block": "68:1:12",
+       "cell": null
+      },
+      {
+       "block": "68:1:13",
+       "cell": null
+      },
+      {
+       "block": "68:1:14",
+       "cell": null
+      },
+      {
+       "block": "68:1:50",
+       "cell": null
+      },
+      {
+       "block": "68:1:16",
+       "cell": null
+      },
+      {
+       "block": "68:1:18",
+       "cell": null
+      },
+      {
+       "block": "68:1:17",
+       "cell": null
+      },
+      {
+       "block": "68:1:19",
+       "cell": null
+      }
+     ],
+     "verdict": "partial",
+     "in_text": true
+    },
+    {
+     "field": "billingDate",
+     "expected": "12/29/2017",
+     "predicted": "1/31/2018\n123 MAIN STREET 12/1/2017 To 1/31/2018",
+     "confidence": 0.997,
+     "source": [
+      {
+       "block": "68:1:41",
+       "cell": null
+      },
+      {
+       "block": "68:1:40",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "dueDate",
+     "expected": "1/31/2018",
+     "predicted": "1/31/2018",
+     "confidence": 0.994,
+     "source": [
+      {
+       "block": "68:1:50",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "previousBalance",
+     "expected": "76.00",
+     "predicted": "PREVIOUS BALANCE",
+     "confidence": 0.631,
+     "source": [
+      {
+       "block": "68:1:21",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "totalAmountDue",
+     "expected": "76.00",
+     "predicted": "76.00\n2*1**G50**0.74**1/1*********",
+     "confidence": 0.969,
+     "source": [
+      {
+       "block": "68:1:45",
+       "cell": null
+      },
+      {
+       "block": "68:1:49",
+       "cell": null
+      }
+     ],
+     "verdict": "partial",
+     "in_text": true
+    },
+    {
+     "field": "charges[0].description",
+     "expected": "SEWER SERVICE",
+     "predicted": "SEWER SERVICE",
+     "confidence": 0.867,
+     "source": [
+      {
+       "block": "68:1:16",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "charges[0].amount",
+     "expected": "76.00",
+     "predicted": "76.00",
+     "confidence": 0.976,
+     "source": [
+      {
+       "block": "68:1:18",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "charges[+]",
+     "expected": null,
+     "predicted": "SELFPAY PAYMENTS; 360-993-8800",
+     "confidence": 0.635,
+     "source": [],
+     "verdict": "extra",
+     "in_text": null
+    },
+    {
+     "field": "charges[+]",
+     "expected": null,
+     "predicted": "v2; 1015/17",
+     "confidence": 0.51,
+     "source": [],
+     "verdict": "extra",
+     "in_text": null
+    }
+   ],
+   "counts": {
+    "correct": 4,
+    "partial": 2,
+    "wrong": 5,
+    "missing": 0,
+    "extra": 2
+   },
+   "result": {
+    "provider": {
+     "text": "County Auditor",
+     "confidence": 0.924,
+     "source": [
+      {
+       "block": "68:2:34",
+       "cell": null
+      }
+     ]
+    },
+    "accountNumber": {
+     "text": "000000-000",
+     "confidence": 0.945,
+     "source": [
+      {
+       "block": "68:1:9",
+       "cell": null
+      }
+     ]
+    },
+    "customerName": {
+     "text": "New Owner's Name",
+     "confidence": 0.926,
+     "source": [
+      {
+       "block": "68:2:42",
+       "cell": null
+      }
+     ]
+    },
+    "serviceAddress": {
+     "text": "PO Box 3855; Seattle, WA 98124-3855  DELINQUENT",
+     "confidence": 0.771,
+     "source": [
+      {
+       "block": "68:2:11",
+       "cell": null
+      },
+      {
+       "block": "68:2:31",
+       "cell": null
+      }
+     ]
+    },
+    "servicePeriod": {
+     "text": "000000-000\nSERVICE ADDRESS:\nSERVICE PERIOD:\nBILLING DATE:\n123 MAIN STREET 12/1/2017 To 1/31/2018 12/29/2017\nDUE DATE:  1/31/2018\nSEWER SERVICE  76.00\nTOTAL CURRENT CHARGES  76.00",
+     "confidence": 0.7,
+     "source": [
+      {
+       "block": "68:1:9",
+       "cell": null
+      },
+      {
+       "block": "68:1:10",
+       "cell": null
+      },
+      {
+       "block": "68:1:11",
+       "cell": null
+      },
+      {
+       "block": "68:1:12",
+       "cell": null
+      },
+      {
+       "block": "68:1:13",
+       "cell": null
+      },
+      {
+       "block": "68:1:14",
+       "cell": null
+      },
+      {
+       "block": "68:1:50",
+       "cell": null
+      },
+      {
+       "block": "68:1:16",
+       "cell": null
+      },
+      {
+       "block": "68:1:18",
+       "cell": null
+      },
+      {
+       "block": "68:1:17",
+       "cell": null
+      },
+      {
+       "block": "68:1:19",
+       "cell": null
+      }
+     ]
+    },
+    "billingDate": {
+     "text": "1/31/2018\n123 MAIN STREET 12/1/2017 To 1/31/2018",
+     "confidence": 0.997,
+     "source": [
+      {
+       "block": "68:1:41",
+       "cell": null
+      },
+      {
+       "block": "68:1:40",
+       "cell": null
+      }
+     ]
+    },
+    "dueDate": {
+     "text": "1/31/2018",
+     "confidence": 0.994,
+     "source": [
+      {
+       "block": "68:1:50",
+       "cell": null
+      }
+     ]
+    },
+    "previousBalance": {
+     "text": "PREVIOUS BALANCE",
+     "confidence": 0.631,
+     "source": [
+      {
+       "block": "68:1:21",
+       "cell": null
+      }
+     ]
+    },
+    "totalAmountDue": {
+     "text": "76.00\n2*1**G50**0.74**1/1*********",
+     "confidence": 0.969,
+     "source": [
+      {
+       "block": "68:1:45",
+       "cell": null
+      },
+      {
+       "block": "68:1:49",
+       "cell": null
+      }
+     ]
+    },
+    "charges": [
+     {
+      "description": {
+       "text": "SEWER SERVICE",
+       "confidence": 0.867,
+       "source": [
+        {
+         "block": "68:1:16",
+         "cell": null
+        }
+       ]
+      },
+      "amount": {
+       "text": "76.00",
+       "confidence": 0.976,
+       "source": [
+        {
+         "block": "68:1:18",
+         "cell": null
+        }
+       ]
+      }
+     },
+     {
+      "description": {
+       "text": "SELFPAY PAYMENTS",
+       "confidence": 0.635,
+       "source": [
+        {
+         "block": "68:2:2",
+         "cell": null
+        }
+       ]
+      },
+      "amount": {
+       "text": "360-993-8800",
+       "confidence": 0.965,
+       "source": [
+        {
+         "block": "68:2:3",
+         "cell": null
+        }
+       ]
+      }
+     },
+     {
+      "description": {
+       "text": "v2",
+       "confidence": 0.51,
+       "source": [
+        {
+         "block": "68:2:21",
+         "cell": null
+        }
+       ]
+      },
+      "amount": {
+       "text": "1015/17",
+       "confidence": 0.846,
+       "source": [
+        {
+         "block": "68:2:21",
+         "cell": null
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "model": "fastino/gliner2.5-base-v1",
+   "device": "cpu",
+   "load_s": 3.36,
+   "sample": "brokerage-statement",
+   "words": 582,
+   "median_s": 5.237,
+   "min_s": 5.176,
+   "fields_s": 1.242,
+   "arrays_s": 3.993,
+   "array_sources": {
+    "accounts": "65:2:3"
+   },
+   "scores": [
+    {
+     "field": "customerName",
+     "expected": "John W. Doe",
+     "predicted": "John W. Doe",
+     "confidence": 1.0,
+     "source": [
+      {
+       "block": "65:1:1",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "portfolioValue",
+     "expected": "$274,222.20",
+     "predicted": "$274,222.20",
+     "confidence": 0.996,
+     "source": [
+      {
+       "block": "65:1:11",
+       "cell": [
+        6,
+        1
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "accounts[0].accountNumber",
+     "expected": "111-111111",
+     "predicted": "111-111111",
+     "confidence": 0.998,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        2,
+        2
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "accounts[0].accountType",
+     "expected": "Individual - TOD",
+     "predicted": "Individual - TOD",
+     "confidence": 0.942,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        2,
+        1
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "accounts[0].endValue",
+     "expected": "$103,351.18",
+     "predicted": "$103,351.18",
+     "confidence": 0.986,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        2,
+        4
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "accounts[1].accountNumber",
+     "expected": "222-222222",
+     "predicted": "222-222222",
+     "confidence": 0.997,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        4,
+        2
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "accounts[1].accountType",
+     "expected": "Traditional IRA",
+     "predicted": "Traditional IRA",
+     "confidence": 0.97,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        4,
+        1
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "accounts[1].endValue",
+     "expected": "142,413.12",
+     "predicted": "142,413.12",
+     "confidence": 0.985,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        4,
+        4
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "accounts[2].accountNumber",
+     "expected": "333-333333",
+     "predicted": "333-333333",
+     "confidence": 0.996,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        6,
+        2
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "accounts[2].accountType",
+     "expected": "Education Account",
+     "predicted": "Education Account",
+     "confidence": 0.894,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        6,
+        1
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "accounts[2].endValue",
+     "expected": "28,457.90",
+     "predicted": "28,457.90",
+     "confidence": 0.986,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        6,
+        4
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    }
+   ],
+   "counts": {
+    "correct": 11,
+    "partial": 0,
+    "wrong": 0,
+    "missing": 0,
+    "extra": 0
+   },
+   "result": {
+    "customerName": {
+     "text": "John W. Doe",
+     "confidence": 1.0,
+     "source": [
+      {
+       "block": "65:1:1",
+       "cell": null
+      }
+     ]
+    },
+    "portfolioValue": {
+     "text": "$274,222.20",
+     "confidence": 0.996,
+     "source": [
+      {
+       "block": "65:1:11",
+       "cell": [
+        6,
+        1
+       ]
+      }
+     ]
+    },
+    "accounts": [
+     {
+      "accountNumber": {
+       "text": "111-111111",
+       "confidence": 0.998,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          2,
+          2
+         ]
+        }
+       ]
+      },
+      "accountType": {
+       "text": "Individual - TOD",
+       "confidence": 0.942,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          2,
+          1
+         ]
+        }
+       ]
+      },
+      "endValue": {
+       "text": "$103,351.18",
+       "confidence": 0.986,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          2,
+          4
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "accountNumber": {
+       "text": "222-222222",
+       "confidence": 0.997,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          4,
+          2
+         ]
+        }
+       ]
+      },
+      "accountType": {
+       "text": "Traditional IRA",
+       "confidence": 0.97,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          4,
+          1
+         ]
+        }
+       ]
+      },
+      "endValue": {
+       "text": "142,413.12",
+       "confidence": 0.985,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          4,
+          4
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "accountNumber": {
+       "text": "333-333333",
+       "confidence": 0.996,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          6,
+          2
+         ]
+        }
+       ]
+      },
+      "accountType": {
+       "text": "Education Account",
+       "confidence": 0.894,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          6,
+          1
+         ]
+        }
+       ]
+      },
+      "endValue": {
+       "text": "28,457.90",
+       "confidence": 0.986,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          6,
+          4
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "model": "fastino/gliner2.5-base-v1",
+   "device": "cpu",
+   "load_s": 3.36,
+   "sample": "walmart-receipt",
+   "words": 70,
+   "median_s": 0.584,
+   "min_s": 0.582,
+   "fields_s": 0.157,
+   "arrays_s": 0.427,
+   "array_sources": {
+    "items": "66:1:3"
+   },
+   "scores": [
+    {
+     "field": "storeName",
+     "expected": "EXAMPLE WALMART SUPERCENTER #4729",
+     "predicted": "EWALMART",
+     "confidence": 0.886,
+     "source": [
+      {
+       "block": "66:1:2",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": false
+    },
+    {
+     "field": "storeAddress",
+     "expected": "1234 SHOPPING PLAZA DRIVE",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "storePhone",
+     "expected": "(217) 555-0199",
+     "predicted": "(217) 555-0199",
+     "confidence": 0.988,
+     "source": [
+      {
+       "block": "66:1:2",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "date",
+     "expected": "10/26/2025",
+     "predicted": "10/26/2025",
+     "confidence": 0.998,
+     "source": [
+      {
+       "block": "66:1:19",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "subtotal",
+     "expected": "$16.66",
+     "predicted": "$16,66",
+     "confidence": 0.999,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        3,
+        1
+       ]
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": false
+    },
+    {
+     "field": "tax",
+     "expected": "$2.17",
+     "predicted": "$2.17",
+     "confidence": 0.994,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        4,
+        1
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "total",
+     "expected": "$18.83",
+     "predicted": "$18.83",
+     "confidence": 0.991,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        5,
+        1
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "approvalCode",
+     "expected": "746290",
+     "predicted": "746290",
+     "confidence": 0.989,
+     "source": [
+      {
+       "block": "66:1:7",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "transactionId",
+     "expected": "12312343EC7D3E",
+     "predicted": "12312343EC7D3E",
+     "confidence": 0.942,
+     "source": [
+      {
+       "block": "66:1:12",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "items[0].name",
+     "expected": "GV WHITE BREAD",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": false
+    },
+    {
+     "field": "items[0].price",
+     "expected": "$3.84",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "items[1].name",
+     "expected": "HDMI 3FT CABLE",
+     "predicted": "HDMI 3FT CABLE",
+     "confidence": 0.99,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        2,
+        0
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "items[1].price",
+     "expected": "$14.99",
+     "predicted": "$14,99",
+     "confidence": 0.985,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        2,
+        1
+       ]
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": false
+    },
+    {
+     "field": "items[+]",
+     "expected": null,
+     "predicted": "GV WHITE E BREAD; $3.84",
+     "confidence": 0.973,
+     "source": [],
+     "verdict": "extra",
+     "in_text": null
+    }
+   ],
+   "counts": {
+    "correct": 7,
+    "partial": 0,
+    "wrong": 3,
+    "missing": 3,
+    "extra": 1
+   },
+   "result": {
+    "storeName": {
+     "text": "EWALMART",
+     "confidence": 0.886,
+     "source": [
+      {
+       "block": "66:1:2",
+       "cell": null
+      }
+     ]
+    },
+    "storeAddress": null,
+    "storePhone": {
+     "text": "(217) 555-0199",
+     "confidence": 0.988,
+     "source": [
+      {
+       "block": "66:1:2",
+       "cell": null
+      }
+     ]
+    },
+    "date": {
+     "text": "10/26/2025",
+     "confidence": 0.998,
+     "source": [
+      {
+       "block": "66:1:19",
+       "cell": null
+      }
+     ]
+    },
+    "subtotal": {
+     "text": "$16,66",
+     "confidence": 0.999,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        3,
+        1
+       ]
+      }
+     ]
+    },
+    "tax": {
+     "text": "$2.17",
+     "confidence": 0.994,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        4,
+        1
+       ]
+      }
+     ]
+    },
+    "total": {
+     "text": "$18.83",
+     "confidence": 0.991,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        5,
+        1
+       ]
+      }
+     ]
+    },
+    "approvalCode": {
+     "text": "746290",
+     "confidence": 0.989,
+     "source": [
+      {
+       "block": "66:1:7",
+       "cell": null
+      }
+     ]
+    },
+    "transactionId": {
+     "text": "12312343EC7D3E",
+     "confidence": 0.942,
+     "source": [
+      {
+       "block": "66:1:12",
+       "cell": null
+      }
+     ]
+    },
+    "items": [
+     {
+      "name": {
+       "text": "GV WHITE E BREAD",
+       "confidence": 0.99,
+       "source": [
+        {
+         "block": "66:1:3",
+         "cell": [
+          1,
+          0
+         ]
+        }
+       ]
+      },
+      "price": {
+       "text": "$3.84",
+       "confidence": 0.973,
+       "source": [
+        {
+         "block": "66:1:3",
+         "cell": [
+          1,
+          1
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "name": {
+       "text": "HDMI 3FT CABLE",
+       "confidence": 0.99,
+       "source": [
+        {
+         "block": "66:1:3",
+         "cell": [
+          2,
+          0
+         ]
+        }
+       ]
+      },
+      "price": {
+       "text": "$14,99",
+       "confidence": 0.985,
+       "source": [
+        {
+         "block": "66:1:3",
+         "cell": [
+          2,
+          1
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "model": "fastino/gliner2.5-base-v1",
+   "device": "cpu",
+   "load_s": 3.36,
+   "sample": "w2-form",
+   "words": 582,
+   "median_s": 2.088,
+   "min_s": 2.08,
+   "fields_s": 2.088,
+   "arrays_s": 0.0,
+   "array_sources": {},
+   "scores": [
+    {
+     "field": "employeeSSN",
+     "expected": "XXX-XX-1234",
+     "predicted": "XXX-XX-1234",
+     "confidence": 0.96,
+     "source": [
+      {
+       "block": "69:1:41",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "employerEIN",
+     "expected": "XX-XXX5591",
+     "predicted": "XX-XXX5591",
+     "confidence": 0.975,
+     "source": [
+      {
+       "block": "69:1:40",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "employerName",
+     "expected": "UNIVERSITY OF PITTSBURGH",
+     "predicted": "UNIVERSITY OF PITTSBURGH",
+     "confidence": 0.833,
+     "source": [
+      {
+       "block": "69:1:38",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "employeeFirstName",
+     "expected": "ELIZABETH A",
+     "predicted": "ELIZABETH",
+     "confidence": 0.937,
+     "source": [
+      {
+       "block": "69:1:84",
+       "cell": null
+      }
+     ],
+     "verdict": "partial",
+     "in_text": true
+    },
+    {
+     "field": "employeeLastName",
+     "expected": "DARLING",
+     "predicted": "PITTSBURGH",
+     "confidence": 0.866,
+     "source": [
+      {
+       "block": "69:1:84",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "wages",
+     "expected": "44629.35",
+     "predicted": "44629.35",
+     "confidence": 0.998,
+     "source": [
+      {
+       "block": "69:1:0",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "federalIncomeTaxWithheld",
+     "expected": "7631.62",
+     "predicted": "7631.62",
+     "confidence": 0.999,
+     "source": [
+      {
+       "block": "69:1:1",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "socialSecurityWages",
+     "expected": "48736.35",
+     "predicted": "48736.35",
+     "confidence": 0.998,
+     "source": [
+      {
+       "block": "69:1:2",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "socialSecurityTaxWithheld",
+     "expected": "3021.65",
+     "predicted": "3021.65",
+     "confidence": 0.967,
+     "source": [
+      {
+       "block": "69:1:8",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "medicareWages",
+     "expected": "48736.35",
+     "predicted": "48736.35",
+     "confidence": 0.997,
+     "source": [
+      {
+       "block": "69:1:13",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "medicareTaxWithheld",
+     "expected": "706.68",
+     "predicted": "706.68\np",
+     "confidence": 0.873,
+     "source": [
+      {
+       "block": "69:1:30",
+       "cell": null
+      },
+      {
+       "block": "69:1:31",
+       "cell": null
+      }
+     ],
+     "verdict": "partial",
+     "in_text": true
+    },
+    {
+     "field": "state",
+     "expected": "PA",
+     "predicted": "PA",
+     "confidence": 0.977,
+     "source": [
+      {
+       "block": "69:1:37",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "stateIncomeTax",
+     "expected": "1467.72",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    }
+   ],
+   "counts": {
+    "correct": 9,
+    "partial": 2,
+    "wrong": 1,
+    "missing": 1,
+    "extra": 0
+   },
+   "result": {
+    "employeeSSN": {
+     "text": "XXX-XX-1234",
+     "confidence": 0.96,
+     "source": [
+      {
+       "block": "69:1:41",
+       "cell": null
+      }
+     ]
+    },
+    "employerEIN": {
+     "text": "XX-XXX5591",
+     "confidence": 0.975,
+     "source": [
+      {
+       "block": "69:1:40",
+       "cell": null
+      }
+     ]
+    },
+    "employerName": {
+     "text": "UNIVERSITY OF PITTSBURGH",
+     "confidence": 0.833,
+     "source": [
+      {
+       "block": "69:1:38",
+       "cell": null
+      }
+     ]
+    },
+    "employeeFirstName": {
+     "text": "ELIZABETH",
+     "confidence": 0.937,
+     "source": [
+      {
+       "block": "69:1:84",
+       "cell": null
+      }
+     ]
+    },
+    "employeeLastName": {
+     "text": "PITTSBURGH",
+     "confidence": 0.866,
+     "source": [
+      {
+       "block": "69:1:84",
+       "cell": null
+      }
+     ]
+    },
+    "wages": {
+     "text": "44629.35",
+     "confidence": 0.998,
+     "source": [
+      {
+       "block": "69:1:0",
+       "cell": null
+      }
+     ]
+    },
+    "federalIncomeTaxWithheld": {
+     "text": "7631.62",
+     "confidence": 0.999,
+     "source": [
+      {
+       "block": "69:1:1",
+       "cell": null
+      }
+     ]
+    },
+    "socialSecurityWages": {
+     "text": "48736.35",
+     "confidence": 0.998,
+     "source": [
+      {
+       "block": "69:1:2",
+       "cell": null
+      }
+     ]
+    },
+    "socialSecurityTaxWithheld": {
+     "text": "3021.65",
+     "confidence": 0.967,
+     "source": [
+      {
+       "block": "69:1:8",
+       "cell": null
+      }
+     ]
+    },
+    "medicareWages": {
+     "text": "48736.35",
+     "confidence": 0.997,
+     "source": [
+      {
+       "block": "69:1:13",
+       "cell": null
+      }
+     ]
+    },
+    "medicareTaxWithheld": {
+     "text": "706.68\np",
+     "confidence": 0.873,
+     "source": [
+      {
+       "block": "69:1:30",
+       "cell": null
+      },
+      {
+       "block": "69:1:31",
+       "cell": null
+      }
+     ]
+    },
+    "state": {
+     "text": "PA",
+     "confidence": 0.977,
+     "source": [
+      {
+       "block": "69:1:37",
+       "cell": null
+      }
+     ]
+    },
+    "stateIncomeTax": null
+   }
+  },
+  {
+   "model": "fastino/gliner2.5-base-v1",
+   "device": "cpu",
+   "load_s": 3.36,
+   "sample": "utility-bill",
+   "words": 730,
+   "median_s": 3.142,
+   "min_s": 3.101,
+   "fields_s": 1.717,
+   "arrays_s": 1.425,
+   "array_sources": {
+    "charges": "lines"
+   },
+   "scores": [
+    {
+     "field": "provider",
+     "expected": "Clark Regional Wastewater District",
+     "predicted": "CRWWD",
+     "confidence": 0.999,
+     "source": [
+      {
+       "block": "68:1:47",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "accountNumber",
+     "expected": "000000-000",
+     "predicted": "360-750-5876",
+     "confidence": 0.998,
+     "source": [
+      {
+       "block": "68:2:17",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "customerName",
+     "expected": "CUSTOMER NAME",
+     "predicted": "123 MAIN STREET VANCOUVER, WA 98661",
+     "confidence": 0.984,
+     "source": [
+      {
+       "block": "68:1:2",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "serviceAddress",
+     "expected": "123 MAIN STREET",
+     "predicted": "8000 NE 52º Court; Vancouver, WA 98665",
+     "confidence": 0.846,
+     "source": [
+      {
+       "block": "68:2:13",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "servicePeriod",
+     "expected": "12/1/2017 To 1/31/2018",
+     "predicted": "24/7",
+     "confidence": 0.919,
+     "source": [
+      {
+       "block": "68:2:13",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "billingDate",
+     "expected": "12/29/2017",
+     "predicted": "123 MAIN STREET 12/1/2017 To 1/31/2018",
+     "confidence": 0.915,
+     "source": [
+      {
+       "block": "68:1:40",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "dueDate",
+     "expected": "1/31/2018",
+     "predicted": "1/31/2018",
+     "confidence": 1.0,
+     "source": [
+      {
+       "block": "68:1:50",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "previousBalance",
+     "expected": "76.00",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "totalAmountDue",
+     "expected": "76.00",
+     "predicted": "76.00",
+     "confidence": 0.93,
+     "source": [
+      {
+       "block": "68:1:30",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "charges[0].description",
+     "expected": "SEWER SERVICE",
+     "predicted": "SEWER SERVICE",
+     "confidence": 0.987,
+     "source": [
+      {
+       "block": "68:1:16",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "charges[0].amount",
+     "expected": "76.00",
+     "predicted": "76.00",
+     "confidence": 0.965,
+     "source": [
+      {
+       "block": "68:1:18",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "charges[+]",
+     "expected": null,
+     "predicted": "TOTAL AMOUNT; 76.00",
+     "confidence": 0.822,
+     "source": [],
+     "verdict": "extra",
+     "in_text": null
+    },
+    {
+     "field": "charges[+]",
+     "expected": null,
+     "predicted": "TOTAL AMOUNT; 76.00",
+     "confidence": 0.868,
+     "source": [],
+     "verdict": "extra",
+     "in_text": null
+    },
+    {
+     "field": "charges[+]",
+     "expected": null,
+     "predicted": "SELFPAY PAYMENTS; 360-993-8800",
+     "confidence": 0.763,
+     "source": [],
+     "verdict": "extra",
+     "in_text": null
+    },
+    {
+     "field": "charges[+]",
+     "expected": null,
+     "predicted": "24 HOUR EMERGENCY; 360-750-5876",
+     "confidence": 0.906,
+     "source": [],
+     "verdict": "extra",
+     "in_text": null
+    },
+    {
+     "field": "charges[+]",
+     "expected": null,
+     "predicted": "DELINQUENT BILLINGS; 98124-3855",
+     "confidence": 0.945,
+     "source": [],
+     "verdict": "extra",
+     "in_text": null
+    },
+    {
+     "field": "charges[+]",
+     "expected": null,
+     "predicted": "In person; 8000 NE 52º Court",
+     "confidence": 0.657,
+     "source": [],
+     "verdict": "extra",
+     "in_text": null
+    },
+    {
+     "field": "charges[+]",
+     "expected": null,
+     "predicted": "electronic check payments; 360-993-8800",
+     "confidence": 0.82,
+     "source": [],
+     "verdict": "extra",
+     "in_text": null
+    },
+    {
+     "field": "charges[+]",
+     "expected": null,
+     "predicted": "v2; 1015/17",
+     "confidence": 0.837,
+     "source": [],
+     "verdict": "extra",
+     "in_text": null
+    }
+   ],
+   "counts": {
+    "correct": 4,
+    "partial": 0,
+    "wrong": 6,
+    "missing": 1,
+    "extra": 8
+   },
+   "result": {
+    "provider": {
+     "text": "CRWWD",
+     "confidence": 0.999,
+     "source": [
+      {
+       "block": "68:1:47",
+       "cell": null
+      }
+     ]
+    },
+    "accountNumber": {
+     "text": "360-750-5876",
+     "confidence": 0.998,
+     "source": [
+      {
+       "block": "68:2:17",
+       "cell": null
+      }
+     ]
+    },
+    "customerName": {
+     "text": "123 MAIN STREET VANCOUVER, WA 98661",
+     "confidence": 0.984,
+     "source": [
+      {
+       "block": "68:1:2",
+       "cell": null
+      }
+     ]
+    },
+    "serviceAddress": {
+     "text": "8000 NE 52º Court; Vancouver, WA 98665",
+     "confidence": 0.846,
+     "source": [
+      {
+       "block": "68:2:13",
+       "cell": null
+      }
+     ]
+    },
+    "servicePeriod": {
+     "text": "24/7",
+     "confidence": 0.919,
+     "source": [
+      {
+       "block": "68:2:13",
+       "cell": null
+      }
+     ]
+    },
+    "billingDate": {
+     "text": "123 MAIN STREET 12/1/2017 To 1/31/2018",
+     "confidence": 0.915,
+     "source": [
+      {
+       "block": "68:1:40",
+       "cell": null
+      }
+     ]
+    },
+    "dueDate": {
+     "text": "1/31/2018",
+     "confidence": 1.0,
+     "source": [
+      {
+       "block": "68:1:50",
+       "cell": null
+      }
+     ]
+    },
+    "previousBalance": null,
+    "totalAmountDue": {
+     "text": "76.00",
+     "confidence": 0.93,
+     "source": [
+      {
+       "block": "68:1:30",
+       "cell": null
+      }
+     ]
+    },
+    "charges": [
+     {
+      "description": {
+       "text": "SEWER SERVICE",
+       "confidence": 0.987,
+       "source": [
+        {
+         "block": "68:1:16",
+         "cell": null
+        }
+       ]
+      },
+      "amount": {
+       "text": "76.00",
+       "confidence": 0.965,
+       "source": [
+        {
+         "block": "68:1:18",
+         "cell": null
+        }
+       ]
+      }
+     },
+     {
+      "description": {
+       "text": "TOTAL AMOUNT",
+       "confidence": 0.822,
+       "source": [
+        {
+         "block": "68:1:29",
+         "cell": null
+        }
+       ]
+      },
+      "amount": {
+       "text": "76.00",
+       "confidence": 0.998,
+       "source": [
+        {
+         "block": "68:1:30",
+         "cell": null
+        }
+       ]
+      }
+     },
+     {
+      "description": {
+       "text": "TOTAL AMOUNT",
+       "confidence": 0.868,
+       "source": [
+        {
+         "block": "68:1:44",
+         "cell": null
+        }
+       ]
+      },
+      "amount": {
+       "text": "76.00",
+       "confidence": 0.995,
+       "source": [
+        {
+         "block": "68:1:45",
+         "cell": null
+        }
+       ]
+      }
+     },
+     {
+      "description": {
+       "text": "SELFPAY PAYMENTS",
+       "confidence": 0.763,
+       "source": [
+        {
+         "block": "68:2:2",
+         "cell": null
+        }
+       ]
+      },
+      "amount": {
+       "text": "360-993-8800",
+       "confidence": 0.994,
+       "source": [
+        {
+         "block": "68:2:3",
+         "cell": null
+        }
+       ]
+      }
+     },
+     {
+      "description": {
+       "text": "24 HOUR EMERGENCY",
+       "confidence": 0.969,
+       "source": [
+        {
+         "block": "68:2:4",
+         "cell": null
+        }
+       ]
+      },
+      "amount": {
+       "text": "360-750-5876",
+       "confidence": 0.906,
+       "source": [
+        {
+         "block": "68:2:5",
+         "cell": null
+        }
+       ]
+      }
+     },
+     {
+      "description": {
+       "text": "DELINQUENT BILLINGS",
+       "confidence": 0.988,
+       "source": [
+        {
+         "block": "68:2:31",
+         "cell": null
+        }
+       ]
+      },
+      "amount": {
+       "text": "98124-3855",
+       "confidence": 0.945,
+       "source": [
+        {
+         "block": "68:2:11",
+         "cell": null
+        }
+       ]
+      }
+     },
+     {
+      "description": {
+       "text": "In person",
+       "confidence": 0.657,
+       "source": [
+        {
+         "block": "68:2:13",
+         "cell": null
+        }
+       ]
+      },
+      "amount": {
+       "text": "8000 NE 52º Court",
+       "confidence": 0.76,
+       "source": [
+        {
+         "block": "68:2:13",
+         "cell": null
+        }
+       ]
+      }
+     },
+     {
+      "description": {
+       "text": "electronic check payments",
+       "confidence": 0.912,
+       "source": [
+        {
+         "block": "68:2:15",
+         "cell": null
+        }
+       ]
+      },
+      "amount": {
+       "text": "360-993-8800",
+       "confidence": 0.82,
+       "source": [
+        {
+         "block": "68:2:15",
+         "cell": null
+        }
+       ]
+      }
+     },
+     {
+      "description": {
+       "text": "v2",
+       "confidence": 0.837,
+       "source": [
+        {
+         "block": "68:2:21",
+         "cell": null
+        }
+       ]
+      },
+      "amount": {
+       "text": "1015/17",
+       "confidence": 0.922,
+       "source": [
+        {
+         "block": "68:2:21",
+         "cell": null
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "model": "fastino/gliner2.5-multi-v1",
+   "device": "cpu",
+   "load_s": 7.04,
+   "sample": "brokerage-statement",
+   "words": 582,
+   "median_s": 6.836,
+   "min_s": 6.811,
+   "fields_s": 1.863,
+   "arrays_s": 4.974,
+   "array_sources": {
+    "accounts": "65:2:3"
+   },
+   "scores": [
+    {
+     "field": "customerName",
+     "expected": "John W. Doe",
+     "predicted": "John W. Doe",
+     "confidence": 1.0,
+     "source": [
+      {
+       "block": "65:1:1",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "portfolioValue",
+     "expected": "$274,222.20",
+     "predicted": "$274,222.20",
+     "confidence": 0.996,
+     "source": [
+      {
+       "block": "65:1:9",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "accounts[0].accountNumber",
+     "expected": "111-111111",
+     "predicted": "111-111111",
+     "confidence": 0.998,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        2,
+        2
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "accounts[0].accountType",
+     "expected": "Individual - TOD",
+     "predicted": "John W. Doe - Individual - TOD",
+     "confidence": 0.981,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        2,
+        1
+       ]
+      }
+     ],
+     "verdict": "partial",
+     "in_text": true
+    },
+    {
+     "field": "accounts[0].endValue",
+     "expected": "$103,351.18",
+     "predicted": "$103,351.18",
+     "confidence": 0.982,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        2,
+        4
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "accounts[1].accountNumber",
+     "expected": "222-222222",
+     "predicted": "222-222222",
+     "confidence": 0.995,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        4,
+        2
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "accounts[1].accountType",
+     "expected": "Traditional IRA",
+     "predicted": "John W. Doe - Traditional IRA",
+     "confidence": 0.977,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        4,
+        1
+       ]
+      }
+     ],
+     "verdict": "partial",
+     "in_text": true
+    },
+    {
+     "field": "accounts[1].endValue",
+     "expected": "142,413.12",
+     "predicted": "142,413.12",
+     "confidence": 0.998,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        4,
+        4
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "accounts[2].accountNumber",
+     "expected": "333-333333",
+     "predicted": "333-333333",
+     "confidence": 0.997,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        6,
+        2
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "accounts[2].accountType",
+     "expected": "Education Account",
+     "predicted": "John W. Doe - Education Account",
+     "confidence": 0.986,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        6,
+        1
+       ]
+      }
+     ],
+     "verdict": "partial",
+     "in_text": true
+    },
+    {
+     "field": "accounts[2].endValue",
+     "expected": "28,457.90",
+     "predicted": "28,457.90",
+     "confidence": 0.999,
+     "source": [
+      {
+       "block": "65:2:3",
+       "cell": [
+        6,
+        4
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    }
+   ],
+   "counts": {
+    "correct": 8,
+    "partial": 3,
+    "wrong": 0,
+    "missing": 0,
+    "extra": 0
+   },
+   "result": {
+    "customerName": {
+     "text": "John W. Doe",
+     "confidence": 1.0,
+     "source": [
+      {
+       "block": "65:1:1",
+       "cell": null
+      }
+     ]
+    },
+    "portfolioValue": {
+     "text": "$274,222.20",
+     "confidence": 0.996,
+     "source": [
+      {
+       "block": "65:1:9",
+       "cell": null
+      }
+     ]
+    },
+    "accounts": [
+     {
+      "accountNumber": {
+       "text": "111-111111",
+       "confidence": 0.998,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          2,
+          2
+         ]
+        }
+       ]
+      },
+      "accountType": {
+       "text": "John W. Doe - Individual - TOD",
+       "confidence": 0.981,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          2,
+          1
+         ]
+        }
+       ]
+      },
+      "endValue": {
+       "text": "$103,351.18",
+       "confidence": 0.982,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          2,
+          4
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "accountNumber": {
+       "text": "222-222222",
+       "confidence": 0.995,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          4,
+          2
+         ]
+        }
+       ]
+      },
+      "accountType": {
+       "text": "John W. Doe - Traditional IRA",
+       "confidence": 0.977,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          4,
+          1
+         ]
+        }
+       ]
+      },
+      "endValue": {
+       "text": "142,413.12",
+       "confidence": 0.998,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          4,
+          4
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "accountNumber": {
+       "text": "333-333333",
+       "confidence": 0.997,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          6,
+          2
+         ]
+        }
+       ]
+      },
+      "accountType": {
+       "text": "John W. Doe - Education Account",
+       "confidence": 0.986,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          6,
+          1
+         ]
+        }
+       ]
+      },
+      "endValue": {
+       "text": "28,457.90",
+       "confidence": 0.999,
+       "source": [
+        {
+         "block": "65:2:3",
+         "cell": [
+          6,
+          4
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "model": "fastino/gliner2.5-multi-v1",
+   "device": "cpu",
+   "load_s": 7.04,
+   "sample": "walmart-receipt",
+   "words": 70,
+   "median_s": 0.66,
+   "min_s": 0.657,
+   "fields_s": 0.188,
+   "arrays_s": 0.472,
+   "array_sources": {
+    "items": "66:1:3"
+   },
+   "scores": [
+    {
+     "field": "storeName",
+     "expected": "EXAMPLE WALMART SUPERCENTER #4729",
+     "predicted": "EWALMART SUPERCENTER",
+     "confidence": 0.772,
+     "source": [
+      {
+       "block": "66:1:2",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": false
+    },
+    {
+     "field": "storeAddress",
+     "expected": "1234 SHOPPING PLAZA DRIVE",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "storePhone",
+     "expected": "(217) 555-0199",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "date",
+     "expected": "10/26/2025",
+     "predicted": "10/26/2025",
+     "confidence": 0.99,
+     "source": [
+      {
+       "block": "66:1:19",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "subtotal",
+     "expected": "$16.66",
+     "predicted": "$16,66",
+     "confidence": 0.994,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        3,
+        1
+       ]
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": false
+    },
+    {
+     "field": "tax",
+     "expected": "$2.17",
+     "predicted": "$2.17",
+     "confidence": 0.977,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        4,
+        1
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "total",
+     "expected": "$18.83",
+     "predicted": "$18.83",
+     "confidence": 0.986,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        6,
+        1
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "approvalCode",
+     "expected": "746290",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "transactionId",
+     "expected": "12312343EC7D3E",
+     "predicted": "$18.83\nACCOUNT #  **** **** **** 1234\nAPPROVAL #  746290",
+     "confidence": 0.758,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        6,
+        1
+       ]
+      },
+      {
+       "block": "66:1:4",
+       "cell": null
+      },
+      {
+       "block": "66:1:5",
+       "cell": null
+      },
+      {
+       "block": "66:1:6",
+       "cell": null
+      },
+      {
+       "block": "66:1:7",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "items[0].name",
+     "expected": "GV WHITE BREAD",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": false
+    },
+    {
+     "field": "items[0].price",
+     "expected": "$3.84",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "items[1].name",
+     "expected": "HDMI 3FT CABLE",
+     "predicted": "HDMI 3FT CABLE",
+     "confidence": 0.996,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        2,
+        0
+       ]
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "items[1].price",
+     "expected": "$14.99",
+     "predicted": "$14,99",
+     "confidence": 0.987,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        2,
+        1
+       ]
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": false
+    },
+    {
+     "field": "items[+]",
+     "expected": null,
+     "predicted": "GV WHITE E BREAD; $3.84",
+     "confidence": 0.989,
+     "source": [],
+     "verdict": "extra",
+     "in_text": null
+    }
+   ],
+   "counts": {
+    "correct": 4,
+    "partial": 0,
+    "wrong": 4,
+    "missing": 5,
+    "extra": 1
+   },
+   "result": {
+    "storeName": {
+     "text": "EWALMART SUPERCENTER",
+     "confidence": 0.772,
+     "source": [
+      {
+       "block": "66:1:2",
+       "cell": null
+      }
+     ]
+    },
+    "storeAddress": null,
+    "storePhone": null,
+    "date": {
+     "text": "10/26/2025",
+     "confidence": 0.99,
+     "source": [
+      {
+       "block": "66:1:19",
+       "cell": null
+      }
+     ]
+    },
+    "subtotal": {
+     "text": "$16,66",
+     "confidence": 0.994,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        3,
+        1
+       ]
+      }
+     ]
+    },
+    "tax": {
+     "text": "$2.17",
+     "confidence": 0.977,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        4,
+        1
+       ]
+      }
+     ]
+    },
+    "total": {
+     "text": "$18.83",
+     "confidence": 0.986,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        6,
+        1
+       ]
+      }
+     ]
+    },
+    "approvalCode": null,
+    "transactionId": {
+     "text": "$18.83\nACCOUNT #  **** **** **** 1234\nAPPROVAL #  746290",
+     "confidence": 0.758,
+     "source": [
+      {
+       "block": "66:1:3",
+       "cell": [
+        6,
+        1
+       ]
+      },
+      {
+       "block": "66:1:4",
+       "cell": null
+      },
+      {
+       "block": "66:1:5",
+       "cell": null
+      },
+      {
+       "block": "66:1:6",
+       "cell": null
+      },
+      {
+       "block": "66:1:7",
+       "cell": null
+      }
+     ]
+    },
+    "items": [
+     {
+      "name": {
+       "text": "GV WHITE E BREAD",
+       "confidence": 0.997,
+       "source": [
+        {
+         "block": "66:1:3",
+         "cell": [
+          1,
+          0
+         ]
+        }
+       ]
+      },
+      "price": {
+       "text": "$3.84",
+       "confidence": 0.989,
+       "source": [
+        {
+         "block": "66:1:3",
+         "cell": [
+          1,
+          1
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "name": {
+       "text": "HDMI 3FT CABLE",
+       "confidence": 0.996,
+       "source": [
+        {
+         "block": "66:1:3",
+         "cell": [
+          2,
+          0
+         ]
+        }
+       ]
+      },
+      "price": {
+       "text": "$14,99",
+       "confidence": 0.987,
+       "source": [
+        {
+         "block": "66:1:3",
+         "cell": [
+          2,
+          1
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "model": "fastino/gliner2.5-multi-v1",
+   "device": "cpu",
+   "load_s": 7.04,
+   "sample": "w2-form",
+   "words": 582,
+   "median_s": 2.953,
+   "min_s": 2.931,
+   "fields_s": 2.953,
+   "arrays_s": 0.0,
+   "array_sources": {},
+   "scores": [
+    {
+     "field": "employeeSSN",
+     "expected": "XXX-XX-1234",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "employerEIN",
+     "expected": "XX-XXX5591",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "employerName",
+     "expected": "UNIVERSITY OF PITTSBURGH",
+     "predicted": "UNIVERSITY OF PITTSBURGH",
+     "confidence": 0.804,
+     "source": [
+      {
+       "block": "69:1:37",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "employeeFirstName",
+     "expected": "ELIZABETH A",
+     "predicted": "44629.35\n2",
+     "confidence": 0.508,
+     "source": [
+      {
+       "block": "69:1:9",
+       "cell": null
+      },
+      {
+       "block": "69:1:10",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "employeeLastName",
+     "expected": "DARLING",
+     "predicted": null,
+     "confidence": null,
+     "source": [],
+     "verdict": "missing",
+     "in_text": true
+    },
+    {
+     "field": "wages",
+     "expected": "44629.35",
+     "predicted": "47808.35",
+     "confidence": 0.877,
+     "source": [
+      {
+       "block": "69:1:97",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "federalIncomeTaxWithheld",
+     "expected": "7631.62",
+     "predicted": "7631.62\n3",
+     "confidence": 0.984,
+     "source": [
+      {
+       "block": "69:1:1",
+       "cell": null
+      },
+      {
+       "block": "69:1:2",
+       "cell": null
+      }
+     ],
+     "verdict": "partial",
+     "in_text": true
+    },
+    {
+     "field": "socialSecurityWages",
+     "expected": "48736.35",
+     "predicted": "48736.35\n4",
+     "confidence": 0.986,
+     "source": [
+      {
+       "block": "69:1:7",
+       "cell": null
+      },
+      {
+       "block": "69:1:8",
+       "cell": null
+      }
+     ],
+     "verdict": "partial",
+     "in_text": true
+    },
+    {
+     "field": "socialSecurityTaxWithheld",
+     "expected": "3021.65",
+     "predicted": "3021.65",
+     "confidence": 0.966,
+     "source": [
+      {
+       "block": "69:1:8",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "medicareWages",
+     "expected": "48736.35",
+     "predicted": "14H 52.00 14X",
+     "confidence": 0.934,
+     "source": [
+      {
+       "block": "69:1:133",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "medicareTaxWithheld",
+     "expected": "706.68",
+     "predicted": "706.68\nd",
+     "confidence": 0.967,
+     "source": [
+      {
+       "block": "69:1:14",
+       "cell": null
+      },
+      {
+       "block": "69:1:15",
+       "cell": null
+      }
+     ],
+     "verdict": "partial",
+     "in_text": true
+    },
+    {
+     "field": "state",
+     "expected": "PA",
+     "predicted": "c",
+     "confidence": 0.975,
+     "source": [
+      {
+       "block": "69:1:23",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "stateIncomeTax",
+     "expected": "1467.72",
+     "predicted": "State Income tax 1467.72",
+     "confidence": 0.569,
+     "source": [
+      {
+       "block": "69:1:102",
+       "cell": null
+      }
+     ],
+     "verdict": "partial",
+     "in_text": true
+    }
+   ],
+   "counts": {
+    "correct": 2,
+    "partial": 4,
+    "wrong": 4,
+    "missing": 3,
+    "extra": 0
+   },
+   "result": {
+    "employeeSSN": null,
+    "employerEIN": null,
+    "employerName": {
+     "text": "UNIVERSITY OF PITTSBURGH",
+     "confidence": 0.804,
+     "source": [
+      {
+       "block": "69:1:37",
+       "cell": null
+      }
+     ]
+    },
+    "employeeFirstName": {
+     "text": "44629.35\n2",
+     "confidence": 0.508,
+     "source": [
+      {
+       "block": "69:1:9",
+       "cell": null
+      },
+      {
+       "block": "69:1:10",
+       "cell": null
+      }
+     ]
+    },
+    "employeeLastName": null,
+    "wages": {
+     "text": "47808.35",
+     "confidence": 0.877,
+     "source": [
+      {
+       "block": "69:1:97",
+       "cell": null
+      }
+     ]
+    },
+    "federalIncomeTaxWithheld": {
+     "text": "7631.62\n3",
+     "confidence": 0.984,
+     "source": [
+      {
+       "block": "69:1:1",
+       "cell": null
+      },
+      {
+       "block": "69:1:2",
+       "cell": null
+      }
+     ]
+    },
+    "socialSecurityWages": {
+     "text": "48736.35\n4",
+     "confidence": 0.986,
+     "source": [
+      {
+       "block": "69:1:7",
+       "cell": null
+      },
+      {
+       "block": "69:1:8",
+       "cell": null
+      }
+     ]
+    },
+    "socialSecurityTaxWithheld": {
+     "text": "3021.65",
+     "confidence": 0.966,
+     "source": [
+      {
+       "block": "69:1:8",
+       "cell": null
+      }
+     ]
+    },
+    "medicareWages": {
+     "text": "14H 52.00 14X",
+     "confidence": 0.934,
+     "source": [
+      {
+       "block": "69:1:133",
+       "cell": null
+      }
+     ]
+    },
+    "medicareTaxWithheld": {
+     "text": "706.68\nd",
+     "confidence": 0.967,
+     "source": [
+      {
+       "block": "69:1:14",
+       "cell": null
+      },
+      {
+       "block": "69:1:15",
+       "cell": null
+      }
+     ]
+    },
+    "state": {
+     "text": "c",
+     "confidence": 0.975,
+     "source": [
+      {
+       "block": "69:1:23",
+       "cell": null
+      }
+     ]
+    },
+    "stateIncomeTax": {
+     "text": "State Income tax 1467.72",
+     "confidence": 0.569,
+     "source": [
+      {
+       "block": "69:1:102",
+       "cell": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "model": "fastino/gliner2.5-multi-v1",
+   "device": "cpu",
+   "load_s": 7.04,
+   "sample": "utility-bill",
+   "words": 730,
+   "median_s": 4.138,
+   "min_s": 4.107,
+   "fields_s": 2.409,
+   "arrays_s": 1.722,
+   "array_sources": {
+    "charges": "lines"
+   },
+   "scores": [
+    {
+     "field": "provider",
+     "expected": "Clark Regional Wastewater District",
+     "predicted": "CRWWD",
+     "confidence": 0.939,
+     "source": [
+      {
+       "block": "68:1:47",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "accountNumber",
+     "expected": "000000-000",
+     "predicted": "000000-000",
+     "confidence": 0.977,
+     "source": [
+      {
+       "block": "68:1:9",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "customerName",
+     "expected": "CUSTOMER NAME",
+     "predicted": "123 MAIN STREET VANCOUVER, WA 98661",
+     "confidence": 0.961,
+     "source": [
+      {
+       "block": "68:1:2",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "serviceAddress",
+     "expected": "123 MAIN STREET",
+     "predicted": "P.O. Box 3855",
+     "confidence": 0.937,
+     "source": [
+      {
+       "block": "68:1:1",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "servicePeriod",
+     "expected": "12/1/2017 To 1/31/2018",
+     "predicted": "business hours",
+     "confidence": 0.89,
+     "source": [
+      {
+       "block": "68:2:17",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "billingDate",
+     "expected": "12/29/2017",
+     "predicted": "last day of the month",
+     "confidence": 0.786,
+     "source": [
+      {
+       "block": "68:2:30",
+       "cell": null
+      }
+     ],
+     "verdict": "wrong",
+     "in_text": true
+    },
+    {
+     "field": "dueDate",
+     "expected": "1/31/2018",
+     "predicted": "1/31/2018",
+     "confidence": 0.991,
+     "source": [
+      {
+       "block": "68:1:50",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "previousBalance",
+     "expected": "76.00",
+     "predicted": "76.00",
+     "confidence": 0.773,
+     "source": [
+      {
+       "block": "68:1:28",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "totalAmountDue",
+     "expected": "76.00",
+     "predicted": "76.00",
+     "confidence": 0.976,
+     "source": [
+      {
+       "block": "68:1:30",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "charges[0].description",
+     "expected": "SEWER SERVICE",
+     "predicted": "SEWER SERVICE",
+     "confidence": 0.979,
+     "source": [
+      {
+       "block": "68:1:16",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "charges[0].amount",
+     "expected": "76.00",
+     "predicted": "76.00",
+     "confidence": 0.975,
+     "source": [
+      {
+       "block": "68:1:18",
+       "cell": null
+      }
+     ],
+     "verdict": "correct",
+     "in_text": true
+    },
+    {
+     "field": "charges[+]",
+     "expected": null,
+     "predicted": "DUE DATE; 1/31/2018",
+     "confidence": 0.837,
+     "source": [],
+     "verdict": "extra",
+     "in_text": null
+    },
+    {
+     "field": "charges[+]",
+     "expected": null,
+     "predicted": "DUE DATE; 1/31/2018",
+     "confidence": 0.837,
+     "source": [],
+     "verdict": "extra",
+     "in_text": null
+    }
+   ],
+   "counts": {
+    "correct": 6,
+    "partial": 0,
+    "wrong": 5,
+    "missing": 0,
+    "extra": 2
+   },
+   "result": {
+    "provider": {
+     "text": "CRWWD",
+     "confidence": 0.939,
+     "source": [
+      {
+       "block": "68:1:47",
+       "cell": null
+      }
+     ]
+    },
+    "accountNumber": {
+     "text": "000000-000",
+     "confidence": 0.977,
+     "source": [
+      {
+       "block": "68:1:9",
+       "cell": null
+      }
+     ]
+    },
+    "customerName": {
+     "text": "123 MAIN STREET VANCOUVER, WA 98661",
+     "confidence": 0.961,
+     "source": [
+      {
+       "block": "68:1:2",
+       "cell": null
+      }
+     ]
+    },
+    "serviceAddress": {
+     "text": "P.O. Box 3855",
+     "confidence": 0.937,
+     "source": [
+      {
+       "block": "68:1:1",
+       "cell": null
+      }
+     ]
+    },
+    "servicePeriod": {
+     "text": "business hours",
+     "confidence": 0.89,
+     "source": [
+      {
+       "block": "68:2:17",
+       "cell": null
+      }
+     ]
+    },
+    "billingDate": {
+     "text": "last day of the month",
+     "confidence": 0.786,
+     "source": [
+      {
+       "block": "68:2:30",
+       "cell": null
+      }
+     ]
+    },
+    "dueDate": {
+     "text": "1/31/2018",
+     "confidence": 0.991,
+     "source": [
+      {
+       "block": "68:1:50",
+       "cell": null
+      }
+     ]
+    },
+    "previousBalance": {
+     "text": "76.00",
+     "confidence": 0.773,
+     "source": [
+      {
+       "block": "68:1:28",
+       "cell": null
+      }
+     ]
+    },
+    "totalAmountDue": {
+     "text": "76.00",
+     "confidence": 0.976,
+     "source": [
+      {
+       "block": "68:1:30",
+       "cell": null
+      }
+     ]
+    },
+    "charges": [
+     {
+      "description": {
+       "text": "DUE DATE",
+       "confidence": 0.94,
+       "source": [
+        {
+         "block": "68:1:14",
+         "cell": null
+        }
+       ]
+      },
+      "amount": {
+       "text": "1/31/2018",
+       "confidence": 0.837,
+       "source": [
+        {
+         "block": "68:1:50",
+         "cell": null
+        }
+       ]
+      }
+     },
+     {
+      "description": {
+       "text": "SEWER SERVICE",
+       "confidence": 0.979,
+       "source": [
+        {
+         "block": "68:1:16",
+         "cell": null
+        }
+       ]
+      },
+      "amount": {
+       "text": "76.00",
+       "confidence": 0.975,
+       "source": [
+        {
+         "block": "68:1:18",
+         "cell": null
+        }
+       ]
+      }
+     },
+     {
+      "description": {
+       "text": "DUE DATE",
+       "confidence": 0.94,
+       "source": [
+        {
+         "block": "68:1:39",
+         "cell": null
+        }
+       ]
+      },
+      "amount": {
+       "text": "1/31/2018",
+       "confidence": 0.837,
+       "source": [
+        {
+         "block": "68:1:41",
+         "cell": null
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

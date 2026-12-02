@@ -1,8 +1,6 @@
 {
  "source": "backend/data/pdfs/68.pdf",
- "ocr_fallback": false,
- "garbled_chars": 0,
- "parse_seconds": 19.1,
+ "parse_seconds": 17.8,
  "blocks": [
   {
    "id": "68:1:0",

@@ -18,7 +18,7 @@ import re
 import statistics
 import sys
 import time
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 
 import torch
@@ -34,7 +34,7 @@ from layout import rows  # noqa: E402  the parser's side: blocks -> rows of text
 
 from extractor import extract  # noqa: E402
 
-RUN = HERE / "runs" / date.today().isoformat()
+RUN = HERE / "runs" / datetime.now().strftime("%Y-%m-%d-%H%M")  # one folder per run
 RUN.mkdir(parents=True, exist_ok=True)
 logger.remove()
 logger.add(sys.stderr, level="INFO")
@@ -308,7 +308,7 @@ def values_table(sample: str) -> list[str]:
         [
             r["field"],
             r["expected"] or "",
-            r["predicted"] or "",
+            (r["predicted"] or "").replace("\n", " ⏎ "),  # a span can cross a line; keep the table row whole
             r["confidence"] or "",
             r["verdict"],
             found(r),

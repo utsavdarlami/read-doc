@@ -1,6 +1,6 @@
 [
   {"name": "brokerage-statement", "pdf": 65, "file": "brokerage-statement.pdf", "kind": "3-page PDF, text layer with a broken font"},
   {"name": "walmart-receipt", "pdf": 66, "file": "images.png", "kind": "photo of a receipt (image, OCR)"},
-  {"name": "w2-form", "pdf": 67, "file": "w2_form_ssa_substitute_m.jpg", "kind": "scanned form (image, OCR)"},
+  {"name": "w2-form", "pdf": 69, "file": "clean_w2.png", "kind": "W-2 image: the form three times side by side (OCR)"},
   {"name": "utility-bill", "pdf": 68, "file": "Sample_Utility_Bill.pdf", "kind": "2-page PDF, text layer + scanned back page"}
 ]

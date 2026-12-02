@@ -1,15 +1,15 @@
 {
-  "employeeSSN": "560-11-1234",
-  "employerEIN": "12-3456789",
-  "employerName": "New Tech Company",
-  "employeeFirstName": "Ann M.",
-  "employeeLastName": "Smith",
-  "wages": "37847.06",
-  "federalIncomeTaxWithheld": "4238.29",
-  "socialSecurityWages": "37847.06",
-  "socialSecurityTaxWithheld": "2346.41",
-  "medicareWages": "37847.06",
-  "medicareTaxWithheld": "548.89",
-  "state": "KY",
-  "stateIncomeTax": "1849.21"
+  "employeeSSN": "XXX-XX-1234",
+  "employerEIN": "XX-XXX5591",
+  "employerName": "UNIVERSITY OF PITTSBURGH",
+  "employeeFirstName": "ELIZABETH A",
+  "employeeLastName": "DARLING",
+  "wages": "44629.35",
+  "federalIncomeTaxWithheld": "7631.62",
+  "socialSecurityWages": "48736.35",
+  "socialSecurityTaxWithheld": "3021.65",
+  "medicareWages": "48736.35",
+  "medicareTaxWithheld": "706.68",
+  "state": "PA",
+  "stateIncomeTax": "1467.72"
 }

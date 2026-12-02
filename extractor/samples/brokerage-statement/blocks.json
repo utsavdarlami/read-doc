@@ -1,8 +1,6 @@
 {
  "source": "backend/data/pdfs/65.pdf",
- "ocr_fallback": true,
- "garbled_chars": 53,
- "parse_seconds": 68.9,
+ "parse_seconds": 38.6,
  "blocks": [
   {
    "id": "65:1:0",
@@ -32,7 +30,7 @@
    "id": "65:1:2",
    "page": 1,
    "label": "table",
-   "text": "",
+   "text": "| Contact Information               | Fidelity.com   |\n|-----------------------------------|----------------|\n| Online FASTsm Automated Telephone | (800) 544-5555 |\n| Private Client Group              | (800) 544-5704 |",
    "box": [
     0.04041245627024817,
     0.4955594430561938,
@@ -184,7 +182,7 @@
    "id": "65:1:11",
    "page": 1,
    "label": "table",
-   "text": "",
+   "text": "|                                   | This Period   | Year-to-Date   |\n|-----------------------------------|---------------|----------------|\n| Beginning Portfolio Value         | $253,221.83   | $232,643.16    |\n| Additions                         | 59,269.64     | 121,433.55     |\n| Subtractions                      | -45,430.74    | -98,912.58     |\n| Transaction Costs, Fees & Charges | -139.77       | -625.87        |\n| Change in Investment Value*       | 7,161.47      | 19,058.07      |\n| Ending Portfolio Value**          | $274,222.20   | $274,222.20    |\n\n* Appreciation or depreciation of your holdings due to price changes plus any distribution and income earned during the statement period.",
    "box": [
     0.5161016151387855,
     0.26280274733998416,
@@ -410,7 +408,7 @@
    "id": "65:2:3",
    "page": 2,
    "label": "table",
-   "text": "",
+   "text": "|   Page | Account Type/Name               | Account Number   | Beginning Value   | Ending Value   |\n|--------|---------------------------------|------------------|-------------------|----------------|\n|        | GENERAL INVESTMENTS             |                  |                   |                |\n|      5 | John W. Doe - Individual - TOD  | 111-111111       | $88,0853.95       | $103,351.18    |\n|        | PERSONAL RETIREMENT             |                  |                   |                |\n|     23 | John W. Doe - Traditional IRA   | 222-222222       | 137,232.44        | 142,413.12     |\n|        | EDUCATION (529) ACCOUNTS        |                  |                   |                |\n|     29 | John W. Doe - Education Account | 333-333333       | 27,935.44         | 28,457.90      |\n|        | Total Portfolio                 |                  | $253,221.83       | $274,222.20    |",
    "box": [
     0.039939075550705035,
     0.2730470295825036,
@@ -750,9 +748,9 @@
    "id": "65:3:5",
    "page": 3,
    "label": "table",
-   "text": "",
+   "text": "|                          | This Period   | Year-to-Date   |\n|--------------------------|---------------|----------------|\n| Taxable                  | $178.53       | $2,839.92      |\n| Dividends                | 178.53        | 1,548.74       |\n| Interest                 |               | 10.25          |\n| Short-term Capital Gains |               | 255.68         |\n| Long-term Capital Gains  |               | 1,025.25       |\n| Tax-exempt               | $372.10       | $3,384.74      |\n| Dividends                |               | 1,725.87       |\n| Interest                 | 372.10        | 1,658.87       |\n| Tax-deferred             | $500.31       | $7,020.49      |\n| Return of Capital        | $4,000.00     | $8,500.00      |\n| Liquidations             |               | $1,576.16      |\n| Total                    | $5,050.94     | $23,278.62     |",
    "box": [
-    0.03970636387981435,
+    0.039706348742126786,
     0.25751954122306475,
     0.48279309146618715,
     0.5376028422436683
@@ -1283,7 +1281,7 @@
    "id": "65:3:30",
    "page": 3,
    "label": "table",
-   "text": "",
+   "text": "| Asset Class    | Percent of Portfolio   |\n|----------------|------------------------|\n| Domestic Stock | 42%                    |\n| Foreign Stock  | 28                     |\n| Bonds          | 20                     |\n| Short-term     | 6                      |\n| Other          | 4                      |",
    "box": [
     0.5157169160388765,
     0.4620530371572457,

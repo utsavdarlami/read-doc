@@ -1,6 +1,6 @@
 # Schema extraction without an LLM (GLiNER2.5) — handoff
 
-**Status:** experiment done, in `extractor/` (untracked); nothing wired into the app
+**Status:** experiment done in `extractor/`; the parser fixes it needed are now in the worker and database (not deployed); extraction itself isn't wired into the app
 **Audience:** whoever picks this up next (including future me)
 **Scope:** what the 2026-12-01/02 session did for schema extraction, what it decided and why, what's left
 **Verified against:** `3940ef8`, plus the untracked `extractor/` and `docs/table-cells-handoff.md`
@@ -15,15 +15,19 @@ asks for) without an LLM: there's no API key to share with other users. The sess
 **GLiNER2.5 extractor**: a JSON Schema and a document in, every value out as raw text with the model's confidence and
 the block or table cell it came from. It only copies spans, so it can't invent a value.
 
-- **base is the model to use:** 25 of 48 expected values overall, and **11/11 on the brokerage statement**, the same
-  as Reducto's LLM-based extract on the same schema.
+- **base is the model to use:** 31 of 48 expected values overall (latest run, `runs/2026-12-02-0236/`), and
+  **11/11 on the brokerage statement**, the same as Reducto's LLM-based extract on the same schema.
 - **Speed:** 0.6–5.3 s per document on the CPU, 3–6× faster on the GPU, but base needs 1.13 GB of GPU memory and only
   ~1 GB is free beside the workers. The CPU is fine for a background job.
 - **The failures are parsing, not the model:** labels above values (forms), stacked label columns (bills), OCR
   damage. Where the parse keeps a label next to its value, base is accurate.
-- **The parser has to change first:** the worker drops docling's table cells (all 40 table blocks in the library have
-  no text), and some PDFs have a garbled text layer that needs OCR. That plan is
-  [table-cells-handoff.md](table-cells-handoff.md).
+- **The parser had to change first, and now has:**
+  - The worker keeps docling's table cells, with docling's Markdown as the table's text.
+  - It OCRs garbled pages: docling's `replace_broken_text_layer`, plus `garbled_pages()` for pages docling leaves garbled.
+  - The database stores the cells.
+  - `extractor/parse.py` calls the worker's `parse()` instead of copying it, so there is one parser.
+
+  What's left: [table-cells-handoff.md](table-cells-handoff.md).
 
 Everything to run it, every result table and the code with its output: [extractor/README.md](../extractor/README.md).
 
@@ -41,7 +45,7 @@ Everything to run it, every result table and the code with its output: [extracto
 | Don't pursue LayoutLM; go straight to GLiNER2 | Only GLiNER2.5 was built and measured |
 | No new environment | Runs in the worker's env with `uv run --with gliner2 --with loguru`; nothing installed |
 | Confidence in the output | Every value carries `confidence` |
-| The extractor is GLiNER only; parsing belongs to the parser | `extractor.py` takes rows of text; `parse.py` and `layout.py` are stand-ins |
+| The extractor is GLiNER only; parsing belongs to the parser | `extractor.py` takes rows of text; the worker's `parse()` is the parser; `layout.py` waits to move to the backend |
 | Keep `numind/NuExtract-tiny` (0.5B, MIT) in the backlog | Bullet at the end of NOTES.md "Next" |
 
 ## 2. What's in `extractor/`
@@ -50,7 +54,7 @@ Everything to run it, every result table and the code with its output: [extracto
 | --- | --- | --- |
 | `extractor.py` | The service, GLiNER only: `extract(model, rows, schema) -> (result, stats)` | an extraction job in the worker |
 | `layout.py` | Blocks → rows of text with sources (lines joined, tables as header-prefixed rows) | backend, next to the chunker |
-| `parse.py` | docling as the worker runs it, plus table cells and the OCR fallback | the worker's `to_blocks` |
+| `parse.py` | Snapshots the samples' blocks with the worker's `parse()`; parses nothing itself | stays (fixed experiment input) |
 | `example.py` | One document through the service | stays as an example |
 | `experiment.py` | gpython notebook: 3 models × CPU/GPU × 4 samples, timed and scored | stays |
 | `samples/` | project 7's four documents: `schema.json`, `expected.json`, parsed `blocks.json` | stays |
@@ -79,7 +83,10 @@ and not tuned afterwards.
 | GLiNER2's `extract_json` (record mode) for single fields | "natural" mode anchors on the first field; a record without its anchor is dropped whole | separate entity spans per field |
 | Record mode for arrays | anchored on price: prices found, no names bound; unanchored: three items merged | one table row = one item |
 | Cells joined with `"; "` | receipt subtotal/tax/total each took the previous row's value | two spaces |
-| Worker's docling output as is | tables have no text; brokerage numbers read `$2��,222�20` | `parse.py` keeps cells, re-converts with OCR when U+FFFD appears |
+| Worker's docling output as is | tables have no text; brokerage numbers read `$2��,222�20` | the worker keeps cells and OCRs garbled pages |
+| Whole-document OCR when anything is garbled | 68.9 s, and garbled one good paragraph | docling's per-page check plus `garbled_pages()`: 38.6 s, nothing garbled |
+| A copy of the worker's parser in `parse.py` | two parsers to keep in step | `parse.py` calls the worker's `parse()` |
+| The first W-2 (a poor scan) | 3/13: OCR garbled the labels | replaced by a clean image (document 69): 9/13 + 2 partial |
 | Full-page OCR for the whole document | fixed every number, garbled one good paragraph | per-page OCR is in the table-cells plan |
 | "Total Portfolio" row became an account | | majority-column rule + required fields |
 | Layout code inside `extractor.py` | mixed parsing with GLiNER | split into `layout.py`; rerun gave identical values on all 4 samples |
@@ -89,18 +96,20 @@ and not tuned afterwards.
 
 | sample | correct / expected | CPU s | GPU s | why it misses |
 | --- | --- | --- | --- | --- |
-| brokerage-statement | 11 / 11 | 5.25 | 1.27 | — (needed OCR fallback and table cells) |
+| brokerage-statement | 11 / 11 | 5.24 | 1.27 | — (needed OCR for garbled pages and table cells) |
 | walmart-receipt | 7 / 13 | 0.58 | 0.17 | 4 values already lost by OCR; address in one block with the name |
-| w2-form | 3 / 13 | 1.80 | 0.33 | labels above values in boxes; OCR garbled the labels |
-| utility-bill | 4 / 11, +8 extra | 3.09 | 0.73 | stacked label column; "lines" source turned phone numbers and dates into charges |
+| w2-form (new image) | 9 / 13 + 2 partial | 2.09 | — | name and address in one block; box 17's value below its label |
+| utility-bill | 4 / 11, +8 extra | 3.14 | 0.73 | stacked label column; "lines" source turned phone numbers and dates into charges |
 
-small 15/48, base 25/48, multi 20/48. CPU and GPU give identical values. Confidence medians for base: correct 0.99,
-wrong 0.90: useful to flag values for review, not to filter them.
+Latest run (CPU): small 15/48, base 31/48, multi 20/48. GPU times are from the first run. CPU and GPU give identical
+values. Confidence medians for base: correct 0.99, wrong 0.91, so it can flag values for review, not filter them.
 
 ## 6. State left on the machine
 
-- **Git:** `extractor/`, `docs/extractor-handoff.md` and `docs/table-cells-handoff.md` untracked; `NOTES.md` modified (NuExtract-tiny backlog line).
-  Nothing committed.
+- **Git:** the experiment is committed on branch `extractor-gliner` (`1c9f632`). The parser changes (worker, backend,
+  frontend type), the new W-2 sample and the latest run are uncommitted.
+- **Not deployed:** the GPU worker and the backend still run the old parser until they restart. The backend's
+  migration adds `blocks.cells` on its next start.
 - **Workers:** `document-reader-gpu` and `document-reader-rerank` were stopped twice (~10 min each) for the GPU runs
   and restarted; both are active.
 - **Models:** `fastino/gliner2.5-{small,base,multi}-v1` in `~/.cache/huggingface`. Nothing added to any venv.
@@ -110,9 +119,9 @@ wrong 0.90: useful to flag values for review, not to filter them.
 
 ## 7. What's next, in order
 
-1. **The parser work** in [table-cells-handoff.md](table-cells-handoff.md): table cells in the worker, the DB and
-   the API; OCR for garbled pages; re-segmenting; `layout.py` into the backend. The extractor depends on it, and so
-   do search and the MCP tools, which can't see tables today.
+1. **The rest of the parser work** in [table-cells-handoff.md](table-cells-handoff.md): deploy (restart the GPU worker
+   and the backend), re-segment old documents with tables, index tables for search, and move `layout.py` into the
+   backend so the extractor reads its rows from the database.
 2. **Forms and bills** (the next accuracy gain, bigger than a bigger model): pair a label with the value below it in
    the same box, and stacked label columns with the value block beside them. Try docling's key-value output first.
    Measure on `w2-form` and `utility-bill`.
