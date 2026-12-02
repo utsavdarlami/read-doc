@@ -22,6 +22,8 @@ type Props = {
   flashId?: number
   /** Where the value shown from the Extract panel is on this page; `targetKey` changes to flare it again. */
   targets: Place[]
+  /** The blocks that value came from, outlined so it's clear which block it is. */
+  targetBlocks: Place[]
   targetKey?: number
   onMark: (a: Annotation) => void
   onHover: (id: number | undefined) => void
@@ -50,6 +52,7 @@ export const PdfPage = memo(function PdfPage({
   hotId,
   flashId,
   targets,
+  targetBlocks,
   targetKey,
   onMark,
   onHover,
@@ -258,8 +261,11 @@ export const PdfPage = memo(function PdfPage({
           ))}
         </div>
       )}
-      {targets.length > 0 && (
+      {(targets.length > 0 || targetBlocks.length > 0) && (
         <div className="targetLayer" key={targetKey}>
+          {targetBlocks.map((t, i) => (
+            <div key={`b${i}`} className="valueBlock" style={pos(t.box)} />
+          ))}
           {targets.map((t, i) => (
             <div key={i} className="valueTarget" style={pos(t.box)} />
           ))}

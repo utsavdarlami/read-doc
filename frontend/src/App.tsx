@@ -66,7 +66,7 @@ export default function App() {
   const ask = useAsk(projectId)
   const extract = useExtract(projectKnown ? projectId : undefined, open?.id, notices)
   // The extracted value shown on the page; `n` counts showings, so showing one again flares it again.
-  const [shownValue, setShownValue] = useState<{ path: string; places: Place[]; n: number }>()
+  const [shownValue, setShownValue] = useState<{ path: string; places: Place[]; blocks: Place[]; n: number }>()
   useResetOnChange(`${openKey}/${extract.schema?.id}`, () => setShownValue(undefined))
   const current = useLatest({ projectId, openId }) // read when an upload finishes
   const uploads = useUploads((pdf, pid) => {
@@ -200,19 +200,18 @@ export default function App() {
 
   /**
    * Shows an extracted value on the page: its own highlight over exactly where it is (its cell, or its part of its
-   * block), scrolled into view. A value served without places falls back to its blocks. On narrow screens the panel
-   * covers the paper, so it closes.
+   * block), and an outline round the blocks it came from, scrolled into view. A value served without places falls
+   * back to its blocks. On narrow screens the panel covers the paper, so it closes.
    */
   function openValue(path: string, value: FieldValue) {
-    const places: Place[] = value.places?.length
-      ? value.places
-      : value.source.flatMap(s => {
-          const b = reading.blockById.get(s.block)
-          return b ? [{ page: b.page, box: b.box }] : []
-        })
+    const blocks: Place[] = [...new Set(value.source.map(s => s.block))].flatMap(id => {
+      const b = reading.blockById.get(id)
+      return b ? [{ page: b.page, box: b.box }] : []
+    })
+    const places = value.places?.length ? value.places : blocks
     if (!places.length) return info("This value's block isn't in the document any more. Run the extraction again.")
     selection.clear()
-    setShownValue(v => ({ path, places, n: (v?.n ?? 0) + 1 }))
+    setShownValue(v => ({ path, places, blocks, n: (v?.n ?? 0) + 1 }))
     const reader = readerRef.current
     const page = reader?.querySelector<HTMLElement>(`.page[data-page="${places[0].page}"]`)
     if (reader && page) {

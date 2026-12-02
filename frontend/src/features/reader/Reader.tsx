@@ -111,8 +111,9 @@ type PagesProps = {
   showBlocks: boolean
   selection: { ids: Set<string>; pages: Set<number>; pending?: Selection }
   marks: { byPage: Map<number, Annotation[]>; activeId?: number; hotId?: number; flashId?: number }
-  /** The extracted value shown from the Extract panel; `n` counts showings, so showing it again flares again. */
-  target?: { places: Place[]; n: number }
+  /** The extracted value shown from the Extract panel and the blocks it came from; `n` counts showings, so showing
+   * it again flares again. */
+  target?: { places: Place[]; blocks: Place[]; n: number }
   handlers: PageHandlers
   toolbar: {
     lastColor: Color
@@ -137,6 +138,7 @@ export function Pages({
 }: PagesProps) {
   const { pending } = selection
   const targets = useMemo(() => Map.groupBy(target?.places ?? [], p => p.page), [target])
+  const targetBlocks = useMemo(() => Map.groupBy(target?.blocks ?? [], p => p.page), [target])
   return pageNos.map(n => {
     const onPage = marks.byPage.get(n) ?? NO_MARKS
     // Only the pages showing the active, hovered or flashing highlight get its id, so only they re-render.
@@ -156,7 +158,8 @@ export function Pages({
         hotId={here(marks.hotId)}
         flashId={here(marks.flashId)}
         targets={targets.get(n) ?? NO_PLACES}
-        targetKey={targets.has(n) ? target?.n : undefined}
+        targetBlocks={targetBlocks.get(n) ?? NO_PLACES}
+        targetKey={targets.has(n) || targetBlocks.has(n) ? target?.n : undefined}
         {...handlers}
       >
         {pending?.page === n && (

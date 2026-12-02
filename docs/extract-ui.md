@@ -87,7 +87,8 @@ selected its whole table. Now:
   block's lines spelling the value, narrowed within a line by its share of the characters (each word on its own
   when the whole isn't there, e.g. a value joined from two blocks); else the whole block. Edits too, so "Use as"
   and typed values point somewhere.
-- The page draws a `--target` (orange) highlight on top of everything, Blocks on or off, with a short flare; the
+- The page draws a `--target` (orange) highlight on top of everything, Blocks on or off, with a short flare, and
+  outlines the block (or table) it came from in the same colour; the
   value in the panel is marked in the same colour. Click on the page or Esc clears it. No selection, no toolbar.
 - Documents parsed before this have no lines or cell boxes: their values show as whole blocks, in the new style,
   until re-parsed. Checked on a copy: the W-2's Wages boxes only "44629.35", the receipt's tax and total their cells.

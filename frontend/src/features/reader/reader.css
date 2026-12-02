@@ -237,12 +237,23 @@
 }
 
 /* An extracted value shown from the Extract panel: over everything, blocks shown or not, so it can't be missed
-   among the block outlines. Padded a little beyond the value's box; it flares once when shown. */
+   among the block outlines. The value itself is filled and padded a little beyond its box, and flares once when
+   shown; the block it came from gets an outline in the same colour, so which block it is reads at a glance. */
 .targetLayer {
   position: absolute;
   inset: 0;
   z-index: 3;
   pointer-events: none;
+}
+.valueBlock {
+  position: absolute;
+  box-sizing: content-box;
+  padding: 4px;
+  margin: -4px;
+  border-radius: 4px;
+  border: 2px solid var(--target);
+  translate: -2px -2px; /* the border sits outside the padded box */
+  background: color-mix(in srgb, var(--target) 6%, transparent);
 }
 .valueTarget {
   position: absolute;
