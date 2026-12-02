@@ -8,12 +8,13 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app import pipeline, state
-from app.api import annotations, chats, documents, extract, projects, search, system
+from app.api import annotations, auth, chats, documents, extract, projects, search, system
+from app.api.deps import CORS_ORIGINS, current_user
 
 # Our own loggers (pipeline, results, scheduler, ...) print through the root logger, like the workers do. uvicorn's
 # loggers keep their own handlers; its access log skips the healthcheck, which Docker calls every 30 s.
@@ -48,12 +49,18 @@ async def server_errors(request, call_next):
         return JSONResponse({"detail": f"Server error: {type(e).__name__}: {e}"}, status_code=500)
 
 
+# The app in development (Vite on :5173) calls this from another port; credentials carry its sign-in cookie.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(","),
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-for module in (system, projects, documents, annotations, search, chats, extract):
-    app.include_router(module.router)
+# Open: /health, signing in, and the account routes (which ask for the user themselves). Everything else needs a
+# signed-in user, here as well as in each route, so a route that forgets to ask is still closed.
+app.include_router(system.router)
+app.include_router(auth.router)
+for module in (projects, documents, annotations, search, chats, extract):
+    app.include_router(module.router, dependencies=[Depends(current_user)])

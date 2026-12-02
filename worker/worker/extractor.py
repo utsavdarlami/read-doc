@@ -79,7 +79,7 @@ def model():
     return _model
 
 
-def extract_job(extraction_id: str, run: int, pdf_id: int, rows: list[dict], schema: dict) -> int:
+def extract_job(extraction_id: str, run: int, pdf_id: str, rows: list[dict], schema: dict) -> int:
     """Fill `schema` from the document's rows (as the API sends them) and add the values, or the error, to
     `pr:results`, tagged with the run so the API can drop a stale one. Returns the number of fields filled."""
     tag = {"extraction_id": extraction_id, "run": run}

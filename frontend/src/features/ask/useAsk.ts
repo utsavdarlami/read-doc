@@ -13,7 +13,7 @@ export type Scope = 'document' | 'project'
 export type Turn = {
   key: string
   q: string
-  pdfId?: number
+  pdfId?: string
   pdfName?: string
   ask?: api.Ask
   busy: boolean
@@ -33,9 +33,9 @@ const fromAsk = (a: api.Ask): Turn => ({
 })
 
 // The chat open in each project, remembered per browser: a chat id, or 'new'.
-const chatKey = (projectId: number) => `askChat:${projectId}`
-const lastChat = (projectId: number) => stored(chatKey(projectId))
-const rememberChat = (projectId: number, id: string | undefined) => store(chatKey(projectId), id ?? 'new')
+const chatKey = (projectId: string) => `askChat:${projectId}`
+const lastChat = (projectId: string) => stored(chatKey(projectId))
+const rememberChat = (projectId: string, id: string | undefined) => store(chatKey(projectId), id ?? 'new')
 
 /**
  * The Ask chats of one project, saved on the server. A project opens on the chat used last (or the latest). A new
@@ -43,7 +43,7 @@ const rememberChat = (projectId: number, id: string | undefined) => store(chatKe
  * for one again. Requests still running for another chat or project are dropped when it changes (the server may
  * still save a question that was on its way).
  */
-export function useAsk(projectId: number | undefined) {
+export function useAsk(projectId: string | undefined) {
   const [sessions, setSessions] = useState<Session[]>([])
   const [sessionsState, setSessionsState] = useState<Loading>('loading')
   const [sessionsAttempt, setSessionsAttempt] = useState(0)
@@ -86,7 +86,7 @@ export function useAsk(projectId: number | undefined) {
       })
   }
 
-  const refreshSessions = (pid: number) =>
+  const refreshSessions = (pid: string) =>
     api
       .listSessions(pid)
       .then(list => {
@@ -188,7 +188,7 @@ export function useAsk(projectId: number | undefined) {
     reloadSessions: () => setSessionsAttempt(n => n + 1),
     reloadThread: () => open(sessionRef.current),
     open,
-    ask(q: string, pdf?: { id: number; name: string }) {
+    ask(q: string, pdf?: { id: string; name: string }) {
       const t: Turn = {
         key: `new-${++turnCount}`,
         q,

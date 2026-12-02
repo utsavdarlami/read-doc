@@ -8,6 +8,9 @@ type Props = {
   label: string
   items: MenuItem[]
   triggerClass?: string
+  /** What the trigger shows (default ⋯) and its tooltip. */
+  icon?: React.ReactNode
+  title?: string
 }
 
 const MENU_HEIGHT = 96 // roughly two items; used to decide whether to open upwards
@@ -16,7 +19,13 @@ const MENU_HEIGHT = 96 // roughly two items; used to decide whether to open upwa
  * A "more actions" button with a dropdown menu. Fixed-positioned from the trigger's rect so it isn't clipped by
  * scrolling lists. Arrow keys move between items; Esc, Tab, scrolling or a click outside closes it.
  */
-export function Menu({ label, items, triggerClass = 'iconBtn sm' }: Props) {
+export function Menu({
+  label,
+  items,
+  triggerClass = 'iconBtn sm',
+  icon = <MoreIcon />,
+  title = 'More actions',
+}: Props) {
   const [pos, setPos] = useState<React.CSSProperties>()
   const trigger = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -82,12 +91,12 @@ export function Menu({ label, items, triggerClass = 'iconBtn sm' }: Props) {
         className={triggerClass + ' menuTrigger'}
         onClick={toggle}
         aria-label={label}
-        title="More actions"
+        title={title}
         aria-haspopup="menu"
         aria-expanded={open}
         data-open={open || undefined}
       >
-        <MoreIcon />
+        {icon}
       </button>
       {open && (
         <div ref={menu} className="menu" role="menu" aria-label={label} style={pos} onKeyDown={onKeyDown}>

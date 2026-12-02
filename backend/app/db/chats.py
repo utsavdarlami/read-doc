@@ -25,7 +25,7 @@ class SessionRepo:
             return q
         return q[:TITLE_CHARS].rsplit(" ", 1)[0].rstrip(",.;:") + "…"
 
-    def list(self, project_id: int) -> list[dict]:
+    def list(self, project_id: str) -> list[dict]:
         """The project's chats, most recently active first, each with how many questions it holds (`asks`)."""
         rows = self.con.execute(
             f"{self.SELECT} WHERE s.project_id = ? ORDER BY s.active DESC, s.rowid DESC", (project_id,)
@@ -36,7 +36,7 @@ class SessionRepo:
         row = self.con.execute(f"{self.SELECT} WHERE s.id = ?", (session_id,)).fetchone()
         return dict(row) if row else None
 
-    def create(self, project_id: int, first_q: str) -> dict:
+    def create(self, project_id: str, first_q: str) -> dict:
         session_id = str(uuid.uuid4())
         self.con.execute(
             "INSERT INTO sessions (id, project_id, title, created, active) VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
@@ -93,7 +93,7 @@ class AskRepo:
         rows = self.con.execute(f"{self.SELECT} WHERE a.id = ?", (ask_id,)).fetchall()
         return self._rows(rows)[0] if rows else None
 
-    def create(self, session: dict, pdf_id: int | None, q: str, result: dict) -> dict:
+    def create(self, session: dict, pdf_id: str | None, q: str, result: dict) -> dict:
         """Add a question to `session` (a SessionRepo row) and mark the session active."""
         ask_id = str(uuid.uuid4())
         self.con.execute(

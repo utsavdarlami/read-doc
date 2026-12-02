@@ -128,4 +128,5 @@ export function annotationY(reader: HTMLElement, a: { page: number; top: number 
   return page ? page.offsetTop + a.top * page.offsetHeight : 0
 }
 
-export const byReadingOrder = (a: Annotation, b: Annotation) => a.page - b.page || a.top - b.top || a.id - b.id
+// Ties keep their order: Array.sort is stable, and the server lists annotations oldest first.
+export const byReadingOrder = (a: Annotation, b: Annotation) => a.page - b.page || a.top - b.top

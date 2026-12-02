@@ -43,6 +43,7 @@ def lib(library, monkeypatch):
         )
     with TestClient(api.app) as c:
         monkeypatch.setattr(tools, "client", c)
+        monkeypatch.setattr(tools, "TOKEN", "drt_test")  # the backend's user is the fixture's, whatever the token
         yield p, d
 
 
@@ -80,9 +81,12 @@ def test_search_and_notes(lib):
     assert out.startswith(f"#1 Vistribute.pdf (doc {d}), p2, blocks {d}:2:0, {d}:2:1, {d}:2:2\nsection: Study\n")
     assert "Not reranked" in out  # no rerank worker in tests unless one is patched in
     with pytest.raises(ToolError, match="no such project"):
-        tools.search("x", 999)
+        tools.search("x", "nosuchproj")
+    with state.library.connect() as con:
+        [mark] = AnnotationRepo(con).list(d)
     expected = (
-        f"#1 Vistribute.pdf (doc {d}), p1, green highlight on {d}:1:2\n  quote: We distribute views\n  note: key claim"
+        f"#{mark['id']} Vistribute.pdf (doc {d}), p1, green highlight on {d}:1:2\n"
+        "  quote: We distribute views\n  note: key claim"
     )
     assert tools.notes(project_id=p) == expected == tools.notes(doc_id=d, color="green", with_text_only=True)
     assert tools.notes(doc_id=d, color="pink") == "No matching notes."
@@ -142,29 +146,30 @@ def test_chats_list_and_read(lib):
 def test_annotate_edit_and_delete(lib):
     _, d = lib
     out = tools.annotate([f"{d}:2:2", f"{d}:2:1"], note="the method", color="blue")
-    assert out.startswith(f"Added #2 Vistribute.pdf (doc {d}), p2, blue highlight on {d}:2:1, {d}:2:2")
+    n = out.split()[1].removeprefix("#")
+    assert out.startswith(f"Added #{n} Vistribute.pdf (doc {d}), p2, blue highlight on {d}:2:1, {d}:2:2")
     assert "quote: Participants arranged layouts. Figure 2: Layouts." in out
     with state.library.connect() as con:
-        made = AnnotationRepo(con).get(2)
+        made = AnnotationRepo(con).get(n)
     assert made["anchors"][0]["rects"][0] == pytest.approx([0, 0.1, 1, 0.15]) and made["note"] == "the method"
-    assert "#2 " in tools.notes(doc_id=d, color="blue")
+    assert f"#{n} " in tools.notes(doc_id=d, color="blue")
 
-    assert tools.edit_annotation(2, note="revised", kind="underline").startswith("Updated #2 p2, blue underline")
+    assert tools.edit_annotation(n, note="revised", kind="underline").startswith(f"Updated #{n} p2, blue underline")
     assert "note: revised" in tools.notes(doc_id=d, color="blue")
-    assert tools.delete_annotation(2) == "Deleted annotation #2."
+    assert tools.delete_annotation(n) == f"Deleted annotation #{n}."
     assert tools.notes(doc_id=d, color="blue") == "No matching notes."
 
-    for bad in ([], ["nonsense"], [f"{d}:1:2", "99:1:1"], [f"{d}:9:9"]):
+    for bad in ([], ["nonsense"], [f"{d}:1:2", "otherdoc:1:1"], [f"{d}:9:9"], ["Bad Id:1:1"]):
         with pytest.raises(ToolError):
             tools.annotate(bad)
     with pytest.raises(ToolError, match="color"):
         tools.annotate([f"{d}:1:2"], color="red")
     with pytest.raises(ToolError):
-        tools.edit_annotation(2)
+        tools.edit_annotation(n)
     with pytest.raises(ToolError, match="no such annotation"):
-        tools.edit_annotation(2, note="x")
+        tools.edit_annotation(n, note="x")
     with pytest.raises(ToolError, match="no such annotation"):
-        tools.delete_annotation(2)
+        tools.delete_annotation(n)
 
 
 def test_tools_are_registered(lib):
@@ -179,3 +184,22 @@ def test_tools_are_registered(lib):
     assert listed["delete_annotation"].annotations.destructive_hint
     result = asyncio.run(tools.server.call_tool("outline", {"doc_id": d}))
     assert "Study" in result.content[0].text
+
+
+def test_calls_carry_the_callers_token(lib, monkeypatch):
+    """stdio sends DOCUMENT_READER_TOKEN; over HTTP each caller's own Authorization header goes on instead, and with
+    neither the tools say how to get a token rather than calling."""
+    seen = []
+    real = tools.client.request
+    monkeypatch.setattr(tools.client, "request", lambda *a, **kw: seen.append(kw["headers"]) or real(*a, **kw))
+    tools.list_documents()
+    assert seen[-1] == {"Authorization": "Bearer drt_test"}
+    reset = tools.caller_auth.set("Bearer drt_theirs")
+    try:
+        tools.list_documents()
+    finally:
+        tools.caller_auth.reset(reset)
+    assert seen[-1] == {"Authorization": "Bearer drt_theirs"}
+    monkeypatch.setattr(tools, "TOKEN", "")
+    with pytest.raises(ToolError, match="access token"):
+        tools.list_documents()

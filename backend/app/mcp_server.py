@@ -15,11 +15,18 @@ source of truth, and turns its JSON into compact text: one line per block, led b
 The `mcp` service in compose.yml runs it the second way, reached at https://<reader host>/mcp through the app's
 Caddy, so other devices connect by URL with nothing installed. Only mcp and httpx are needed (declared above), so
 `uv run` also sets up stdio on any machine, e.g. a laptop: DOCUMENT_READER_API=https://<reader host>/api.
+
+Every call acts as one user, with an access token made in the app (Settings > Access tokens):
+- stdio: DOCUMENT_READER_TOKEN=drt_... in the environment.
+- HTTP: each client sends its own `Authorization: Bearer drt_...`, which is passed on to the backend, so one server
+  serves everyone and each agent sees only its own user's library.
 """
 
 import logging
 import os
+import re
 from collections import defaultdict
+from contextvars import ContextVar
 from typing import Any
 
 import httpx
@@ -28,20 +35,42 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 API = os.environ.get("DOCUMENT_READER_API", "http://localhost:8000")
+TOKEN = os.environ.get("DOCUMENT_READER_TOKEN", "").strip()  # stdio: the user this server acts as
 client: httpx.Client = httpx.Client(base_url=API, timeout=60)
+# HTTP: the Authorization header of the request being served, set by `pass_on_token`. Tools run in a worker thread,
+# which gets a copy of the context, so each call sees its own caller's.
+caller_auth: ContextVar[str | None] = ContextVar("caller_auth", default=None)
+BLOCK_ID = re.compile(r"^([a-z0-9]+):\d+:\d+$")  # "k3x9p2qa7m:5:3": document, page, place on the page
+NO_TOKEN = (
+    "Not signed in to Document Reader. Make an access token in the app (Settings > Access tokens) and give it to "
+    "this server: DOCUMENT_READER_TOKEN for a local one, or the Authorization: Bearer header when connecting by URL."
+)
 logging.getLogger("httpx").setLevel(logging.WARNING)  # a line per request would flood the MCP log
 log = logging.getLogger("document-reader")
 log.setLevel(logging.INFO)  # its own lines show although the MCP library's are kept at WARNING
 SKIP = {"page_header", "page_footer"}  # running heads and page numbers: noise for reading
 HEADINGS = {"title", "section_header"}
 
+
+async def pass_on_token(ctx, call_next):
+    """Keeps the caller's Authorization header for the tools to send on (HTTP only; stdio has no headers)."""
+    request = getattr(ctx, "request", None)
+    headers = getattr(request, "headers", None)
+    reset = caller_auth.set(headers.get("authorization") if headers is not None else None)
+    try:
+        return await call_next(ctx)
+    finally:
+        caller_auth.reset(reset)
+
+
 server = MCPServer(
     "document-reader",
+    middleware=[pass_on_token],
     log_level="WARNING",
     instructions=(
         "Read and search the user's document library (research papers, financial documents and other PDFs, segmented into blocks by "
         "docling). Every block has a stable id 'doc:page:index'; cite the ids of the blocks you rely on, e.g. "
-        "[6:3:2], so the user can jump to them. Start with list_documents, use search to find passages by "
+        "[k3x9p2qa7m:3:2], so the user can jump to them. Start with list_documents, use search to find passages by "
         "meaning or keyword (reranked, with a relevance score), similar for passages that say what given blocks "
         "say, outline and read to go through a document, get_blocks for exact text around a citation, notes for "
         "what the user highlighted and wrote, and chats for the questions the user asked in the reader's Ask "
@@ -59,11 +88,29 @@ SEARCH_MAX = 50  # the API's limit on results per search
 PREVIEW = 300  # characters of a passage shown when listing a saved chat
 
 
+def auth_header() -> dict:
+    """Who the backend should take this call to be: the HTTP caller's own header, else the stdio token."""
+    if value := caller_auth.get():
+        return {"Authorization": value}
+    return {"Authorization": f"Bearer {TOKEN}"} if TOKEN else {}
+
+
 def call(method: str, path: str, params: dict | None = None, body: dict | None = None) -> Any:
+    headers = auth_header()
+    if not headers:
+        raise ToolError(NO_TOKEN)
     try:
-        res = client.request(method, path, params={k: v for k, v in (params or {}).items() if v is not None}, json=body)
+        res = client.request(
+            method,
+            path,
+            params={k: v for k, v in (params or {}).items() if v is not None},
+            json=body,
+            headers=headers,
+        )
     except httpx.HTTPError as e:
         raise ToolError(f"Can't reach the Document Reader backend at {API}: {e}") from e
+    if res.status_code == 401:
+        raise ToolError(f"{NO_TOKEN} (The backend says: {res.json().get('detail')}.)")
     if res.is_error:
         detail = (
             res.json().get("detail") if res.headers.get("content-type", "").startswith("application/json") else res.text
@@ -98,7 +145,25 @@ def on_page(v: float) -> float:
     return min(max(float(v), 0.0), 1.0)
 
 
-def doc_and_blocks(doc_id: int) -> tuple[dict, list[dict]]:
+def doc_of(block_id: str) -> str:
+    """The document a block id belongs to."""
+    m = BLOCK_ID.match(block_id)
+    if m is None:
+        raise ToolError(f"Bad block id {block_id!r}; ids look like 'k3x9p2qa7m:3:2' (document:page:index).")
+    return m.group(1)
+
+
+def one_doc(block_ids: list[str], why: str) -> str:
+    """The one document all of `block_ids` belong to."""
+    if not block_ids:
+        raise ToolError("Give at least one block id.")
+    docs = {doc_of(bid) for bid in block_ids}
+    if len(docs) > 1:
+        raise ToolError(f"All block ids must be from one document{why}.")
+    return docs.pop()
+
+
+def doc_and_blocks(doc_id: str) -> tuple[dict, list[dict]]:
     # ponytail: fetches every block of the document per call; fine locally, add a paged endpoint if documents get huge.
     res = get(f"/pdfs/{doc_id}/blocks")
     return res["pdf"], res["blocks"]
@@ -111,13 +176,13 @@ def status(pdf: dict) -> str:
 
 
 def line(b: dict) -> str:
-    """`[6:3:2] (caption) text`; paragraphs, the commonest kind, go unlabelled."""
+    """`[k3x9p2qa7m:3:2] (caption) text`; paragraphs, the commonest kind, go unlabelled."""
     label = "" if b["label"] == "text" else f"({b['label']}) "
     return f"[{b['id']}] {label}{b['text'].strip() or '(no text)'}"
 
 
 @server.tool(annotations=READ_ONLY)
-def list_documents(project_id: int | None = None) -> str:
+def list_documents(project_id: str | None = None) -> str:
     """List projects and their documents (id, name, pages, segmentation status). Without project_id, every project."""
     projects = get("/projects")
     if project_id is not None:
@@ -133,7 +198,7 @@ def list_documents(project_id: int | None = None) -> str:
 
 
 @server.tool(annotations=READ_ONLY)
-def outline(doc_id: int) -> str:
+def outline(doc_id: str) -> str:
     """The document's title and section headings in reading order, each with its block id and page. docling's
     headings are unfiltered: author names or stray lines sometimes appear among them."""
     pdf, blocks = doc_and_blocks(doc_id)
@@ -146,7 +211,7 @@ def outline(doc_id: int) -> str:
 
 
 @server.tool(annotations=READ_ONLY)
-def read(doc_id: int, start: str | None = None, max_chars: int = 12000) -> str:
+def read(doc_id: str, start: str | None = None, max_chars: int = 12000) -> str:
     """Read a document block by block in reading order, from block id `start` (default: the beginning), up to about
     max_chars. Page headers and footers are left out. Ends with the block id to pass as `start` to continue."""
     pdf, blocks = doc_and_blocks(doc_id)
@@ -172,12 +237,9 @@ def read(doc_id: int, start: str | None = None, max_chars: int = 12000) -> str:
 @server.tool(annotations=READ_ONLY)
 def get_blocks(block_ids: list[str], context: int = 0) -> str:
     """Exact text of specific blocks, e.g. ones cited by search, with `context` blocks before and after each."""
-    by_doc: dict[int, list[str]] = defaultdict(list)
+    by_doc: dict[str, list[str]] = defaultdict(list)
     for bid in block_ids:
-        try:
-            by_doc[int(bid.split(":")[0])].append(bid)
-        except ValueError:
-            raise ToolError(f"Bad block id {bid!r}; ids look like '6:3:2'.") from None
+        by_doc[doc_of(bid)].append(bid)
     out = []
     for doc_id, ids in by_doc.items():
         pdf, blocks = doc_and_blocks(doc_id)
@@ -194,7 +256,7 @@ def get_blocks(block_ids: list[str], context: int = 0) -> str:
 
 
 def passage(n: int, r: dict, chars: int | None = None) -> str:
-    """`#1 name (doc 6), p3, blocks 6:3:2, 6:3:3, relevance 0.91` then the heading path and the text."""
+    """`#1 name (doc k3x9p2qa7m), p3, blocks k3x9p2qa7m:3:2, ..., relevance 0.91`, the heading path, the text."""
     score = f", relevance {r['relevance']:.2f}" if r.get("relevance") is not None else ""
     head = f"#{n} {r['pdf_name']} (doc {r['pdf_id']}), p{r['page']}, blocks {', '.join(r['block_ids'])}{score}"
     body = r["body"] if chars is None or len(r["body"]) <= chars else r["body"][:chars].rstrip() + " …"
@@ -223,14 +285,14 @@ def caveats(res: dict) -> list[str]:
     return out
 
 
-def find(project_id: int, query: str, doc_id: int | None, limit: int) -> dict:
+def find(project_id: str, query: str, doc_id: str | None, limit: int) -> dict:
     """The backend's search: meaning + keyword, fused, the best reranked and weak ones dropped. The query goes in
     a POST body, so it stays out of the access log."""
     return call("POST", f"/projects/{project_id}/search", body={"q": query, "pdf_id": doc_id, "limit": limit})
 
 
 @server.tool(annotations=READ_ONLY)
-def search(query: str, project_id: int, doc_id: int | None = None, limit: int = 6) -> str:
+def search(query: str, project_id: str, doc_id: str | None = None, limit: int = 6) -> str:
     """Find passages by meaning and by keyword across a project (or one document of it). The best candidates are
     reranked by a model that reads the question with each passage; each result shows that relevance (0..1, best
     first) and passages judged too weak are left out. Each result is a paragraph with its document, page, section
@@ -248,15 +310,7 @@ def similar(block_ids: list[str], scope: str = "others", limit: int = 6) -> str:
     document) or "document" (the same one). The given blocks themselves are never returned."""
     if scope not in ("others", "project", "document"):
         raise ToolError('scope must be "others", "project" or "document".')
-    if not block_ids:
-        raise ToolError("Give at least one block id.")
-    docs = {bid.split(":")[0] for bid in block_ids}
-    if len(docs) > 1:
-        raise ToolError("All block ids must be from one document.")
-    try:
-        doc_id = int(docs.pop())
-    except ValueError:
-        raise ToolError("Bad block id; ids look like '6:3:2'.") from None
+    doc_id = one_doc(block_ids, "")
     pdf, blocks = doc_and_blocks(doc_id)
     by_id = {b["id"]: b for b in blocks}
     missing = [bid for bid in block_ids if bid not in by_id]
@@ -276,7 +330,7 @@ def similar(block_ids: list[str], scope: str = "others", limit: int = 6) -> str:
 
 
 @server.tool(annotations=READ_ONLY)
-def chats(project_id: int, chat_id: str | None = None) -> str:
+def chats(project_id: str, chat_id: str | None = None) -> str:
     """The questions the user asked in the reader's Ask panel, grouped into chats. Without chat_id, the project's
     chats, most recently active first (id, title, number of questions). With chat_id, that chat's questions oldest
     first, each with the passages search found when it was asked (shortened; get_blocks gives the full text).
@@ -311,8 +365,8 @@ def chats(project_id: int, chat_id: str | None = None) -> str:
 
 @server.tool(annotations=READ_ONLY)
 def notes(
-    project_id: int | None = None,
-    doc_id: int | None = None,
+    project_id: str | None = None,
+    doc_id: str | None = None,
     color: str | None = None,
     with_text_only: bool = False,
     contains: str | None = None,
@@ -351,15 +405,7 @@ def annotate(
     one annotation that spans them. color: yellow, green, blue or pink. quote: the passage the note is about
     (default: the blocks' text). Returns the new annotation with its id."""
     check(color, kind)
-    if not block_ids:
-        raise ToolError("Give at least one block id.")
-    docs = {bid.split(":")[0] for bid in block_ids}
-    if len(docs) > 1:
-        raise ToolError("All block ids must be from one document; annotate each document separately.")
-    try:
-        doc_id = int(docs.pop())
-    except ValueError:
-        raise ToolError("Bad block id; ids look like '6:3:2'.") from None
+    doc_id = one_doc(block_ids, "; annotate each document separately")
     pdf, blocks = doc_and_blocks(doc_id)
     by_id = {b["id"]: b for b in blocks}
     missing = [bid for bid in block_ids if bid not in by_id]
@@ -379,7 +425,7 @@ def annotate(
 
 @server.tool(annotations=WRITES)
 def edit_annotation(
-    annotation_id: int, note: str | None = None, color: str | None = None, kind: str | None = None
+    annotation_id: str, note: str | None = None, color: str | None = None, kind: str | None = None
 ) -> str:
     """Change the note, color or kind of an annotation, by the #id that notes and annotate show. note replaces the
     whole note; leave a field out to keep it."""
@@ -391,7 +437,7 @@ def edit_annotation(
 
 
 @server.tool(annotations=DESTRUCTIVE)
-def delete_annotation(annotation_id: int) -> str:
+def delete_annotation(annotation_id: str) -> str:
     """Delete an annotation and its note, by the #id that notes shows. Only on the user's request: their own
     highlights and notes are not recoverable."""
     call("DELETE", f"/annotations/{annotation_id}")
@@ -419,8 +465,10 @@ if __name__ == "__main__":
     )
     args = ap.parse_args()
     try:  # warn now, not on the first tool call, when the backend is down or the address is wrong
-        client.get("/projects", timeout=5).raise_for_status()
+        client.get("/health", timeout=5).raise_for_status()
         log.info("Document Reader MCP: backend %s reachable", API)
+        if not args.http and not TOKEN:
+            log.warning("Document Reader MCP: no DOCUMENT_READER_TOKEN; tools fail until one is set")
     except httpx.HTTPError as e:
         log.warning("Document Reader MCP: backend %s not reachable (%s); tools fail until it is", API, e)
     if not args.http:

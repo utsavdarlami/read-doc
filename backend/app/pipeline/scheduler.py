@@ -31,11 +31,11 @@ FAILURE_TTL = 7 * DAY  # failed jobs and attempt counters, for looking into what
 IN_FLIGHT = {JobStatus.QUEUED, JobStatus.STARTED, JobStatus.DEFERRED, JobStatus.SCHEDULED}
 
 
-def chunk_job(pdf_id: int, start: int) -> str:
+def chunk_job(pdf_id: str, start: int) -> str:
     return f"pr-seg-{pdf_id}-{start}"
 
 
-def index_job(pdf_id: int) -> str:
+def index_job(pdf_id: str) -> str:
     return f"pr-emb-{pdf_id}"
 
 
@@ -54,7 +54,7 @@ class Scheduler:
         self.queue = Queue(GPU_QUEUE, connection=r)
         self._lock = threading.Lock()  # the results consumer and the reconciler both submit
 
-    def submit(self, pdf_id: int) -> None:
+    def submit(self, pdf_id: str) -> None:
         """Enqueue the PDF's next step unless it is in flight. Never raises on Redis errors: the reconciler retries."""
         try:
             with self._lock:
@@ -62,7 +62,7 @@ class Scheduler:
         except redis.RedisError as e:
             log.warning("can't enqueue pdf %s yet (%s); the reconciler will retry", pdf_id, e)
 
-    def retry(self, pdf_id: int) -> None:
+    def retry(self, pdf_id: str) -> None:
         """After the user clears an error: fresh jobs and attempts for the failed step, then carry on. (The failed
         job finished by reporting its error, and would otherwise look like a result still on its way.)"""
         with closing(self.library.connect()) as con:
@@ -76,7 +76,7 @@ class Scheduler:
             log.warning("can't reset jobs for pdf %s (%s); the reconciler will retry", pdf_id, e)
         self.submit(pdf_id)
 
-    def reparse(self, pdf_id: int) -> None:
+    def reparse(self, pdf_id: str) -> None:
         """After the user restarts segmenting (`PdfRepo.restart`): fresh jobs and attempts for every chunk and the
         indexing, since the earlier ones finished and would otherwise look like results still on their way."""
         with closing(self.library.connect()) as con:
@@ -166,7 +166,7 @@ class Scheduler:
 
     # Steps
 
-    def _submit(self, pdf_id: int) -> None:
+    def _submit(self, pdf_id: str) -> None:
         with closing(self.library.connect()) as con:
             pdf = PdfRepo(con).get(pdf_id)
         if pdf is None or pdf["error"]:
@@ -182,7 +182,7 @@ class Scheduler:
         if not self._enqueue(chunk_job(pdf["id"], start), SEGMENT_CHUNK, (pdf["id"], start, end)):
             self.fail(pdf["id"], f"pages {start}–{end} failed {MAX_ATTEMPTS} times (the worker crashed or timed out)")
 
-    def _index(self, pdf_id: int) -> None:
+    def _index(self, pdf_id: str) -> None:
         with closing(self.library.connect()) as con, con:
             missing = retrieval.index(con, pdf_id)  # saves the chunks at once when every vector is already known
         if missing and not self._enqueue(index_job(pdf_id), EMBED_TEXTS, (pdf_id, missing)):
@@ -215,7 +215,7 @@ class Scheduler:
         ended = job.ended_at.timestamp() if job.ended_at else 0
         return status == JobStatus.FINISHED and time.time() - ended < STALE
 
-    def fail(self, pdf_id: int, error: str) -> None:
+    def fail(self, pdf_id: str, error: str) -> None:
         """Mark the PDF failed, so the user sees the error and can retry."""
         with closing(self.library.connect()) as con, con:
             if PdfRepo(con).get(pdf_id):

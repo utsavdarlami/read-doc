@@ -1,5 +1,14 @@
 # Serves the built app and forwards /api/* to the backend container. HTTPS and hostnames are the job of the
 # server-wide proxy in front of this, so this listens on plain :80.
+
+# Requests come through that proxy, from a private address (the Docker bridge). Trusting it passes its
+# X-Forwarded-Proto on to the backend, which marks the sign-in cookie Secure when the browser used HTTPS.
+{
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
 :80 {
 	handle_path /api/* {
 		reverse_proxy backend:8000

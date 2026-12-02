@@ -82,7 +82,7 @@ class ResultWriter:
         if "extraction_id" in entry:
             self.scheduler.fail_extraction(entry["extraction_id"], None, "couldn't save the result")
         elif entry.get("type") != "embeddings" and "pdf_id" in entry:  # a failed index only leaves it unsearchable
-            self.scheduler.fail(int(entry["pdf_id"]), f"couldn't save pages {entry.get('start')}–{entry.get('end')}")
+            self.scheduler.fail(entry["pdf_id"], f"couldn't save pages {entry.get('start')}–{entry.get('end')}")
 
     def _save(self, entry_id: str, entry: dict) -> int | None:
         """Commit one result. Returns the PDF to move along afterwards, or None."""
@@ -108,7 +108,7 @@ class ResultWriter:
         return None
 
     def _save_pages(self, entry: dict) -> int | None:
-        pdf_id, start, end = int(entry["pdf_id"]), int(entry["start"]), int(entry["end"])
+        pdf_id, start, end = entry["pdf_id"], int(entry["start"]), int(entry["end"])
         with closing(self.library.connect()) as con, con:  # blocks and progress land together
             pdfs = PdfRepo(con)
             pdf = pdfs.get(pdf_id)
@@ -126,7 +126,7 @@ class ResultWriter:
         return pdf_id
 
     def _save_vectors(self, entry_id: str, entry: dict) -> int | None:
-        pdf_id = int(entry["pdf_id"])
+        pdf_id = entry["pdf_id"]
         if entry["model"] != retrieval.MODEL:
             log.warning("pdf %s: vectors from %s, expected %s; dropped", pdf_id, entry["model"], retrieval.MODEL)
             record_drop(self.r, entry_id, entry, f"vectors from another model (expected {retrieval.MODEL})")

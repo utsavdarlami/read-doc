@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from app.api.deps import Con, get_annotation, get_pdf
+from app.api.deps import Con, Me, get_annotation, get_pdf
 from app.db import AnnotationRepo
 
 router = APIRouter(tags=["annotations"])
@@ -42,14 +42,14 @@ class AnnotationPatch(BaseModel):
 
 
 @router.get("/pdfs/{pdf_id}/annotations")
-def list_annotations(pdf_id: int, con: Con):
-    get_pdf(con, pdf_id)
+def list_annotations(pdf_id: str, con: Con, user: Me):
+    get_pdf(con, user, pdf_id)
     return AnnotationRepo(con).list(pdf_id)
 
 
 @router.post("/pdfs/{pdf_id}/annotations")
-def create_annotation(pdf_id: int, body: NewAnnotation, con: Con):
-    pdf = get_pdf(con, pdf_id)
+def create_annotation(pdf_id: str, body: NewAnnotation, con: Con, user: Me):
+    pdf = get_pdf(con, user, pdf_id)
     if any(a.page > pdf["pages"] for a in body.anchors):
         raise HTTPException(422, "anchor page is past the end of the pdf")
     with con:
@@ -57,16 +57,16 @@ def create_annotation(pdf_id: int, body: NewAnnotation, con: Con):
 
 
 @router.patch("/annotations/{annotation_id}")
-def update_annotation(annotation_id: int, body: AnnotationPatch, con: Con):
+def update_annotation(annotation_id: str, body: AnnotationPatch, con: Con, user: Me):
     with con:
-        get_annotation(con, annotation_id)
+        get_annotation(con, user, annotation_id)
         AnnotationRepo(con).update(annotation_id, body.model_dump(exclude_none=True))
-    return get_annotation(con, annotation_id)
+    return get_annotation(con, user, annotation_id)
 
 
 @router.delete("/annotations/{annotation_id}", status_code=204)
-def delete_annotation(annotation_id: int, con: Con):
+def delete_annotation(annotation_id: str, con: Con, user: Me):
     with con:
-        get_annotation(con, annotation_id)
+        get_annotation(con, user, annotation_id)
         AnnotationRepo(con).delete(annotation_id)
     return Response(status_code=204)

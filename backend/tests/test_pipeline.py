@@ -11,7 +11,7 @@ from conftest import EMBEDDED, InlinePipeline, fake_blocks
 from fastapi.testclient import TestClient
 from rq import Queue
 from rq.job import Job
-from test_app import blank_pdf, block, seed
+from test_app import blank_pdf, block, owner_id, seed
 
 from app import main as api
 from app import pipeline, retrieval, state
@@ -22,7 +22,7 @@ from app.pipeline.jobqueue import GROUP, STREAM
 
 def new_pdf(library, pages: int) -> int:
     with closing(library.connect()) as con, con:
-        project = ProjectRepo(con).create("P")
+        project = ProjectRepo(con).create(owner_id(con), "P")
         pdf = PdfRepo(con).create(project["id"], "x.pdf", pages)
     library.pdf_path(pdf["id"]).write_bytes(b"%PDF")
     return pdf["id"]

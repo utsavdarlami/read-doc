@@ -10,7 +10,7 @@ type Props = {
   projects: Project[]
   /** 'loading' until the first list arrives; 'offline' when it couldn't be fetched. */
   state: 'loading' | 'ok' | 'offline'
-  onOpen: (id: number) => void
+  onOpen: (id: string) => void
   onNew: () => void
   onRetry: () => void
   onRename: (p: Project) => void
@@ -36,7 +36,8 @@ function sorted(projects: Project[], sort: Sort) {
     documents: (a: Project, b: Project) => b.documents - a.documents,
     active: (a: Project, b: Project) => (b.active ?? '').localeCompare(a.active ?? ''), // projects with no time go last
   }[sort]
-  return [...projects].sort((a, b) => by(a, b) || a.id - b.id)
+  const order = new Map(projects.map((p, i) => [p.id, i])) // the server lists them oldest first
+  return [...projects].sort((a, b) => by(a, b) || order.get(a.id)! - order.get(b.id)!)
 }
 
 /** "7d" with the full local time on hover; a dash for projects from before times were kept. */

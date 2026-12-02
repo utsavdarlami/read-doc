@@ -39,13 +39,13 @@ class Pipeline:
         self.results = ResultWriter(library, r, self.scheduler)
         self._stop = threading.Event()
 
-    def submit(self, pdf_id: int) -> None:
+    def submit(self, pdf_id: str) -> None:
         self.scheduler.submit(pdf_id)
 
-    def retry(self, pdf_id: int) -> None:
+    def retry(self, pdf_id: str) -> None:
         self.scheduler.retry(pdf_id)
 
-    def reparse(self, pdf_id: int) -> None:
+    def reparse(self, pdf_id: str) -> None:
         self.scheduler.reparse(pdf_id)
 
     def extract(self, extraction_id: str) -> None:

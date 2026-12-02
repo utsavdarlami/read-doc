@@ -9,9 +9,9 @@ type Args = {
   /** Blocks to open: the one named in the URL, or a passage's. Cleared once handled. */
   seek: string[] | undefined
   setSeek: (ids: undefined) => void
-  projectId: number | undefined
+  projectId: string | undefined
   /** The document the URL names, and the same document once its list has loaded. */
-  documentId: number | undefined
+  documentId: string | undefined
   open: Pdf | undefined
   doc: PDFDocumentProxy | undefined
   blockById: Map<string, Block>

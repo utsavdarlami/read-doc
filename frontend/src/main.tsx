@@ -1,10 +1,10 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles/index.css'
-import App from './App.tsx'
+import { Session } from './features/account/Session'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Session />
   </StrictMode>,
 )

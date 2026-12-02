@@ -3,11 +3,11 @@ app.api.chats, which saves what it finds."""
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app import state
-from app.api.deps import Con, get_project
+from app.api.deps import Con, Me, get_pdf, get_project
 from app.retrieval import find_passages
 
 router = APIRouter(tags=["search"])
@@ -18,17 +18,18 @@ LIMIT_MAX = 50
 
 class SearchBody(BaseModel):
     q: str = Field(min_length=1, max_length=QUERY_MAX)
-    pdf_id: int | None = None
+    pdf_id: str | None = None
     limit: int = Field(10, ge=1, le=LIMIT_MAX)
     rerank: bool = True
 
 
 @router.get("/projects/{project_id}/search")
 def search(
-    project_id: int,
+    project_id: str,
     con: Con,
+    user: Me,
     q: Annotated[str, Query(min_length=1, max_length=QUERY_MAX)],
-    pdf_id: int | None = None,
+    pdf_id: str | None = None,
     limit: Annotated[int, Query(ge=1, le=LIMIT_MAX)] = 10,
     rerank: bool = True,
 ):
@@ -39,12 +40,19 @@ def search(
     was off or didn't answer in time (then `relevance` is None). `semantic` is false when the query worker didn't
     answer in time and results are by keyword alone. `unindexed` lists the project's PDFs that search can't see yet
     (still segmenting or indexing, failed, or without text)."""
-    get_project(con, project_id)
+    check_scope(con, user, project_id, pdf_id)
     return find_passages(con, state.pipe, project_id, q, pdf_id=pdf_id, limit=limit, rerank=rerank)
 
 
 @router.post("/projects/{project_id}/search")
-def search_post(project_id: int, con: Con, body: SearchBody):
+def search_post(project_id: str, con: Con, user: Me, body: SearchBody):
     """GET /search with the question in the body, so it stays out of the access log (the MCP server uses this)."""
-    get_project(con, project_id)
+    check_scope(con, user, project_id, body.pdf_id)
     return find_passages(con, state.pipe, project_id, body.q, pdf_id=body.pdf_id, limit=body.limit, rerank=body.rerank)
+
+
+def check_scope(con, user: dict, project_id: str, pdf_id: str | None) -> None:
+    """404 unless the project is the user's and the document, if one is named, is in it."""
+    get_project(con, user, project_id)
+    if pdf_id is not None and get_pdf(con, user, pdf_id)["project_id"] != project_id:
+        raise HTTPException(404, "no such pdf in this project")

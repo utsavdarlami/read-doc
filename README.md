@@ -56,7 +56,12 @@ The AI work happens in three **workers**, which take jobs from Redis queues: the
    npm run dev
    ```
 
-Open **http://localhost:5173**, create a project, and drop in a PDF.
+5. Make yourself an account (you're asked for a password), then open **http://localhost:5173**, sign in, create a project, and drop in a PDF:
+
+   ```bash
+   cd backend
+   uv run python -m app.accounts add <name> <email> --admin
+   ```
 
 The first time they start, the workers download docling's models, the search model and the reranker (about 2 GB). After that it works offline. Uploads are accepted while a worker or Redis is down and are processed once they're back; while the query worker is down, search finds passages by keyword only, and while the rerank worker is down (or busy for more than 5 seconds) it returns them unreranked.
 
@@ -74,7 +79,7 @@ for w in gpu query rerank; do
 done
 ```
 
-Open **http://localhost:8080**. From your other devices, over Tailscale only: `sudo tailscale serve --bg --http 8080 http://127.0.0.1:8080` once (and `--http 9181 http://127.0.0.1:9181` for the job dashboard), then `http://<your-machine>:8080`. Every port is published on 127.0.0.1 only: Docker skips the host firewall, so `0.0.0.0` would reach the LAN, and over IPv6 possibly the internet. Everything starts with the machine and restarts if it crashes; the workers need `loginctl enable-linger` to start at boot without logging in.
+Make the first account with `docker compose exec backend python -m app.accounts add <name> <email> --admin` (it asks for a password), then open **http://localhost:8080** and sign in. From your other devices, over Tailscale only: `sudo tailscale serve --bg --http 8080 http://127.0.0.1:8080` once (and `--http 9181 http://127.0.0.1:9181` for the job dashboard), then `http://<your-machine>:8080`. Every port is published on 127.0.0.1 only: Docker skips the host firewall, so `0.0.0.0` would reach the LAN, and over IPv6 possibly the internet. Everything starts with the machine and restarts if it crashes; the workers need `loginctl enable-linger` to start at boot without logging in.
 
 - **Five containers.** `redis` holds the job queues and the results stream; `backend` runs the API (a small image: no models); `web` serves the built app and forwards `/api/*` to the backend and `/mcp` to `mcp`, so the app needs only one port; `mcp` is the MCP server over HTTP (see Ask Claude about your documents); `rq-dashboard` shows the queues (below).
 - **Three workers on the host.** `worker/` has its own environment with docling, the embedder, the reranker and CUDA PyTorch. The workers read PDFs from `backend/data/pdfs/` and send results through Redis; only the backend writes the database. The unit files assume the repo is at `~/Desktop/homeServer/apps/paper-reader`; edit their paths if not. Logs: `journalctl --user -u document-reader-gpu -f` (or `-query`, `-rerank`). On a 6 GB GPU the GPU worker (up to ~3 GB after embedding) and the rerank worker (~1 GB) share it.
@@ -104,7 +109,7 @@ Drop PDFs anywhere on the page, or use **Add documents** in the sidebar. PNG, JP
 | Clear the selection | Esc |
 | Copy a block's text | Click the block, then **Copy text** or ⌘/Ctrl + C |
 
-Clicking a block also opens a card with its text and a reference such as `@[7:5:3]`. **Copy text** copies the block's text; **Copy reference** copies the reference, to paste into your notes.
+Clicking a block also opens a card with its text and a reference such as `@[m7c4h2pz9e:5:3]`. **Copy text** copies the block's text; **Copy reference** copies the reference, to paste into your notes.
 
 ### Asking questions
 
@@ -126,9 +131,12 @@ The address bar always shows where you are, so refresh, the back button and shar
 | Address | Opens |
 | --- | --- |
 | `/` | Home: all your projects |
-| `/projects/1` | A project |
-| `/projects/1/documents/7` | A document |
-| `/projects/1/documents/7#7:5:3` | A document, scrolled to that passage and selected |
+| `/settings` | Your account, access tokens and (admins) people |
+| `/projects/k3x9p2qa7m` | A project |
+| `/projects/k3x9p2qa7m/documents/m7c4h2pz9e` | A document |
+| `/projects/k3x9p2qa7m/documents/m7c4h2pz9e#m7c4h2pz9e:5:3` | A document, scrolled to that passage and selected |
+
+Ids are random (ten lowercase letters and digits), so an address says nothing about how many projects or documents there are, and can't be guessed. A block's id starts with its document's. Links only open for the person whose library it is.
 
 Selecting a block puts its id in the address, so copying the address gives a link to that exact passage.
 
@@ -139,34 +147,46 @@ Document Reader includes an [MCP](https://modelcontextprotocol.io/) server, so C
 - "What did I highlight in this project, and what did I write about it?"
 - "Highlight the passages with the key numbers, and note why each matters."
 
-Claude cites the passages it relies on by their block ids (like `[7:5:3]`), so you can open them with a link like `/projects/1/documents/7#7:5:3`.
+Claude cites the passages it relies on by their block ids (like `[m7c4h2pz9e:5:3]`), so you can open them with a link like `/projects/k3x9p2qa7m/documents/m7c4h2pz9e#m7c4h2pz9e:5:3`.
 
-**With Claude Code in this folder:** it's already set up. Start the backend, open Claude Code here, and allow the `document-reader` server when asked.
+Claude works as you, with an **access token**: make one in **Settings → Access tokens** (one per place you use Claude, so you can revoke each on its own). It sees only your library. Settings also shows the command below with your address filled in.
+
+**By URL (nothing to install):** with Docker, the `mcp` service serves it over HTTP at `/mcp` on the app's own address. Set `MCP_HOST` in `.env` to the name your devices use for the app (behind a reverse proxy, its host name), then:
+
+```bash
+claude mcp add --transport http document-reader https://<app address>/mcp --header "Authorization: Bearer <token>"
+```
+
+One `mcp` service serves everyone: it passes each caller's token on to the backend. This works for Claude Code, the Agent SDK and any MCP client that can send a header.
+
+**With Claude Code in this folder:** it's already set up (`.mcp.json`). Put your token in the environment first (`export DOCUMENT_READER_TOKEN=drt_...`), start the backend, open Claude Code here, and allow the `document-reader` server when asked.
 
 **From anywhere else on the same machine:**
 
 ```bash
-claude mcp add document-reader -- uv run /path/to/paper-reader/backend/app/mcp_server.py
+claude mcp add document-reader -e DOCUMENT_READER_TOKEN=<token> -- uv run /path/to/paper-reader/backend/app/mcp_server.py
 ```
-
-**From another device, by URL (nothing to install):** with Docker, the `mcp` service serves it over HTTP at `/mcp` on the app's own address. Set `MCP_HOST` in `.env` to the name your devices use for the app (behind a reverse proxy, its host name), then:
-
-```bash
-claude mcp add --transport http document-reader https://<app address>/mcp
-```
-
-This works for Claude Code and the Agent SDK. Claude Desktop's and claude.ai's custom connectors connect from Anthropic's servers, so they can't reach an address that is only on your private network.
 
 What Claude can do with it:
 - **Read:** `list_documents`, `outline`, `read`, `get_blocks`.
 - **Find:** `search` (meaning and keyword, reranked, with a relevance score; weak matches left out), `similar` (passages that make the same point as given blocks, in other documents by default), `notes` (your highlights and notes, filtered by colour or words) and `chats` (the questions you asked in the Ask panel, with what they found).
 - **Write:** `annotate`, `edit_annotation` and `delete_annotation`.
 
+## Accounts
+
+Everyone signs in, with their name or email and a password, and has their own library: their projects, documents, notes, chats and extractions, which nobody else can see or reach, even with a link. There's no sign-up page. An admin adds people in **Settings → People** and can set a forgotten password or remove someone (with their whole library).
+
+- **The first admin** is made on the server: `python -m app.accounts add <name> <email> --admin` (in Docker: `docker compose exec backend python -m app.accounts ...`). It asks for the password, or reads one line from stdin. A library from before accounts goes to this first admin. `python -m app.accounts password <name>` sets a new password if an admin is locked out; `list` shows everyone.
+- **Signing in** sets a cookie (HttpOnly, SameSite=Lax, Secure over HTTPS) that lasts 30 days from its last use. Ten wrong passwords for one name within 15 minutes lock that name for the rest of them. Changes sent from another site's page are refused.
+- **Access tokens** (`drt_...`, sent as `Authorization: Bearer`) are for agents and scripts; they act as their user until revoked.
+- Passwords are hashed with scrypt; of sessions and tokens only a SHA-256 is stored.
+- `/status` (the pipeline) is for admins only, as it names everyone's documents.
+
 ## Using it from other devices
 
 The app works from any device that can reach your machine, e.g. over [Tailscale](https://tailscale.com/): open `http://<your-machine>:5173`. It finds the backend on port 8000 of the same host. If your device uses a name the dev server doesn't know, allow it with `VITE_ALLOWED_HOSTS=<name> npm run dev`, and add the app's address to the backend's `CORS_ORIGINS`.
 
-> **There are no accounts or passwords yet.** Anyone who can reach these ports can read and change your library, so only expose them on a private network.
+> Everything in the app and the API needs a sign-in (see [Accounts](#accounts)). The job dashboard (`:9181`) and Redis have no accounts of their own: keep them off the public internet.
 
 ## Settings
 
@@ -179,6 +199,7 @@ The app works from any device that can reach your machine, e.g. over [Tailscale]
 | `RERANK_DEVICE` | rerank worker | automatic | Force the reranker onto `cpu` or `cuda` |
 | `VITE_API_URL` | frontend | port 8000 on the same host | Where the app finds the backend |
 | `VITE_ALLOWED_HOSTS` | frontend | none | Extra hostnames the dev server answers to |
+| `DOCUMENT_READER_TOKEN` | MCP server (stdio) | none | The access token it acts with (Settings → Access tokens); over HTTP each caller sends its own instead |
 | `DOCUMENT_READER_API` | MCP server | `http://localhost:8000` | Where the MCP server finds the backend (from another device: the app's address plus `/api`) |
 | `MCP_HOST` | `mcp` service | `localhost` | The host name agents use to reach `/mcp`; requests naming any other host are refused |
 
@@ -188,7 +209,7 @@ The app works from any device that can reach your machine, e.g. over [Tailscale]
 - `backend/`: FastAPI, [docling](https://github.com/docling-project/docling) and SQLite.
   - Uploading a PDF stores it and queues it (Redis + RQ). The worker segments it 10 pages per job and adds each result to the Redis Stream `pr:results`; the backend's `db-writer` consumer saves it, then queues the next chunk, so several uploads take turns. A reconciler re-queues anything unfinished, so nothing is lost if Redis, a worker or the backend restarts.
   - Once segmented, it's indexed for search: the backend groups blocks into paragraphs (each led by its section's heading path; small pieces such as list items or a receipt's price join their neighbours), the GPU worker embeds the new ones with a local model (EmbeddingGemma 2), and SQLite full-text search covers keywords; results merge both rankings. Each query is embedded by the query worker; if it doesn't answer within 2 seconds, search ranks by keyword alone and says so (`"semantic": false`). A keyword match counts only if it is at least averagely similar in meaning. The best 30 are then re-scored by the rerank worker (gte-reranker-modernbert-base, which reads the question and each passage together) and re-sorted by its `relevance`; if it doesn't answer within 5 seconds, the order stays (`"reranked": false`). `rerank=false` skips it.
-  - Block ids are `pdf:page:index` and never change, so links, notes and citations stay valid.
+  - Block ids are `pdf:page:index` and never change, so links, notes and citations stay valid. Ids are random text (`app/ids.py`); a library from before that is converted once on start (`migrations.random_ids`: every place a block id is kept, and the PDF files), after copying the database to `library.before-random-ids-*.db`.
 
 Where things are. Each layer has one job: the HTTP layer validates and maps errors, the work happens in the modules
 below it, and storage never commits on its own.
@@ -203,6 +224,8 @@ frontend/src/
   lib/api/               the backend client, one module per area (projects, documents, annotations, chats)
   lib/                   format.ts (times, names), files.ts (what can be uploaded), storage.ts (localStorage),
                          annotate.ts (selections, anchors), route.ts (URLs)
+  features/account/      Session (who is signed in; the sign-in screen until someone is), SignIn, Settings and its
+                         dialogs (password, access tokens, people)
   features/home/         the project list
   features/library/      the sidebar, its documents (useDocuments) and uploads (useUploads)
   features/reader/       Reader and PdfPage, the open document (useDocument), selection (useSelection),
@@ -213,8 +236,12 @@ frontend/src/
 backend/app/
   main.py                assembles the app: logging, startup, error handling, CORS, routers; `uvicorn app.main:app`
   state.py               the library and the pipeline, shared by the routes
-  api/                   HTTP routes by area: projects, documents, annotations, search, chats, system; deps.py
-                         (a connection per request, 404 lookups)
+  auth.py                password hashing (scrypt), session and token secrets, the sign-in throttle
+  accounts.py            `python -m app.accounts add|password|list`: the first admin, and a way back in
+  ids.py                 random ids for projects, documents, annotations, users and tokens
+  api/                   HTTP routes by area: auth (sign-in, account, tokens, people), projects, documents,
+                         annotations, search, chats, extract, system; deps.py (a connection per request, who is
+                         asking, and lookups that 404 on anything missing or someone else's)
   db/                    SQLite: schema, migrations, Library, and a repository per area (no commits inside)
   retrieval/             search: chunking (blocks into paragraphs), indexing (vectors in step with blocks),
                          ranking (cosine + BM25, fused), passages (rerank, relevance floor, headings)
@@ -236,7 +263,7 @@ Style: `uvx ruff check --fix && uvx ruff format` for Python (settings in `ruff.t
 `npm run lint` in `frontend/` (Prettier, oxlint). The UI follows `ui_design_guide.md`; Python follows
 `code_writing_tips.md`.
 
-Main API routes: `GET/POST /projects`, `GET/POST /projects/{id}/pdfs`, `GET /projects/{id}/search?q=` (or `POST` with the question in the body), `GET /projects/{id}/sessions` (Ask chats), `GET /sessions/{id}/asks`, `PATCH/DELETE /sessions/{id}`, `POST /projects/{id}/asks` (ask and save), `POST /asks/{id}/rerun`, `GET /pdfs/{id}/blocks`, `GET /pdfs/{id}/file`, `GET/POST /pdfs/{id}/annotations`, `PATCH/DELETE /annotations/{id}`. Interactive docs are at http://localhost:8000/docs while the backend runs.
+Main API routes: `POST /auth/login`, `POST /auth/logout`, `GET /me`, `PUT /me/password`, `GET/POST /me/tokens`, `DELETE /me/tokens/{id}`, `GET/POST /users`, `PUT /users/{id}/password`, `DELETE /users/{id}` (admins), `GET/POST /projects`, `GET/POST /projects/{id}/pdfs`, `GET /projects/{id}/search?q=` (or `POST` with the question in the body), `GET /projects/{id}/sessions` (Ask chats), `GET /sessions/{id}/asks`, `PATCH/DELETE /sessions/{id}`, `POST /projects/{id}/asks` (ask and save), `POST /asks/{id}/rerun`, `GET /pdfs/{id}/blocks`, `GET /pdfs/{id}/file`, `GET/POST /pdfs/{id}/annotations`, `PATCH/DELETE /annotations/{id}`. Interactive docs are at http://localhost:8000/docs while the backend runs.
 
 Run the tests with `cd backend && uv run pytest` and `cd worker && uv run pytest` (Redis is faked; nothing needs to be running).
 

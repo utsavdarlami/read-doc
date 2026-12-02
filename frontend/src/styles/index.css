@@ -11,4 +11,5 @@
 @import '../features/reader/notes.css';
 @import '../features/ask/ask.css';
 @import '../features/extract/extract.css';
+@import '../features/account/account.css';
 @import '../shell/responsive.css';

@@ -1,0 +1,98 @@
+import { useId, useState } from 'react'
+import { BrandMark } from '../../components/icons'
+import { serverSays, useAction } from '../../hooks/useAction'
+import { useTheme } from '../../hooks/useTheme'
+import { signIn, type User } from '../../lib/api'
+
+type Props = {
+  /** checking: asking the server who this is; offline: it can't be reached; ended: a session just ran out. */
+  state: 'checking' | 'offline' | 'out' | 'ended'
+  onRetry: () => void
+  onSignedIn: (user: User) => void
+}
+
+/** The sign-in screen. There is no sign-up: an admin adds people in Settings. */
+export function SignIn({ state, onRetry, onSignedIn }: Props) {
+  useTheme() // the chosen theme, before the app (which owns the toggle) is up
+  const [login, setLogin] = useState('')
+  const [password, setPassword] = useState('')
+  const { busy, error, run } = useAction(() => {})
+  const loginId = useId()
+  const passwordId = useId()
+  const errorId = useId()
+
+  if (state === 'checking') return <main className="signIn" aria-busy="true" />
+
+  return (
+    <main className="signIn">
+      <div className="signInCard">
+        <div className="signInBrand">
+          <BrandMark />
+          Document Reader
+        </div>
+        {state === 'offline' ? (
+          <>
+            <h1>Can't reach the server</h1>
+            <p className="signInLead">Document Reader keeps your library on its backend. Check that it's running.</p>
+            <button className="pill primary signInSubmit" onClick={onRetry} autoFocus>
+              Try again
+            </button>
+          </>
+        ) : (
+          <form
+            onSubmit={e => {
+              e.preventDefault()
+              if (!login.trim() || !password || busy) return
+              run(
+                async () => onSignedIn(await signIn(login.trim(), password)),
+                serverSays("Couldn't sign in. Try again."),
+              )
+            }}
+          >
+            <h1>Sign in</h1>
+            <p className="signInLead">
+              {state === 'ended' ? 'Your session ended. Sign in again to carry on where you were.' : 'To your library.'}
+            </p>
+            <div className="field">
+              <label htmlFor={loginId}>Name or email</label>
+              <input
+                id={loginId}
+                value={login}
+                onChange={e => setLogin(e.target.value)}
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+                autoFocus
+                aria-invalid={!!error || undefined}
+                aria-describedby={error ? errorId : undefined}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor={passwordId}>Password</label>
+              <input
+                id={passwordId}
+                type="password"
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                autoComplete="current-password"
+                required
+                aria-invalid={!!error || undefined}
+                aria-describedby={error ? errorId : undefined}
+              />
+            </div>
+            {error && (
+              <p id={errorId} className="formError" role="alert">
+                {error}
+              </p>
+            )}
+            <button type="submit" className="pill primary signInSubmit" disabled={busy || !login.trim() || !password}>
+              {busy ? 'Signing in…' : 'Sign in'}
+            </button>
+            <p className="signInHint">No account yet? Ask whoever runs this server to add you.</p>
+          </form>
+        )}
+      </div>
+    </main>
+  )
+}

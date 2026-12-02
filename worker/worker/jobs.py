@@ -50,7 +50,7 @@ def converter(force_ocr: bool = False) -> DocumentConverter:
     return _converters[force_ocr]
 
 
-def parse(path: Path, pdf_id: int, start: int = 1, end: int = sys.maxsize) -> list[dict]:
+def parse(path: Path, pdf_id: str, start: int = 1, end: int = sys.maxsize) -> list[dict]:
     """Pages start..end of the PDF as blocks. docling replaces a page whose text layer is broken throughout; a page
     with only a few broken characters keeps its layer, and those are often the numbers that matter (the brokerage
     statement's portfolio value read "$2��,222�20"). So a page still garbled is converted again with OCR."""
@@ -70,7 +70,7 @@ def garbled_pages(blocks: list[dict]) -> list[int]:
     return sorted({page for page, text in texts if GARBLED in text})
 
 
-def to_blocks(doc: DoclingDocument, pdf_id: int, pages: list[Page] | None = None) -> list[dict]:
+def to_blocks(doc: DoclingDocument, pdf_id: str, pages: list[Page] | None = None) -> list[dict]:
     """Flatten body items into blocks with id "pdf:page:index"; `box` is [x0, y0, x1, y1] as page fractions. A table's
     text is docling's Markdown of it, and its `cells` are docling's: {row, col, col_end, text, header, box}, empty
     ones left out. A block made of several text cells (lines, or words read by OCR) keeps them as `lines`
@@ -153,7 +153,7 @@ def _lines(clusters: list[tuple[list[float], list[dict]]], box: list[float], tol
     return []
 
 
-def segment_chunk(pdf_id: int, start: int, end: int) -> int:
+def segment_chunk(pdf_id: str, start: int, end: int) -> int:
     """Segment pages start..end of the stored PDF and publish the blocks, or the error, to `pr:results`. Returns the
     number of blocks. A crash or timeout is left to RQ and the API's reconciler, which re-enqueues the chunk."""
     path = DATA_DIR / "pdfs" / f"{pdf_id}.pdf"

@@ -7,7 +7,7 @@ type Props = {
   p: Passage
   /** The question, whose words are marked in the passage. */
   q: string
-  projectId: number
+  projectId: string
   /** Name the document (questions asked of the whole project). */
   showDoc: boolean
   active: boolean

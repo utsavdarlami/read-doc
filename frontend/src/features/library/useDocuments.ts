@@ -12,7 +12,7 @@ const STATUS_POLL_MS = 3000 // how often the list refreshes while a document is 
  * changes before it answers, so one project's documents never show in another. `known`: the project exists (only ids
  * the server listed are loaded).
  */
-export function useDocuments(projectId: number | undefined, known: boolean, { fail }: Pick<Notices, 'fail'>) {
+export function useDocuments(projectId: string | undefined, known: boolean, { fail }: Pick<Notices, 'fail'>) {
   const [pdfs, setPdfs] = useState<Pdf[]>([])
   const [state, setState] = useState<'loading' | 'ok' | 'failed'>('loading')
   const [attempt, setAttempt] = useState(0)
@@ -75,7 +75,7 @@ export function useDocuments(projectId: number | undefined, known: boolean, { fa
   const replace = (pdf: Pdf) => setPdfs(ps => ps.map(p => (p.id === pdf.id ? pdf : p)))
   /** Adds a new document, unless the status refresh has listed it already (with newer progress). */
   const add = (pdf: Pdf) => setPdfs(ps => (ps.some(p => p.id === pdf.id) ? ps : [...ps, pdf]))
-  const remove = (id: number) => setPdfs(ps => ps.filter(p => p.id !== id))
+  const remove = (id: string) => setPdfs(ps => ps.filter(p => p.id !== id))
 
   return { pdfs, state, replace, add, remove, reload: () => setAttempt(n => n + 1) }
 }

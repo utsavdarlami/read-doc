@@ -61,7 +61,7 @@ def embed(texts: list[str], query: bool = False) -> np.ndarray:
     return np.asarray(vecs, dtype=np.float32)
 
 
-def embed_texts(pdf_id: int, items: list[tuple[str, str]]) -> int:
+def embed_texts(pdf_id: str, items: list[tuple[str, str]]) -> int:
     """Embed a PDF's search chunks, given as (hash, text), and add the vectors to `pr:results`. A crash is left to
     RQ and the API's reconciler, which re-enqueues the job."""
     hashes = [h for h, _ in items]

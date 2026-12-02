@@ -1,44 +1,60 @@
-"""Projects: named groups of documents."""
+"""Projects: named groups of documents. Each belongs to one user, who alone sees it."""
+
+import sqlite3
 
 from fastapi import APIRouter, Response
 
 from app import state
-from app.api.deps import Con, Named, clean_name, get_project
+from app.api.deps import Con, Me, Named, clean_name, get_project
 from app.db import PdfRepo, ProjectRepo
 
 router = APIRouter(tags=["projects"])
 
 
 @router.get("/projects")
-def list_projects(con: Con):
-    return ProjectRepo(con).list()
+def list_projects(con: Con, user: Me):
+    return ProjectRepo(con).list(user["id"])
 
 
 @router.post("/projects")
-def create_project(body: Named, con: Con):
+def create_project(body: Named, con: Con, user: Me):
     name = clean_name(body)
     with con:
-        return ProjectRepo(con).create(name)
+        return ProjectRepo(con).create(user["id"], name)
 
 
 @router.patch("/projects/{project_id}")
-def rename_project(project_id: int, body: Named, con: Con):
+def rename_project(project_id: str, body: Named, con: Con, user: Me):
     name = clean_name(body)
     with con:
-        project = get_project(con, project_id)
+        project = get_project(con, user, project_id)
         ProjectRepo(con).rename(project_id, name)
     return {**project, "name": name}
 
 
 @router.delete("/projects/{project_id}", status_code=204)
-def delete_project(project_id: int, con: Con):
+def delete_project(project_id: str, con: Con, user: Me):
     """Delete the project with all its PDFs, their blocks and files, and its chats."""
     with con:
-        get_project(con, project_id)
-        pdf_ids = PdfRepo(con).ids(project_id)
-        for pdf_id in pdf_ids:
-            PdfRepo(con).delete(pdf_id)
-        ProjectRepo(con).delete(project_id)
-    for pdf_id in pdf_ids:  # after commit: a failed delete never leaves rows pointing at missing files
-        state.library.pdf_path(pdf_id).unlink(missing_ok=True)
+        get_project(con, user, project_id)
+        pdf_ids = delete_projects(con, [project_id])
+    remove_files(pdf_ids)
     return Response(status_code=204)
+
+
+def delete_projects(con: sqlite3.Connection, project_ids: list[str]) -> list[str]:
+    """Delete the projects and everything in them, inside the caller's transaction. Returns the ids of the PDFs whose
+    files to remove once it commits."""
+    pdf_ids = []
+    for project_id in project_ids:
+        for pdf_id in PdfRepo(con).ids(project_id):
+            PdfRepo(con).delete(pdf_id)
+            pdf_ids.append(pdf_id)
+        ProjectRepo(con).delete(project_id)
+    return pdf_ids
+
+
+def remove_files(pdf_ids: list[str]) -> None:
+    """After commit: a failed delete never leaves rows pointing at missing files."""
+    for pdf_id in pdf_ids:
+        state.library.pdf_path(pdf_id).unlink(missing_ok=True)

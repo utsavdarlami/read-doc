@@ -1,17 +1,20 @@
 // The address bar holds what's open, so a refresh, Back and a shared link all land in the same place.
-//   /                              the library (opens the last project you used)
-//   /projects/3                    a project
-//   /projects/3/documents/12          a document in it
-//   /projects/3/documents/12#12:4:2   that document, scrolled to block 12:4:2 and selected
+//   /                                          the library (opens the last project you used)
+//   /settings                                  your account, access tokens, and (for admins) people
+//   /projects/k3x9p2qa7m                       a project
+//   /projects/k3x9p2qa7m/documents/m7c4h2pz9e  a document in it
+//   /projects/k3x9p2qa7m/documents/m7c4h2pz9e#m7c4h2pz9e:4:2   that document, scrolled to block m7c4h2pz9e:4:2 and selected
 
-export type Route = { projectId?: number; documentId?: number; blockId?: string }
+export type Route = { projectId?: string; documentId?: string; blockId?: string; settings?: boolean }
 
-// Ids are parsed here and nowhere else, so changing their format (e.g. to UUIDs) touches only this file and the API types.
-const parseId = (s: string | undefined) => (s && /^\d+$/.test(s) ? Number(s) : undefined)
+// Ids are random lowercase letters and digits (backend app/ids.py). Parsed here and nowhere else. An old numeric
+// address still parses, and then shows "not found" like any id that isn't yours.
+const parseId = (s: string | undefined) => (s && /^[a-z0-9]{1,64}$/.test(s) ? s : undefined)
 
 export function parseRoute(loc: { pathname: string; hash: string } = location): Route {
-  const [, projects, projectId, documents, documentId] = loc.pathname.split('/')
-  if (projects !== 'projects') return {}
+  const [, first, projectId, documents, documentId] = loc.pathname.split('/')
+  if (first === 'settings') return { settings: true }
+  if (first !== 'projects') return {}
   const route: Route = { projectId: parseId(projectId) }
   if (route.projectId !== undefined && documents === 'documents') route.documentId = parseId(documentId)
   const block = decodeURIComponent(loc.hash.slice(1))
@@ -19,7 +22,8 @@ export function parseRoute(loc: { pathname: string; hash: string } = location): 
   return route
 }
 
-export function routeUrl({ projectId, documentId, blockId }: Route) {
+export function routeUrl({ projectId, documentId, blockId, settings }: Route) {
+  if (settings) return '/settings'
   if (projectId === undefined) return '/'
   let url = `/projects/${projectId}`
   if (documentId !== undefined)

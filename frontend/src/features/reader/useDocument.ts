@@ -39,7 +39,7 @@ export function useDocument(
   useEffect(() => {
     if (!loadId) return
     let cancelled = false
-    const task = getDocument({ url: api.pdfUrl(loadId) })
+    const task = getDocument({ url: api.pdfUrl(loadId), withCredentials: true })
     task.promise
       .then(async d => {
         const vp = (await d.getPage(1)).getViewport({ scale: 1 })

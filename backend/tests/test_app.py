@@ -11,7 +11,9 @@ from fastapi.testclient import TestClient
 
 from app import main as api
 from app import retrieval, state
+from app.api.deps import current_user
 from app.db import BlockRepo, ChunkRepo, Library, PdfRepo, ProjectRepo
+from app.db.users import UserRepo
 from app.pipeline import scheduler
 from app.retrieval import passages
 
@@ -217,7 +219,7 @@ def test_created_backfilled_for_old_libraries(tmp_path):
     lib.init()
     lib.init()  # a second start changes nothing
     with closing(lib.connect()) as con:
-        old, empty = ProjectRepo(con).list()
+        old, empty = [ProjectRepo(con).get(i) for (i,) in con.execute("SELECT id FROM projects ORDER BY rowid")]
     assert (old["created"], old["active"], old["documents"]) == ("2023-11-14 22:13:20", "2023-11-15 22:13:20", 2)
     assert (empty["created"], empty["active"]) == (None, None)
 
@@ -342,14 +344,20 @@ def test_chunk_groups_blocks_under_headings():
     assert retrieval.split_heading("Gone.\nMore.", None) == (None, "Gone.\nMore.")
 
 
+def owner_id(con) -> str:
+    """The id of the user the `library` fixture makes."""
+    return con.execute("SELECT id FROM users WHERE name = 'tester'").fetchone()[0]
+
+
 def seed(library, project_name, pdf_name, blocks):
     """A fully segmented PDF with the given blocks, indexed. Returns (project id, pdf id)."""
     from app.db import BlockRepo, ProjectRepo
 
     with closing(library.connect()) as con, con:
-        project = next((p for p in ProjectRepo(con).list() if p["name"] == project_name), None) or ProjectRepo(
+        user_id = owner_id(con)
+        project = next((p for p in ProjectRepo(con).list(user_id) if p["name"] == project_name), None) or ProjectRepo(
             con
-        ).create(project_name)
+        ).create(user_id, project_name)
         pdf = PdfRepo(con).create(project["id"], pdf_name, 2)
         PdfRepo(con).set_done(pdf["id"], 2)
         BlockRepo(con).save(pdf["id"], [{**b, "id": b["id"].replace("P", str(pdf["id"]))} for b in blocks])
@@ -371,7 +379,7 @@ def test_keyword_matches_need_a_median_cosine(library):
     """A keyword hit counts only if the meaning ranking finds it at least averagely similar."""
     unit = lambda *xs: (np.eye(retrieval.DIM)[list(xs)].sum(axis=0) / np.sqrt(len(xs))).astype(np.float32)
     with closing(library.connect()) as con, con:
-        project = ProjectRepo(con).create("P")
+        project = ProjectRepo(con).create(owner_id(con), "P")
         pdf = PdfRepo(con).create(project["id"], "a.pdf", 1)
         ChunkRepo(con).replace(
             pdf["id"],
@@ -578,8 +586,9 @@ def test_questions_from_before_chats_get_one_per_project(tmp_path):
     lib.init()  # twice: nothing more to do
     with closing(lib.connect()) as con:
         [s] = [dict(r) for r in con.execute("SELECT * FROM sessions")]
-        assert (s["project_id"], s["title"], s["created"], s["active"]) == (
-            1,
+        project = con.execute("SELECT name FROM projects WHERE id = ?", (s["project_id"],)).fetchone()[0]
+        assert (project, s["title"], s["created"], s["active"]) == (
+            "A",
             "first",
             "2026-11-25 09:00:00",
             "2026-11-25 12:00:00",
@@ -601,11 +610,12 @@ def test_startup_indexes_segmented_pdfs_without_chunks(library, worker):
         assert c.get(f"/projects/{p}/search", params={"q": "old"}).json()["results"][0]["pdf_id"] == a
 
 
-def test_ids_are_never_reused(tmp_path, monkeypatch, worker):
-    """A deleted project's, PDF's or annotation's id isn't given to the next one, or old block ids, URLs, cached
-    files and client state would point at it. An older database, made before AUTOINCREMENT, is rebuilt with its
-    rows and references intact."""
-    import sqlite3
+def test_old_libraries_get_random_ids_everywhere_they_are_kept(tmp_path, monkeypatch, worker):
+    """A library from before random ids: projects, documents and annotations get random ones, and every block id that
+    began with a document's number begins with its new id instead, in blocks, notes' anchors, search chunks, saved Ask
+    results and extracted values (but not in a value's text). Files are renamed, the old database is kept as a
+    backup, and the first admin then owns the old projects. Older libraries without AUTOINCREMENT go through too."""
+    import json
 
     old = sqlite3.connect(tmp_path / "library.db")
     old.executescript("""
@@ -614,35 +624,122 @@ def test_ids_are_never_reused(tmp_path, monkeypatch, worker):
           pages INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, error TEXT);
         CREATE TABLE blocks (id TEXT PRIMARY KEY, pdf_id INTEGER NOT NULL REFERENCES pdfs(id), page INTEGER NOT NULL,
           label TEXT NOT NULL, text TEXT NOT NULL, box TEXT NOT NULL);
-        INSERT INTO projects VALUES (1, 'P');
+        INSERT INTO projects VALUES (1, 'P'), (2, 'Q');
         INSERT INTO pdfs VALUES (1, 1, 'a.pdf', 1, 1, NULL), (2, 1, 'b.pdf', 1, 1, NULL);
-        INSERT INTO blocks VALUES ('2:1:0', 2, 1, 'text', 'B', '[0,0,1,1]');
+        INSERT INTO blocks VALUES ('1:1:0', 1, 1, 'text', 'A', '[0,0,1,1]'), ('2:1:0', 2, 1, 'text', 'B', '[0,0,1,1]');
         CREATE TABLE annotations (id INTEGER PRIMARY KEY, pdf_id INTEGER NOT NULL REFERENCES pdfs(id), kind TEXT NOT NULL,
           color TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', quote TEXT NOT NULL DEFAULT '', anchors TEXT NOT NULL,
           page INTEGER NOT NULL, top REAL NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
         INSERT INTO annotations (id, pdf_id, kind, color, note, anchors, page, top) VALUES
-          (1, 1, 'highlight', 'yellow', 'kept', '[{"page": 1, "block_id": null, "rects": [[0, 0, 1, 1]]}]', 1, 0);
+          (1, 2, 'highlight', 'yellow', 'kept', '[{"page": 1, "block_id": "2:1:0", "rects": [[0, 0, 1, 1]]}]', 1, 0);
     """)
     old.commit()
     old.close()
-    monkeypatch.setattr(state, "library", Library(tmp_path))
-    with TestClient(api.app) as c:
-        assert [p["name"] for p in c.get("/projects/1/pdfs").json()] == ["a.pdf", "b.pdf"]
-        assert c.get("/pdfs/2/blocks").json()["blocks"][0]["text"] == "B"
-        assert c.delete("/pdfs/2").status_code == 204  # the newest one
-        new = c.post("/projects/1/pdfs", files={"file": ("c.pdf", blank_pdf(1))}).json()
-        assert new["id"] == 3
-        wait_finished(c, worker, 3)
+    (tmp_path / "pdfs").mkdir()
+    for n in (1, 2):
+        (tmp_path / "pdfs" / f"{n}.pdf").write_bytes(blank_pdf(1))
+    lib = Library(tmp_path)
+    lib.init()  # the oldest kind: no AUTOINCREMENT, no chats, no search; checked through the API below
 
-        assert c.get("/pdfs/1/annotations").json()[0]["note"] == "kept"
-        mark = {"anchors": [{"page": 1, "rects": [[0, 0, 0.5, 0.5]]}]}
-        second = c.post("/pdfs/1/annotations", json=mark).json()["id"]
-        assert c.delete(f"/annotations/{second}").status_code == 204
-        assert c.post("/pdfs/1/annotations", json=mark).json()["id"] == second + 1
+    # One from just before random ids, with every table that holds an id.
+    full = tmp_path / "full"
+    (full / "pdfs").mkdir(parents=True)
+    (full / "pdfs" / "7.pdf").write_bytes(blank_pdf(1))
+    con = sqlite3.connect(full / "library.db")
+    con.executescript(OLD_SCHEMA)
+    result = {
+        "results": [
+            {"pdf_id": 7, "block_ids": ["7:1:0"], "pdf_name": "a.pdf"},
+            {"pdf_id": 9, "block_ids": ["9:1:0"], "pdf_name": "gone.pdf"},  # deleted since
+        ],
+        "unindexed": [7],
+    }
+    extracted = {"time": {"text": "10:30:00", "source": [{"block": "7:1:0", "cell": None}]}}
+    con.executescript(f"""
+        INSERT INTO projects VALUES (3, 'P', '2026-01-01 00:00:00');
+        INSERT INTO pdfs VALUES (7, 3, 'a.pdf', 1, 1, NULL, '2026-01-01 00:00:00');
+        INSERT INTO blocks VALUES ('7:1:0', 7, 1, 'text', 'At 10:30:00', '[0,0,1,1]', NULL, NULL);
+        INSERT INTO chunks (pdf_id, page, top, block_ids, text, hash, model, vec)
+          VALUES (7, 1, 0, '["7:1:0"]', 'At 10:30:00', 'h', 'm', x'00');
+        INSERT INTO sessions VALUES ('s', 3, 'q', '2026-01-01', '2026-01-01');
+        INSERT INTO asks VALUES ('a', 3, 's', 7, 'q', '{json.dumps(result)}', '2026-01-01', '2026-01-01');
+        INSERT INTO schemas VALUES ('k', 3, 'S', '{{"type": "object", "properties": {{}}}}', '2026-01-01', '2026-01-01');
+        INSERT INTO extractions VALUES ('e', 7, 'k', 1, 'h', 'done', '{json.dumps(extracted)}', NULL, NULL, NULL,
+          '{json.dumps({"time": extracted["time"]})}', '2026-01-01', NULL);
+    """)
+    con.commit()
+    con.close()
+    Library(full).init()
 
-        project = c.post("/projects", json={"name": "Q"}).json()["id"]
-        assert c.delete(f"/projects/{project}").status_code == 204
-        assert c.post("/projects", json={"name": "R"}).json()["id"] == project + 1
+    with closing(Library(full).connect()) as con:
+        [project] = [r[0] for r in con.execute("SELECT id FROM projects")]
+        [pdf] = [r[0] for r in con.execute("SELECT id FROM pdfs")]
+        assert len(pdf) == 10 and not pdf.isdigit() and (full / "pdfs" / f"{pdf}.pdf").exists()
+        assert not (full / "pdfs" / "7.pdf").exists() and list(full.glob("library.before-random-ids-*.db"))
+        assert tuple(con.execute("SELECT id, pdf_id FROM blocks").fetchone()) == (f"{pdf}:1:0", pdf)
+        assert json.loads(con.execute("SELECT block_ids FROM chunks").fetchone()[0]) == [f"{pdf}:1:0"]
+        assert con.execute("SELECT rowid FROM chunks_fts WHERE chunks_fts MATCH '10'").fetchone() is not None
+        assert con.execute("SELECT project_id FROM sessions").fetchone()[0] == project
+        ask = con.execute("SELECT project_id, pdf_id, result FROM asks").fetchone()
+        saved = json.loads(ask[2])
+        assert (ask[0], ask[1]) == (project, pdf) and saved["unindexed"] == [pdf]
+        assert [(r["pdf_id"], r["block_ids"]) for r in saved["results"]] == [(pdf, [f"{pdf}:1:0"]), ("9", ["9:1:0"])]
+        assert con.execute("SELECT project_id FROM schemas").fetchone()[0] == project
+        e = con.execute("SELECT pdf_id, result, edits FROM extractions").fetchone()
+        assert e[0] == pdf
+        for value in (json.loads(e[1])["time"], json.loads(e[2])["time"]):
+            assert value == {"text": "10:30:00", "source": [{"block": f"{pdf}:1:0", "cell": None}]}
+
+    # The first library, through the API, once its admin exists.
+    monkeypatch.setattr(state, "library", lib)
+    with closing(lib.connect()) as con, con:
+        admin = UserRepo(con).create("admin", "admin@example.com", "x", admin=True)
+    api.app.dependency_overrides[current_user] = lambda: admin | {"token_id": None}
+    try:
+        with TestClient(api.app) as c:
+            p, q = c.get("/projects").json()
+            assert (p["name"], q["name"]) == ("P", "Q") and p["id"] != q["id"] and not p["id"].isdigit()
+            a, b = c.get(f"/projects/{p['id']}/pdfs").json()
+            assert c.get(f"/pdfs/{b['id']}/blocks").json()["blocks"][0]["id"] == f"{b['id']}:1:0"
+            [note] = c.get(f"/pdfs/{b['id']}/annotations").json()
+            assert note["note"] == "kept" and note["anchors"][0]["block_id"] == f"{b['id']}:1:0"
+            assert c.get(f"/pdfs/{a['id']}/file").content.startswith(b"%PDF")
+            assert c.get("/projects/1/pdfs").status_code == 404  # old numbers lead nowhere
+            new = c.post(f"/projects/{p['id']}/pdfs", files={"file": ("c.pdf", blank_pdf(1))}).json()
+            assert len(new["id"]) == 10 and new["id"] not in (a["id"], b["id"])
+    finally:
+        api.app.dependency_overrides.pop(current_user, None)
+
+
+# A library as the version before random ids made it, with every table that holds an id.
+OLD_SCHEMA = """
+CREATE TABLE projects (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created TEXT);
+CREATE TABLE pdfs (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL REFERENCES projects(id),
+  name TEXT NOT NULL, pages INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, error TEXT, created TEXT);
+CREATE TABLE blocks (id TEXT PRIMARY KEY, pdf_id INTEGER NOT NULL REFERENCES pdfs(id), page INTEGER NOT NULL,
+  label TEXT NOT NULL, text TEXT NOT NULL, box TEXT NOT NULL, cells TEXT, lines TEXT);
+CREATE TABLE annotations (id INTEGER PRIMARY KEY AUTOINCREMENT, pdf_id INTEGER NOT NULL REFERENCES pdfs(id),
+  kind TEXT NOT NULL, color TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', quote TEXT NOT NULL DEFAULT '',
+  anchors TEXT NOT NULL, page INTEGER NOT NULL, top REAL NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE chunks (id INTEGER PRIMARY KEY, pdf_id INTEGER NOT NULL REFERENCES pdfs(id), page INTEGER NOT NULL,
+  top REAL NOT NULL, block_ids TEXT NOT NULL, text TEXT NOT NULL, hash TEXT NOT NULL, model TEXT NOT NULL,
+  vec BLOB NOT NULL);
+CREATE VIRTUAL TABLE chunks_fts USING fts5(text, content='chunks', content_rowid='id', tokenize='porter unicode61');
+CREATE TRIGGER chunks_ai AFTER INSERT ON chunks BEGIN
+  INSERT INTO chunks_fts(rowid, text) VALUES (new.id, new.text);
+END;
+CREATE TABLE sessions (id TEXT PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), title TEXT NOT NULL,
+  created TEXT NOT NULL, active TEXT NOT NULL);
+CREATE TABLE asks (id TEXT PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id),
+  session_id TEXT REFERENCES sessions(id), pdf_id INTEGER REFERENCES pdfs(id), q TEXT NOT NULL, result TEXT NOT NULL,
+  created TEXT NOT NULL, searched TEXT NOT NULL);
+CREATE TABLE schemas (id TEXT PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), name TEXT NOT NULL,
+  json TEXT NOT NULL, created TEXT NOT NULL, updated TEXT NOT NULL);
+CREATE TABLE extractions (id TEXT PRIMARY KEY, pdf_id INTEGER NOT NULL REFERENCES pdfs(id),
+  schema_id TEXT NOT NULL REFERENCES schemas(id), run INTEGER NOT NULL, schema_hash TEXT NOT NULL,
+  status TEXT NOT NULL, result TEXT, stats TEXT, model TEXT, error TEXT, edits TEXT NOT NULL, created TEXT NOT NULL,
+  finished TEXT, UNIQUE (pdf_id, schema_id));
+"""
 
 
 @pytest.mark.usefixtures("library")

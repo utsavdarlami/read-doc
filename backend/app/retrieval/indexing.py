@@ -22,7 +22,7 @@ def embed_input(pdf_name: str, text: str) -> str:
     return f"title: {title(pdf_name)} | text: {text}"
 
 
-def index(con: sqlite3.Connection, pdf_id: int, new_vectors: dict[str, bytes] | None = None) -> list[tuple[str, str]]:
+def index(con: sqlite3.Connection, pdf_id: str, new_vectors: dict[str, bytes] | None = None) -> list[tuple[str, str]]:
     """(Re)builds the PDF's search chunks. A chunk whose embedder input hasn't changed keeps its stored vector, and
     `new_vectors` (by hash of the embedder input, from the worker) fill in the rest. The hash covers the title too,
     so renaming a document re-embeds its chunks. If every chunk has a vector the chunks are saved and this returns

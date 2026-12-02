@@ -22,7 +22,7 @@ class SchemaRepo:
         schema = json.loads(r["json"])
         return {**dict(r), "json": schema, "hash": schema_hash(schema)}
 
-    def list(self, project_id: int) -> list[dict]:
+    def list(self, project_id: str) -> list[dict]:
         rows = self.con.execute("SELECT * FROM schemas WHERE project_id = ? ORDER BY created, rowid", (project_id,))
         return [self._row(r) for r in rows]
 
@@ -30,7 +30,7 @@ class SchemaRepo:
         row = self.con.execute("SELECT * FROM schemas WHERE id = ?", (schema_id,)).fetchone()
         return self._row(row) if row else None
 
-    def create(self, project_id: int, name: str, schema: dict) -> dict:
+    def create(self, project_id: str, name: str, schema: dict) -> dict:
         schema_id = str(uuid.uuid4())
         self.con.execute(
             "INSERT INTO schemas (id, project_id, name, json, created, updated) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
@@ -66,23 +66,26 @@ class ExtractionRepo:
         row = self.con.execute("SELECT * FROM extractions WHERE id = ?", (extraction_id,)).fetchone()
         return self._row(row) if row else None
 
-    def find(self, pdf_id: int, schema_id: str) -> dict | None:
+    def find(self, pdf_id: str, schema_id: str) -> dict | None:
         row = self.con.execute(
             "SELECT * FROM extractions WHERE pdf_id = ? AND schema_id = ?", (pdf_id, schema_id)
         ).fetchone()
         return self._row(row) if row else None
 
-    def for_pdf(self, pdf_id: int) -> list[dict]:
+    def for_pdf(self, pdf_id: str) -> list[dict]:
         """The document's extractions, one per schema it was run with."""
         rows = self.con.execute("SELECT * FROM extractions WHERE pdf_id = ? ORDER BY created, rowid", (pdf_id,))
         return [self._row(r) for r in rows]
 
     def for_schema(self, schema_id: str) -> list[dict]:
         """Every document's extraction with this schema, in document order (the project table)."""
-        rows = self.con.execute("SELECT * FROM extractions WHERE schema_id = ? ORDER BY pdf_id", (schema_id,))
+        rows = self.con.execute(
+            "SELECT e.* FROM extractions e JOIN pdfs d ON d.id = e.pdf_id WHERE e.schema_id = ? ORDER BY d.rowid",
+            (schema_id,),
+        )
         return [self._row(r) for r in rows]
 
-    def start(self, pdf_id: int, schema: dict) -> dict:
+    def start(self, pdf_id: str, schema: dict) -> dict:
         """A new run of `schema` (a SchemaRepo row) on the document: queued, with the previous result kept until the
         new one arrives (the panel shows it as stale) and the user's edits kept for good."""
         existing = self.find(pdf_id, schema["id"])

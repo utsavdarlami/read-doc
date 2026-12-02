@@ -7,7 +7,7 @@ import type { Turn } from './useAsk'
 
 type Props = {
   t: Turn
-  projectId: number
+  projectId: string
   /** Search for the question again (also after a failure). */
   onRetry: (t: Turn) => void
   onOpen: (p: Passage) => void

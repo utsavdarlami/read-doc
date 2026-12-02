@@ -18,12 +18,12 @@ type Props = {
   readerRef: React.RefObject<HTMLElement | null>
   mode: Mode
   onMode: (m: Mode) => void
-  activeId?: number
-  hotId?: number
-  editId?: number
+  activeId?: string
+  hotId?: string
+  editId?: string
   onActivate: (a: Annotation, jump: boolean) => void
-  onHover: (id: number | undefined) => void
-  onEdit: (id: number | undefined) => void
+  onHover: (id: string | undefined) => void
+  onEdit: (id: string | undefined) => void
   onChange: (a: Annotation, fields: Change) => void
   onDelete: (a: Annotation) => void
   onStep: (dir: 1 | -1) => void
@@ -47,8 +47,8 @@ export function NotesPanel(props: Props) {
   const headRef = useRef<HTMLElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const innerRef = useRef<HTMLDivElement>(null)
-  const cards = useRef(new Map<number, HTMLElement>())
-  const [tops, setTops] = useState(new Map<number, number>())
+  const cards = useRef(new Map<string, HTMLElement>())
+  const [tops, setTops] = useState(new Map<string, number>())
   const index = annotations.findIndex(a => a.id === activeId)
 
   // Margin mode: place each card level with its passage, pushing it down if it would overlap the one above.
@@ -60,7 +60,7 @@ export function NotesPanel(props: Props) {
     function layout() {
       // The body starts below the header, so shift cards up by its height to stay level with the document.
       const offset = headRef.current!.offsetHeight
-      const next = new Map<number, number>()
+      const next = new Map<string, number>()
       let bottom = 0
       for (const a of annotations) {
         const top = Math.max(annotationY(reader!, a) - offset, bottom)

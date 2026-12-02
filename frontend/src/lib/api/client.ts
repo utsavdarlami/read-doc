@@ -17,14 +17,19 @@ export class ApiError extends Error {
 /** The server couldn't be reached at all (as opposed to answering with an error). */
 export const unreachable = (e: unknown) => e instanceof ApiError && e.status === 0
 
+/** Fired on `window` when the server says the session is gone (expired, or signed out elsewhere): back to sign-in. */
+export const SIGNED_OUT = 'dr:signed-out'
+
 export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
   try {
-    res = await fetch(API + path, init)
+    // credentials: the sign-in cookie goes along in development too, where the backend is on another port.
+    res = await fetch(API + path, { ...init, credentials: 'include' })
   } catch (e) {
     if (init?.signal?.aborted) throw e
     throw new ApiError(0, "Can't reach the server")
   }
+  if (res.status === 401 && !path.startsWith('/auth/')) dispatchEvent(new Event(SIGNED_OUT))
   if (!res.ok) {
     const body = await res.json().catch(() => null)
     throw new ApiError(res.status, body?.detail ?? `Request failed (${res.status})`)

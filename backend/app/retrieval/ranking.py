@@ -23,11 +23,11 @@ POOL = 50  # candidates taken from each ranking before merging
 
 def search(
     con: sqlite3.Connection,
-    project_id: int,
+    project_id: str,
     q: str,
     qvec: np.ndarray | None,
     *,
-    pdf_id: int | None = None,
+    pdf_id: str | None = None,
     limit: int = 10,
 ) -> list[dict]:
     """The best chunks for `q` in a project (or one PDF of it), by meaning (when there is a query vector `qvec`) and
@@ -64,7 +64,7 @@ def reranked(hits: list[dict], scores: np.ndarray | None) -> list[dict]:
     return [{**hits[i], "relevance": round(float(scores[i]), 4)} for i in order]
 
 
-def similarities(repo: ChunkRepo, project_id: int, qvec: np.ndarray, pdf_id: int | None) -> dict[int, float]:
+def similarities(repo: ChunkRepo, project_id: str, qvec: np.ndarray, pdf_id: str | None) -> dict[int, float]:
     """Cosine of the query vector with every chunk in scope, by chunk id (all vectors are unit length)."""
     ids, vecs = repo.vectors(project_id, INDEX, pdf_id)
     if not ids:
@@ -80,7 +80,7 @@ def keywords(q: str) -> list[str]:
     return [w for w in words if w.lower() not in STOPWORDS] or words
 
 
-def by_keyword(repo: ChunkRepo, project_id: int, q: str, pdf_id: int | None) -> list[int]:
+def by_keyword(repo: ChunkRepo, project_id: str, q: str, pdf_id: str | None) -> list[int]:
     """Chunk ids matching any keyword of `q` (full-text search), best BM25 first."""
     words = keywords(q)
     if not words:

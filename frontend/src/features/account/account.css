@@ -1,0 +1,317 @@
+/* Accounts: the sign-in screen, the titlebar's account button, and the Settings page. */
+
+/* Sign in: one card on the app's quiet background, centred; the whole screen until someone is signed in. */
+.signIn {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: var(--bg);
+}
+.signInCard {
+  width: min(380px, 100%);
+  padding: 28px;
+  background: var(--float);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-whisper);
+}
+.signInCard form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.signInBrand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 28px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.signInCard h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+.signInLead {
+  margin: -8px 0 4px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.signInCard > .signInLead {
+  margin: 6px 0 20px;
+}
+.signInSubmit {
+  width: 100%;
+  margin-top: 4px;
+}
+.signInHint {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  text-align: center;
+  color: var(--faint);
+}
+
+/* The titlebar's account button: the user's initial in a circle. */
+.iconBtn.accountBtn {
+  border-radius: 999px;
+}
+.avatar {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+/* Settings: sections down one narrow column, each a heading with a line under it, then a panel. */
+.settingsInner {
+  max-width: 760px;
+}
+.setSection {
+  margin-top: 44px;
+}
+.setHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.setHead h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+}
+.setHead p {
+  margin: 4px 0 0;
+  max-width: 520px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.setHead .pill {
+  flex: none;
+}
+.setPanel {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--float);
+  box-shadow: var(--shadow-whisper);
+}
+.setActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* Account facts: label on the left, value on the right, one per row. */
+.setFacts > div {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 12px;
+  padding: 11px 16px;
+  font-size: 14px;
+}
+.setFacts > div + div {
+  border-top: 1px solid var(--border);
+}
+.setFacts dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.setFacts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rows of tokens or people. */
+.setRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 10px 12px 10px 16px;
+}
+.setRow + .setRow {
+  border-top: 1px solid var(--border);
+}
+.setRowMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.setRowName {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.setRowMeta {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.setRow.skeleton i {
+  width: 40%;
+  height: 12px;
+}
+.setRow.skeleton b {
+  margin-left: auto;
+}
+.menuSpacer {
+  width: 28px;
+  flex: none;
+}
+.setEmpty {
+  padding: 28px 16px;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.setEmpty p {
+  margin: 0 0 12px;
+}
+
+/* How to connect Claude: prose with copyable commands. */
+.setGuide {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.setGuide h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--fg);
+}
+.setGuide p {
+  margin: 0 0 10px;
+}
+.setGuide p:last-child {
+  margin-bottom: 0;
+}
+.setGuide .copyField {
+  margin-bottom: 12px;
+}
+.setGuide code,
+.copyField code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+/* A value to copy: the text in a box, with its Copy button. */
+.copyField {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--float);
+}
+.copyField code {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+  line-height: 1.5;
+  word-break: break-all;
+  user-select: all;
+}
+.copyField code.wrap {
+  word-break: normal;
+}
+.copyField code:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: 0 0 0 3px var(--ring);
+}
+.copyField .pill {
+  flex: none;
+  gap: 6px;
+}
+.copyStack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.copyLabel {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Dialog extras: a hint under a field, and a checkbox with its explanation. */
+.fieldHint {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.checkField {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.checkField input {
+  margin: 2px 0 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+}
+.checkField > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.checkField .fieldHint {
+  font-weight: 400;
+}
+
+@media (max-width: 640px) {
+  .setHead {
+    flex-direction: column;
+  }
+  .setFacts > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+
+/* A dialog's fields, spaced evenly. */
+.formStack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}

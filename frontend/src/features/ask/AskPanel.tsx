@@ -7,10 +7,10 @@ import { ChatPicker } from './ChatPicker'
 import { TurnView } from './Turn'
 import type { AskState, Scope } from './useAsk'
 
-type Doc = { id: number; name: string }
+type Doc = { id: string; name: string }
 
 type Props = {
-  projectId: number
+  projectId: string
   /** The project's chats and the open one (useAsk). */
   chat: AskState
   /** The open document, if any: questions can be asked of it alone. */

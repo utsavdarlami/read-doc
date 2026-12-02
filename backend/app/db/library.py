@@ -1,12 +1,14 @@
 """The library on disk: `dir/library.db` and `dir/pdfs/{id}.pdf`."""
 
 import sqlite3
+from datetime import UTC, datetime
 from pathlib import Path
 
 from app.db import migrations
 from app.db.schema import SCHEMA
 
-# Tables whose integer ids older libraries made without AUTOINCREMENT (see schema.py for why it matters).
+# Tables whose integer ids older libraries made without AUTOINCREMENT, so a deleted row's id could be given again. Done
+# before random_ids, which then replaces those ids altogether.
 AUTOINCREMENT_TABLES = ("projects", "pdfs", "annotations")
 
 
@@ -29,6 +31,8 @@ class Library:
             migrations.add_sessions(con)
             migrations.add_block_cells(con)
             migrations.add_block_lines(con)
+            stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+            migrations.random_ids(con, self.pdf_path, self.dir / f"library.before-random-ids-{stamp}.db")
         finally:
             con.close()
 
@@ -40,5 +44,5 @@ class Library:
         con.execute("PRAGMA foreign_keys = ON")
         return con
 
-    def pdf_path(self, pdf_id: int) -> Path:
+    def pdf_path(self, pdf_id: str) -> Path:
         return self.dir / "pdfs" / f"{pdf_id}.pdf"

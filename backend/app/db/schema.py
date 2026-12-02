@@ -1,13 +1,37 @@
 """The tables. `Library.init` runs this on every start: it creates whatever is missing."""
 
-# AUTOINCREMENT on projects, pdfs and annotations: a deleted row's id is never given to a new one. Block ids
-# ("pdf:page:index"), file URLs, citations and the client's state all hold these ids, so a reused one would
-# silently point them at a different thing.
+# Ids are random text (app/ids.py), never counted, so they say nothing about how many there are and can't be guessed.
+# Every column that holds one is TEXT: with INTEGER affinity, an id made only of digits would be stored as a number.
+# Block ids ("pdf:page:index"), file names, citations and the client's state all hold these ids.
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS projects (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created TEXT);  -- UTC 'YYYY-MM-DD HH:MM:SS'
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,  -- what they sign in with, or their email
+  email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  password TEXT NOT NULL,  -- app/auth.py: scrypt$N$r$p$salt$key
+  admin INTEGER NOT NULL DEFAULT 0,  -- can add and remove people, and see the pipeline's status
+  created TEXT NOT NULL  -- UTC
+);
+CREATE TABLE IF NOT EXISTS tokens (  -- sign-in sessions (a cookie) and access tokens (agents, scripts)
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  kind TEXT NOT NULL,  -- session | api
+  name TEXT NOT NULL DEFAULT '',  -- an access token's label, e.g. "Claude Code on my laptop"
+  hash TEXT NOT NULL UNIQUE,  -- SHA-256 of the secret; the secret itself is never stored
+  created TEXT NOT NULL,  -- UTC
+  used TEXT,  -- last use, to the hour
+  expires TEXT  -- sessions only, UTC; pushed back as they are used
+);
+CREATE INDEX IF NOT EXISTS tokens_user ON tokens(user_id, kind);
+CREATE TABLE IF NOT EXISTS projects (
+  id TEXT PRIMARY KEY,
+  user_id TEXT REFERENCES users(id),  -- the owner; NULL only for a library from before accounts, until its admin exists
+  name TEXT NOT NULL,
+  created TEXT  -- UTC 'YYYY-MM-DD HH:MM:SS'
+);
 CREATE TABLE IF NOT EXISTS pdfs (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  project_id INTEGER NOT NULL REFERENCES projects(id),
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id),
   name TEXT NOT NULL,
   pages INTEGER NOT NULL,
   done INTEGER NOT NULL DEFAULT 0,  -- segmented pages 1..done
@@ -16,7 +40,7 @@ CREATE TABLE IF NOT EXISTS pdfs (
 );
 CREATE TABLE IF NOT EXISTS blocks (
   id TEXT PRIMARY KEY,  -- "pdf:page:index", index = reading order within the page
-  pdf_id INTEGER NOT NULL REFERENCES pdfs(id),
+  pdf_id TEXT NOT NULL REFERENCES pdfs(id),
   page INTEGER NOT NULL,
   label TEXT NOT NULL,
   text TEXT NOT NULL,
@@ -26,8 +50,8 @@ CREATE TABLE IF NOT EXISTS blocks (
 );
 CREATE INDEX IF NOT EXISTS blocks_pdf ON blocks(pdf_id, page);
 CREATE TABLE IF NOT EXISTS annotations (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  pdf_id INTEGER NOT NULL REFERENCES pdfs(id),
+  id TEXT PRIMARY KEY,
+  pdf_id TEXT NOT NULL REFERENCES pdfs(id),
   kind TEXT NOT NULL,  -- highlight | underline
   color TEXT NOT NULL,
   note TEXT NOT NULL DEFAULT '',
@@ -39,8 +63,8 @@ CREATE TABLE IF NOT EXISTS annotations (
 );
 CREATE INDEX IF NOT EXISTS annotations_pdf ON annotations(pdf_id, page, top);
 CREATE TABLE IF NOT EXISTS chunks (
-  id INTEGER PRIMARY KEY,
-  pdf_id INTEGER NOT NULL REFERENCES pdfs(id),
+  id INTEGER PRIMARY KEY,  -- internal only: the keyword index's rowid
+  pdf_id TEXT NOT NULL REFERENCES pdfs(id),
   page INTEGER NOT NULL,  -- where it starts, for reading order
   top REAL NOT NULL,
   block_ids TEXT NOT NULL,  -- JSON, in reading order: what a search result cites
@@ -59,7 +83,7 @@ CREATE TRIGGER IF NOT EXISTS chunks_ad AFTER DELETE ON chunks BEGIN
 END;
 CREATE TABLE IF NOT EXISTS sessions (  -- the Ask panel's chats: each a thread of questions, and later the agent's context
   id TEXT PRIMARY KEY,  -- random UUID
-  project_id INTEGER NOT NULL REFERENCES projects(id),
+  project_id TEXT NOT NULL REFERENCES projects(id),
   title TEXT NOT NULL,  -- the first question, until renamed
   created TEXT NOT NULL,  -- UTC
   active TEXT NOT NULL  -- the latest question or search in it, UTC: the chat list's order
@@ -67,9 +91,9 @@ CREATE TABLE IF NOT EXISTS sessions (  -- the Ask panel's chats: each a thread o
 CREATE INDEX IF NOT EXISTS sessions_project ON sessions(project_id, active);
 CREATE TABLE IF NOT EXISTS asks (  -- questions asked in the Ask panel, with what search found
   id TEXT PRIMARY KEY,  -- random UUID
-  project_id INTEGER NOT NULL REFERENCES projects(id),
+  project_id TEXT NOT NULL REFERENCES projects(id),
   session_id TEXT REFERENCES sessions(id),  -- set for every question; nullable only because older libraries added it
-  pdf_id INTEGER REFERENCES pdfs(id),  -- asked of this document only; NULL: of the whole project
+  pdf_id TEXT REFERENCES pdfs(id),  -- asked of this document only; NULL: of the whole project
   q TEXT NOT NULL,
   result TEXT NOT NULL,  -- JSON: the search response as it was, so an old answer stays put after a re-index
   created TEXT NOT NULL,  -- when it was asked, UTC: the thread's order
@@ -78,7 +102,7 @@ CREATE TABLE IF NOT EXISTS asks (  -- questions asked in the Ask panel, with wha
 CREATE INDEX IF NOT EXISTS asks_project ON asks(project_id, created);
 CREATE TABLE IF NOT EXISTS schemas (  -- what to extract from a project's documents: a JSON Schema object
   id TEXT PRIMARY KEY,  -- random UUID
-  project_id INTEGER NOT NULL REFERENCES projects(id),
+  project_id TEXT NOT NULL REFERENCES projects(id),
   name TEXT NOT NULL,
   json TEXT NOT NULL,  -- {"type": "object", "properties": {...}}; see app/extraction.py for what's allowed
   created TEXT NOT NULL,  -- UTC
@@ -87,7 +111,7 @@ CREATE TABLE IF NOT EXISTS schemas (  -- what to extract from a project's docume
 CREATE INDEX IF NOT EXISTS schemas_project ON schemas(project_id, created);
 CREATE TABLE IF NOT EXISTS extractions (  -- one document read with one schema: the latest run, and the user's edits
   id TEXT PRIMARY KEY,  -- random UUID
-  pdf_id INTEGER NOT NULL REFERENCES pdfs(id),
+  pdf_id TEXT NOT NULL REFERENCES pdfs(id),
   schema_id TEXT NOT NULL REFERENCES schemas(id),
   run INTEGER NOT NULL,  -- bumped by every run; a result from an older run is dropped when it arrives
   schema_hash TEXT NOT NULL,  -- of the schema the latest run used: differs from the schema's now if it was edited

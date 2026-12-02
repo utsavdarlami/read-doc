@@ -8,7 +8,7 @@ STREAM_LEN = 1000  # entries are only in transit; the database is the truth
 VERSION = "1"
 
 
-def publish(kind: str, pdf_id: int, **fields) -> None:
+def publish(kind: str, pdf_id: str, **fields) -> None:
     """Add one result to the stream, on the running job's Redis connection."""
     job = get_current_job()
     if job is None:

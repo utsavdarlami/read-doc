@@ -17,16 +17,16 @@ type Props = {
   onPickBlock: (b: Block | undefined, add: boolean) => void
   /** Annotations with an anchor on this page. */
   marks: Annotation[]
-  activeId?: number
-  hotId?: number
-  flashId?: number
+  activeId?: string
+  hotId?: string
+  flashId?: string
   /** Where the value shown from the Extract panel is on this page; `targetKey` changes to flare it again. */
   targets: Place[]
   /** The blocks that value came from, outlined so it's clear which block it is. */
   targetBlocks: Place[]
   targetKey?: number
   onMark: (a: Annotation) => void
-  onHover: (id: number | undefined) => void
+  onHover: (id: string | undefined) => void
   /** An Alt-drag rectangle on this page, in page fractions. */
   onRegion: (page: number, rect: Rect) => void
   /** The selection toolbar, when it belongs on this page. */
@@ -66,7 +66,7 @@ export const PdfPage = memo(function PdfPage({
   const [near, setNear] = useState(false)
   const [drag, setDrag] = useState<Rect>()
   const dragged = useRef(false) // swallow the click that ends a drag
-  const hovered = useRef<number>(undefined)
+  const hovered = useRef<string>(undefined)
   const drawn = useRef(false)
 
   // Draw once within 1.5 screens of the view; release once more than 4 screens away. The gap between the two

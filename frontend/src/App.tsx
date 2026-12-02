@@ -2,7 +2,7 @@
 // hooks (hooks/ for app-wide state, features/*/use*.ts for each feature); this file connects them.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './lib/api'
-import type { Annotation, Block, Color, FieldValue, Passage, Pdf, Place, Project, Rect } from './lib/api'
+import type { Annotation, Block, Color, FieldValue, Passage, Pdf, Place, Project, Rect, User } from './lib/api'
 import { finished } from './lib/api'
 import { DOCUMENT_TYPES } from './lib/files'
 import { documentName } from './lib/format'
@@ -14,6 +14,7 @@ import { useProjects } from './hooks/useProjects'
 import { useResetOnChange } from './hooks/useResetOnChange'
 import { useRoute } from './hooks/useRoute'
 import { useTheme } from './hooks/useTheme'
+import { Settings } from './features/account/Settings'
 import { AskPanel } from './features/ask/AskPanel'
 import { useAsk, type Scope } from './features/ask/useAsk'
 import { ExtractPanel } from './features/extract/ExtractPanel'
@@ -41,11 +42,17 @@ const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 const PANEL_COVERS_PAPER = '(max-width: 1100px)' // keep in step with shell/responsive.css
 const SIDEBAR_OPEN_ABOVE = 760 // px: on narrower screens the sidebar starts hidden, until you choose
 
-export default function App() {
+type Props = {
+  /** Who is signed in. The app is remade for each user (Session keys it by id). */
+  user: User
+  onSignedOut: () => void
+}
+
+export default function App({ user, onSignedOut }: Props) {
   // What's open, from the address bar.
   const { route, go, seek, setSeek } = useRoute()
-  const { projectId, documentId: openId } = route
-  const isHome = projectId === undefined
+  const { projectId, documentId: openId, settings } = route
+  const isHome = projectId === undefined && !settings
   const openKey = `${projectId}/${openId}` // a new key starts the document's state afresh
 
   const notices = useNotice()
@@ -256,6 +263,16 @@ export default function App() {
     if (matchMedia(PANEL_COVERS_PAPER).matches) setAskOpen(false)
   }
 
+  async function signOut() {
+    try {
+      await api.signOut()
+    } catch (e) {
+      return fail("Couldn't sign out.", e)
+    }
+    history.replaceState(null, '', '/') // whoever signs in next starts at their own home, not at this address
+    onSignedOut()
+  }
+
   const zoom = (dir: 1 | -1) =>
     setScale(s => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(s) + dir))] ?? 1)
 
@@ -343,7 +360,7 @@ export default function App() {
       <div className="main">
         <Titlebar
           library={{ on: libraryOpen, toggle: () => setLibraryOpen(v => !v) }}
-          place={{ isHome, project, doc: open }}
+          place={{ isHome, settings, project, doc: open }}
           go={go}
           ask={projectKnown ? { on: askShown, toggle: () => showAsk(!askShown) } : undefined}
           extract={projectKnown && open ? { on: extractShown, toggle: () => showExtract(!extractShown) } : undefined}
@@ -358,8 +375,11 @@ export default function App() {
           }
           blocks={reading.doc ? { on: showBlocks, toggle: () => setShowBlocks(v => !v) } : undefined}
           theme={theme}
+          account={{ user, onSettings: () => go({ settings: true }), onSignOut: signOut }}
         />
-        {isHome ? (
+        {settings ? (
+          <Settings user={user} notices={notices} onSignOut={signOut} />
+        ) : isHome ? (
           <Home
             projects={projects.projects}
             state={projects.state}

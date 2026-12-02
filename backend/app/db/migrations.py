@@ -1,5 +1,8 @@
 """Upgrades for libraries made by older versions. Each step checks whether it is needed, so all run on every start."""
 
+import json
+import logging
+import os
 import re
 import sqlite3
 import uuid
@@ -8,13 +11,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from app.db.chats import SessionRepo
+from app.db.schema import SCHEMA
+from app.ids import new_id
+
+log = logging.getLogger(__name__)
 
 
 def add_autoincrement(con: sqlite3.Connection, table: str) -> None:
     """Rebuilds `table` if it was made before its id had AUTOINCREMENT, keeping every row and id."""
     row = con.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()
-    if row is None or "AUTOINCREMENT" in row[0]:
-        return
+    if row is None or "AUTOINCREMENT" in row[0] or "id INTEGER PRIMARY KEY" not in row[0]:
+        return  # already done, or the table has random ids (random_ids)
     ddl, renamed = re.subn(rf'^CREATE TABLE "?{table}"? \(', f"CREATE TABLE {table}_new (", row[0])
     ddl, keyed = re.subn(r"\bid INTEGER PRIMARY KEY\b", "id INTEGER PRIMARY KEY AUTOINCREMENT", ddl, count=1)
     if not (renamed and keyed):
@@ -76,6 +83,178 @@ def add_block_lines(con: sqlite3.Connection) -> None:
     with con:
         if "lines" not in _columns(con, "blocks"):
             con.execute("ALTER TABLE blocks ADD COLUMN lines TEXT")
+
+
+# Tables rebuilt by random_ids, in an order where each one's references are already filled.
+REBUILT = ("projects", "pdfs", "blocks", "annotations", "chunks", "sessions", "asks", "schemas", "extractions")
+
+
+def random_ids(con: sqlite3.Connection, pdf_path: Callable[[object], Path], backup: Path) -> None:
+    """Gives projects, documents and annotations random ids (app/ids.py) in place of counted ones, which told anyone
+    how many there were and which came next. A block id ("pdf:page:index") starts with its document's id, so block
+    ids change too, everywhere they are kept: annotations' anchors, search chunks, saved Ask results and extracted
+    values. Each PDF file takes its document's new id. The database is copied to `backup` first.
+
+    Runs once: when projects still have INTEGER ids. All or nothing: one transaction, and the files are renamed only
+    after it commits (until then the new names are extra hard links)."""
+    if _id_type(con, "projects") != "INTEGER":
+        return
+    con.backup(dest := sqlite3.connect(backup))
+    dest.close()
+    rows = {t: [dict(r) for r in con.execute(f"SELECT * FROM {t}")] for t in REBUILT}  # fixed names only
+    ids = _Renumbering(rows)
+    for table, transform in ids.transforms().items():
+        rows[table] = [transform(r) for r in rows[table]]
+
+    linked = []
+    con.execute("PRAGMA foreign_keys = OFF")  # can't change inside a transaction; the check at the end stands in
+    isolation, con.isolation_level = con.isolation_level, None  # explicit BEGIN/COMMIT: the DDL must roll back too
+    try:
+        con.execute("BEGIN")
+        for name in ("chunks_ai", "chunks_ad"):
+            con.execute(f"DROP TRIGGER IF EXISTS {name}")
+        con.execute("DROP TABLE IF EXISTS chunks_fts")
+        for table in reversed(REBUILT):
+            con.execute(f"DROP TABLE {table}")
+        for statement in _statements(SCHEMA):
+            con.execute(statement)
+        con.execute("CREATE INDEX IF NOT EXISTS asks_session ON asks(session_id, created)")  # from add_sessions
+        for table in REBUILT:
+            _insert(con, table, rows[table])
+        con.execute("INSERT INTO chunks_fts(chunks_fts) VALUES ('rebuild')")
+        con.execute("DELETE FROM sqlite_sequence WHERE name IN ('projects', 'pdfs', 'annotations')")
+        if broken := con.execute("PRAGMA foreign_key_check").fetchall():
+            raise sqlite3.IntegrityError(f"giving random ids broke references: {[tuple(r) for r in broken[:5]]}")
+        for old, new in ids.pdfs.items():
+            if pdf_path(old).exists():
+                os.link(pdf_path(old), pdf_path(new))
+                linked.append((old, new))
+        con.execute("COMMIT")
+    except BaseException:
+        con.execute("ROLLBACK")
+        for _, new in linked:
+            pdf_path(new).unlink(missing_ok=True)
+        raise
+    finally:
+        con.isolation_level = isolation
+        con.execute("PRAGMA foreign_keys = ON")
+    for old, _ in linked:
+        pdf_path(old).unlink()
+    log.info(
+        "gave random ids to %s projects, %s documents and %s annotations; the old database is at %s",
+        len(ids.projects),
+        len(ids.pdfs),
+        len(ids.annotations),
+        backup,
+    )
+
+
+class _Renumbering:
+    """Old counted ids to new random ones, and how each rebuilt table's rows change. An id that points at something
+    already deleted (a saved search result's document) becomes its digits as text, which matches nothing.
+
+    Old ids are looked up as text: tables made after the switch to TEXT columns (a chat added to an old library)
+    hold them as "1", older tables as 1."""
+
+    def __init__(self, rows: dict[str, list[dict]]):
+        self.projects = {str(r["id"]): new_id() for r in rows["projects"]}
+        self.pdfs = {str(r["id"]): new_id() for r in rows["pdfs"]}
+        self.annotations = {str(r["id"]): new_id() for r in rows["annotations"]}
+
+    def project(self, old):
+        return None if old is None else self.projects.get(str(old), str(old))
+
+    def pdf(self, old):
+        return None if old is None else self.pdfs.get(str(old), str(old))
+
+    def block(self, old: str | None) -> str | None:
+        """ "6:3:2" -> "<new id of 6>:3:2"; a block of a document that is gone keeps its id."""
+        if not old:
+            return old
+        head, _, rest = old.partition(":")
+        return f"{self.pdfs[head]}:{rest}" if head in self.pdfs else old
+
+    def sources(self, value):
+        """An extraction result or edits with every source's `block` renamed. Only `block` keys: values' text can
+        look like a block id ("10:30:00")."""
+        if isinstance(value, list):
+            return [self.sources(v) for v in value]
+        if isinstance(value, dict):
+            return {
+                k: self.block(v) if k == "block" and isinstance(v, str) else self.sources(v) for k, v in value.items()
+            }
+        return value
+
+    def asked(self, result: dict) -> dict:
+        """A saved Ask result: its passages' documents and blocks, and the documents it couldn't search."""
+        for p in result.get("results", []):
+            p["pdf_id"] = self.pdf(p.get("pdf_id"))
+            p["block_ids"] = [self.block(b) for b in p.get("block_ids", [])]
+        result["unindexed"] = [self.pdf(i) for i in result.get("unindexed", [])]
+        return result
+
+    def transforms(self) -> dict[str, Callable[[dict], dict]]:
+        def js(text, change):
+            return None if text is None else json.dumps(change(json.loads(text)))
+
+        def anchors(items):
+            return [{**a, "block_id": self.block(a.get("block_id"))} for a in items]
+
+        return {
+            "projects": lambda r: {**r, "id": self.project(r["id"]), "user_id": None},
+            "pdfs": lambda r: {**r, "id": self.pdf(r["id"]), "project_id": self.project(r["project_id"])},
+            "blocks": lambda r: {**r, "id": self.block(r["id"]), "pdf_id": self.pdf(r["pdf_id"])},
+            "annotations": lambda r: {
+                **r,
+                "id": self.annotations[str(r["id"])],
+                "pdf_id": self.pdf(r["pdf_id"]),
+                "anchors": js(r["anchors"], anchors),
+            },
+            "chunks": lambda r: {
+                **r,
+                "pdf_id": self.pdf(r["pdf_id"]),
+                "block_ids": js(r["block_ids"], lambda b: [self.block(x) for x in b]),
+            },
+            "sessions": lambda r: {**r, "project_id": self.project(r["project_id"])},
+            "asks": lambda r: {
+                **r,
+                "project_id": self.project(r["project_id"]),
+                "pdf_id": self.pdf(r["pdf_id"]),
+                "result": js(r["result"], self.asked),
+            },
+            "schemas": lambda r: {**r, "project_id": self.project(r["project_id"])},
+            "extractions": lambda r: {
+                **r,
+                "pdf_id": self.pdf(r["pdf_id"]),
+                "result": js(r["result"], self.sources),
+                "edits": js(r["edits"], self.sources),
+            },
+        }
+
+
+def _insert(con: sqlite3.Connection, table: str, rows: list[dict]) -> None:
+    if not rows:
+        return
+    columns = list(rows[0])  # column names from the database itself, never user input
+    con.executemany(
+        f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({', '.join(':' + c for c in columns)})",
+        rows,
+    )
+
+
+def _statements(script: str) -> list[str]:
+    """A script's statements, one by one: executescript would commit the transaction they must run in."""
+    out, buf = [], ""
+    for line in script.splitlines(keepends=True):
+        buf += line
+        if sqlite3.complete_statement(buf):
+            out.append(buf.strip())
+            buf = ""
+    return out
+
+
+def _id_type(con: sqlite3.Connection, table: str) -> str | None:
+    return next((r[2].upper() for r in con.execute(f"PRAGMA table_info({table})") if r[1] == "id"), None)
 
 
 def _gather_into_one_chat(con: sqlite3.Connection, project_id: int) -> None:

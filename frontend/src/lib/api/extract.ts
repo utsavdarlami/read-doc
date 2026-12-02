@@ -23,7 +23,7 @@ export type JsonSchema = { type: 'object'; properties: Record<string, Prop> }
 /** What to extract from a project's documents. `hash` changes when the fields do. */
 export type ExtractSchema = {
   id: string
-  project_id: number
+  project_id: string
   name: string
   json: JsonSchema
   hash: string
@@ -43,7 +43,7 @@ export type Result = Record<string, FieldValue | null | FieldValue[] | Item[]>
  */
 export type Extraction = {
   id: string
-  pdf_id: number
+  pdf_id: string
   schema_id: string
   run: number
   schema_hash: string
@@ -59,9 +59,9 @@ export type Extraction = {
   ahead?: number
 }
 
-export const listSchemas = (projectId: number, signal?: AbortSignal) =>
+export const listSchemas = (projectId: string, signal?: AbortSignal) =>
   call<ExtractSchema[]>(`/projects/${projectId}/schemas`, { signal })
-export const createSchema = (projectId: number, name: string, schema: JsonSchema) =>
+export const createSchema = (projectId: string, name: string, schema: JsonSchema) =>
   call<ExtractSchema>(`/projects/${projectId}/schemas`, json('POST', { name, json: schema }))
 export const updateSchema = (id: string, name: string, schema: JsonSchema) =>
   call<ExtractSchema>(`/schemas/${id}`, json('PUT', { name, json: schema }))
@@ -69,10 +69,10 @@ export const updateSchema = (id: string, name: string, schema: JsonSchema) =>
 export const deleteSchema = (id: string) => call<void>(`/schemas/${id}`, { method: 'DELETE' })
 
 /** The document's extractions, one per schema it was run with. */
-export const listExtractions = (pdfId: number, signal?: AbortSignal) =>
+export const listExtractions = (pdfId: string, signal?: AbortSignal) =>
   call<Extraction[]>(`/pdfs/${pdfId}/extractions`, { signal })
 /** Runs the schema on the document (queued on the GPU worker); poll listExtractions until it's done. */
-export const runExtraction = (pdfId: number, schemaId: string) =>
+export const runExtraction = (pdfId: string, schemaId: string) =>
   call<Extraction>(`/pdfs/${pdfId}/extractions`, json('POST', { schema_id: schemaId }))
 /** Sets the user's value for a field, or (null) goes back to the model's. */
 export const editValue = (id: string, path: string, value: NewValue | null) =>

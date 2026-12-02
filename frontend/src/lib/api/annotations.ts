@@ -13,12 +13,12 @@ export type NewAnnotation = {
   anchors: Anchor[]
 }
 /** `page` and `top` say where it starts, for reading order. */
-export type Annotation = NewAnnotation & { id: number; pdf_id: number; page: number; top: number; created: string }
+export type Annotation = NewAnnotation & { id: string; pdf_id: string; page: number; top: number; created: string }
 export type AnnotationChange = Partial<Pick<Annotation, 'kind' | 'color' | 'note'>>
 
-export const listAnnotations = (pdfId: number) => call<Annotation[]>(`/pdfs/${pdfId}/annotations`)
-export const createAnnotation = (pdfId: number, a: NewAnnotation) =>
+export const listAnnotations = (pdfId: string) => call<Annotation[]>(`/pdfs/${pdfId}/annotations`)
+export const createAnnotation = (pdfId: string, a: NewAnnotation) =>
   call<Annotation>(`/pdfs/${pdfId}/annotations`, json('POST', a))
-export const updateAnnotation = (id: number, fields: AnnotationChange) =>
+export const updateAnnotation = (id: string, fields: AnnotationChange) =>
   call<Annotation>(`/annotations/${id}`, json('PATCH', fields))
-export const deleteAnnotation = (id: number) => call<void>(`/annotations/${id}`, { method: 'DELETE' })
+export const deleteAnnotation = (id: string) => call<void>(`/annotations/${id}`, { method: 'DELETE' })

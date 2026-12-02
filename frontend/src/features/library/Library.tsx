@@ -5,23 +5,23 @@ import { Menu } from '../../components/Menu'
 import { plainClick, routeUrl } from '../../lib/route'
 
 /** A file being sent to the server. `error` is set when the upload failed; `retryable` says whether trying again can help. */
-export type Upload = { key: string; projectId: number; file: File; error?: string; retryable?: boolean }
+export type Upload = { key: string; projectId: string; file: File; error?: string; retryable?: boolean }
 
 type Props = {
   projects: Project[]
   /** The open project, if any; it expands to list its documents. */
-  projectId?: number
+  projectId?: string
   pdfs: Pdf[]
   /** Whether `pdfs` has loaded; an empty list only means "no documents" once it has. */
   pdfsState: 'loading' | 'ok' | 'failed'
   onRetryDocuments: () => void
   uploads: Upload[]
-  openId?: number
+  openId?: string
   isHome: boolean
   onHome: () => void
-  onPickProject: (id: number) => void
+  onPickProject: (id: string) => void
   onNewProject: () => void
-  onOpen: (id: number) => void
+  onOpen: (id: string) => void
   onUpload: () => void
   onRetryUpload: (u: Upload) => void
   onRemoveUpload: (u: Upload) => void

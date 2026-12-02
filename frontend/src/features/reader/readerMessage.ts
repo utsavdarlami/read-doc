@@ -5,17 +5,17 @@ import { documentName } from '../../lib/format'
 export type ReaderMessage =
   | { kind: 'opening'; name?: string }
   | { kind: 'offline' }
-  | { kind: 'noProject'; projectId: number }
-  | { kind: 'noDocument'; project?: Project; documentId: number }
+  | { kind: 'noProject'; projectId: string }
+  | { kind: 'noDocument'; project?: Project; documentId: string }
   | { kind: 'pick' }
 
 /** Which message the reader shows, if any, while the document's pages can't be shown. */
 export function readerMessage(s: {
   open?: { name: string }
   hasDoc: boolean
-  projectId?: number
+  projectId?: string
   projectKnown: boolean
-  documentId?: number
+  documentId?: string
   documentsState: 'loading' | 'ok' | 'failed'
   offline: boolean
   projectsLoaded: boolean

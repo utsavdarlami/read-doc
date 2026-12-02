@@ -28,10 +28,10 @@ class QueryModels(Protocol):
 def find_passages(
     con: sqlite3.Connection,
     models: QueryModels,
-    project_id: int,
+    project_id: str,
     q: str,
     *,
-    pdf_id: int | None = None,
+    pdf_id: str | None = None,
     limit: int = 10,
     rerank: bool = True,
 ) -> dict:

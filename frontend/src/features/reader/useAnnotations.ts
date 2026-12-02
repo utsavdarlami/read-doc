@@ -14,7 +14,7 @@ const FLASH_MS = 1200 // how long a highlight flashes after a jump to it
  * or flashing, and the colour used last. `key` names what's open; a new one starts empty.
  */
 export function useAnnotations(
-  pdfId: number | undefined,
+  pdfId: string | undefined,
   key: string,
   readerRef: RefObject<HTMLElement | null>,
   notices: Notices,
@@ -22,10 +22,10 @@ export function useAnnotations(
   const { fail, info } = notices
   const [annotations, setAnnotations] = useState<Annotation[]>([])
   const [attempt, setAttempt] = useState(0)
-  const [activeId, setActiveId] = useState<number>()
-  const [hotId, setHotId] = useState<number>() // hovered, on the page or in the panel
-  const [editId, setEditId] = useState<number>()
-  const [flashId, setFlashId] = useState<number>()
+  const [activeId, setActiveId] = useState<string>()
+  const [hotId, setHotId] = useState<string>() // hovered, on the page or in the panel
+  const [editId, setEditId] = useState<string>()
+  const [flashId, setFlashId] = useState<string>()
   const [lastColor, setLastColor] = useState<Color>('yellow')
   const openId = useLatest(pdfId) // the document shown now, read when a save finishes
   const notify = useLatest(fail)

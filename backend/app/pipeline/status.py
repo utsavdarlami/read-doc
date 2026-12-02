@@ -85,7 +85,7 @@ def dropped(r: redis.Redis) -> dict:
 def documents(library: Library) -> dict:
     with closing(library.connect()) as con:
         processing = con.execute(
-            "SELECT id, name, done, pages FROM pdfs WHERE done < pages AND error IS NULL ORDER BY id"
+            "SELECT id, name, done, pages FROM pdfs WHERE done < pages AND error IS NULL ORDER BY rowid"
         ).fetchall()
-        failed = con.execute("SELECT id, name, error FROM pdfs WHERE error IS NOT NULL ORDER BY id").fetchall()
+        failed = con.execute("SELECT id, name, error FROM pdfs WHERE error IS NOT NULL ORDER BY rowid").fetchall()
     return {"processing": [dict(row) for row in processing], "failed": [dict(row) for row in failed]}

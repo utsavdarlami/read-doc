@@ -98,7 +98,7 @@ export type PageHandlers = {
   onPickBlock: (b: Block | undefined, add: boolean) => void
   onMark: (a: Annotation) => void
   onRegion: (page: number, rect: Rect) => void
-  onHover: (id: number | undefined) => void
+  onHover: (id: string | undefined) => void
 }
 
 type PagesProps = {
@@ -110,7 +110,7 @@ type PagesProps = {
   blocksByPage: Map<number, Block[]>
   showBlocks: boolean
   selection: { ids: Set<string>; pages: Set<number>; pending?: Selection }
-  marks: { byPage: Map<number, Annotation[]>; activeId?: number; hotId?: number; flashId?: number }
+  marks: { byPage: Map<number, Annotation[]>; activeId?: string; hotId?: string; flashId?: string }
   /** The extracted value shown from the Extract panel and the blocks it came from; `n` counts showings, so showing
    * it again flares again. */
   target?: { places: Place[]; blocks: Place[]; n: number }
@@ -142,7 +142,7 @@ export function Pages({
   return pageNos.map(n => {
     const onPage = marks.byPage.get(n) ?? NO_MARKS
     // Only the pages showing the active, hovered or flashing highlight get its id, so only they re-render.
-    const here = (id?: number) => (id !== undefined && onPage.some(m => m.id === id) ? id : undefined)
+    const here = (id?: string) => (id !== undefined && onPage.some(m => m.id === id) ? id : undefined)
     return (
       <PdfPage
         key={n}

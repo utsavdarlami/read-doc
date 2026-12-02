@@ -17,8 +17,10 @@ import numpy as np
 import pytest
 from rq import Queue, SimpleWorker, get_current_job
 
-from app import pipeline, retrieval, state
+from app import main, pipeline, retrieval, state
+from app.api.deps import current_user
 from app.db import Library
+from app.db.users import UserRepo
 from app.pipeline import jobqueue
 
 EMBEDDED: list[str] = []  # every document text the fake embedder was given, to check what gets re-embedded
@@ -40,7 +42,7 @@ def vectors_for(items: list[tuple[str, str]]) -> dict[str, bytes]:
     return {h: v.tobytes() for (h, _), v in zip(items, vecs, strict=True)}
 
 
-def index_now(library, pdf_id: int) -> None:
+def index_now(library, pdf_id: str) -> None:
     """Index a PDF for search right away, as if the worker had embedded it."""
     with closing(library.connect()) as con, con:
         missing = retrieval.index(con, pdf_id)
@@ -48,7 +50,7 @@ def index_now(library, pdf_id: int) -> None:
             assert retrieval.index(con, pdf_id, vectors_for(missing)) == []
 
 
-def fake_blocks(pdf_id: int, start: int, end: int) -> list[dict]:
+def fake_blocks(pdf_id: str, start: int, end: int) -> list[dict]:
     """What the worker sends for pages start..end: a title and a paragraph per page."""
     return [
         {
@@ -177,8 +179,19 @@ def worker(redis):
 
 @pytest.fixture
 def library(tmp_path, monkeypatch) -> Library:
-    """An empty library in a temporary folder, used by the app."""
+    """An empty library in a temporary folder, used by the app, with one user (`user`) whom every request is from
+    unless a test signs in for real (test_accounts.py)."""
     lib = Library(tmp_path)
     lib.init()
     monkeypatch.setattr(state, "library", lib)
-    return lib
+    with closing(lib.connect()) as con, con:
+        user = UserRepo(con).create("tester", "tester@example.com", "unused", admin=True)
+    main.app.dependency_overrides[current_user] = lambda: user | {"token_id": None}
+    yield lib
+    main.app.dependency_overrides.pop(current_user, None)
+
+
+@pytest.fixture
+def user(library) -> dict:
+    with closing(library.connect()) as con:
+        return UserRepo(con).password_of("tester")[0]

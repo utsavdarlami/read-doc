@@ -10,11 +10,11 @@ let uploadCount = 0 // keys for upload rows
  * Files on their way to the server, each shown in the sidebar until stored; a failed one stays with its error.
  * `onStored` gets each document once the server has it.
  */
-export function useUploads(onStored: (pdf: Pdf, projectId: number) => void, info: (text: string) => void) {
+export function useUploads(onStored: (pdf: Pdf, projectId: string) => void, info: (text: string) => void) {
   const [uploads, setUploads] = useState<Upload[]>([])
 
   /** Uploads `files` into the project; files that aren't documents are skipped, with a notice. */
-  function upload(projectId: number | undefined, files: File[]) {
+  function upload(projectId: string | undefined, files: File[]) {
     const docs = files.filter(isDocumentFile)
     const skipped = files.length - docs.length
     if (skipped)
@@ -51,6 +51,6 @@ export function useUploads(onStored: (pdf: Pdf, projectId: number) => void, info
     retry: send,
     remove: (u: Upload) => setUploads(us => us.filter(x => x.key !== u.key)),
     /** Drops the uploads of a deleted project. */
-    forgetProject: (projectId: number) => setUploads(us => us.filter(u => u.projectId !== projectId)),
+    forgetProject: (projectId: string) => setUploads(us => us.filter(u => u.projectId !== projectId)),
   }
 }

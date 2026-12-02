@@ -37,7 +37,7 @@ export function AppDialogs({
   dialog?: Dialog
   actions: DialogActions
   onClose: () => void
-  openProjectId?: number
+  openProjectId?: string
   documentsInOpenProject: number
 }) {
   switch (dialog?.kind) {

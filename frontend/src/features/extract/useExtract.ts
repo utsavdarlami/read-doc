@@ -10,15 +10,15 @@ const POLL_MS = 1500 // how often a queued run is checked on
 type Loading = 'loading' | 'ok' | 'failed'
 
 // The schema picked for a document, remembered per browser; a document never extracted gets the project's last one.
-const docKey = (pdfId: number) => `extractSchema:doc:${pdfId}`
-const projectKey = (projectId: number) => `extractSchema:project:${projectId}`
+const docKey = (pdfId: string) => `extractSchema:doc:${pdfId}`
+const projectKey = (projectId: string) => `extractSchema:project:${projectId}`
 
 /**
  * Extraction for the open document: the project's schemas, the document's extractions (one per schema), and the
  * schema picked. Runs only when asked (run()); a queued run is polled until it's done or failed. Requests for another
  * project or document are dropped when it changes.
  */
-export function useExtract(projectId: number | undefined, pdfId: number | undefined, notices: Notices) {
+export function useExtract(projectId: string | undefined, pdfId: string | undefined, notices: Notices) {
   const [schemas, setSchemas] = useState<ExtractSchema[]>([])
   const [schemasState, setSchemasState] = useState<Loading>('loading')
   const [schemasAttempt, setSchemasAttempt] = useState(0)
