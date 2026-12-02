@@ -1,6 +1,7 @@
 # Extract in the app: UI plan
 
-**Status:** phase 1 built on branch `extractor-gliner` (2026-12-02), tested on an isolated copy of the stack, **not deployed**. Phase 2 (the project table) not built; its API route exists
+**Status:** phase 1 built on branch `extractor-gliner` (`193c109`) and **deployed** 2026-12-02. GPU memory after a big
+parse with GLiNER loaded is not measured yet (below). Phase 2 (the project table) not built; its API route exists
 **Audience:** whoever builds it (including future me)
 **Scope:** how schema extraction appears in Document Reader: the Extract panel, the schema editor, the project
 table, and the backend they need. Decided with the user on 2026-12-02.
@@ -65,6 +66,14 @@ before extraction is useful on them. The panel says so.
 the two tables on start) and restart the GPU worker (`systemctl --user restart document-reader-gpu`; `uv sync` in
 `worker/` first, which adds `gliner2`). Then measure GPU memory after a big parse plus an extraction
 ([extractor-handoff.md](extractor-handoff.md) §8).
+
+**Deployed 2026-12-02**, in that order (worker first, with the `gpu` queue empty). On the live stack a "W-2" schema
+in project 7 run on `clean_w2.png` (document 69) gives the experiment's base result exactly: 9 right, 2 partial,
+queued to done in ~8 s (1.3 s in the model). GPU memory: the worker went from 1694 MiB (fresh, docling and embedder
+loaded) to 2882 MiB with GLiNER loaded, **+1.2 GB**; the whole GPU idles at 3.8 of 6 GB. Not measured: a big parse
+after GLiNER is loaded. `docs/hardware.md` has the worker at ~3.4 GB after big parses and the reranker up to
+~1.3 GB, so 3.4 + 1.2 + 1.3 + 0.1 is about 6.0 GB, right at the limit. Needs a real big parse to settle; if tight,
+fp16 for GLiNER or freeing the CUDA cache after each job.
 
 Known, not from this change: on a phone with the sidebar open, the page scrolls sideways (521px wide at 390px before
 Extract, 591px with it). The sidebar sits beside the page instead of over it, as the design guide asks under ~800px.

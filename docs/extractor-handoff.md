@@ -141,6 +141,8 @@ values. Confidence medians for base: correct 0.99, wrong 0.91, so it can flag va
   ruled out: after a big parse the workers leave ~1 GB, less than base's 1.13 GB in its own process. Cost: an
   extraction waits behind any docling job in the queue. Still to measure when wiring it in: the worker's memory
   after a big parse with GLiNER loaded (fp16 if fp32 doesn't fit with room to spare), and fp16's scores on the samples.
+  Measured 2026-12-02 after deploying: GLiNER2.5-base adds **~1.2 GB** to the worker (1694 → 2882 MiB, fp32). Still to
+  measure: a big parse after it is loaded ([extract-ui.md](extract-ui.md), "Deployed"). The estimate is ~6.0 of 6 GB.
 - Should low-confidence values be shown, or held back for review? Confidence overlaps between right and wrong.
 - Nested objects in schemas: skipped with a warning today. Flatten them, or treat each as its own record?
 - Re-run the experiment after the parser work, with the same samples, to see how much of the gap was parsing.
