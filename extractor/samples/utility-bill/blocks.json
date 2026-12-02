@@ -1,0 +1,1172 @@
+{
+ "source": "backend/data/pdfs/68.pdf",
+ "ocr_fallback": false,
+ "garbled_chars": 0,
+ "parse_seconds": 19.1,
+ "blocks": [
+  {
+   "id": "68:1:0",
+   "page": 1,
+   "label": "picture",
+   "text": "",
+   "box": [
+    0.02426109438628153,
+    0.007563691548626832,
+    0.22948832293741064,
+    0.12883481112393466
+   ]
+  },
+  {
+   "id": "68:1:1",
+   "page": 1,
+   "label": "text",
+   "text": "P.O. Box 3855 Seattle, WA 98124-3855 (360) 750-5876 (360) 993-8800 SelfPay (360) 750-7570 Fax www.crwwd.com",
+   "box": [
+    0.24196078431372542,
+    0.030045454545454608,
+    0.4042401960784313,
+    0.10472658402203855
+   ]
+  },
+  {
+   "id": "68:1:2",
+   "page": 1,
+   "label": "text",
+   "text": "CUSTOMER NAME 123 MAIN STREET VANCOUVER, WA 98661",
+   "box": [
+    0.0574556862745098,
+    0.17886787878787894,
+    0.2460935294117646,
+    0.21689382575757601
+   ]
+  },
+  {
+   "id": "68:1:3",
+   "page": 1,
+   "label": "section_header",
+   "text": "SPECIAL MESSAGE",
+   "box": [
+    0.04941176470588235,
+    0.29513515151515146,
+    0.18897239215686273,
+    0.30390709812809535
+   ]
+  },
+  {
+   "id": "68:1:4",
+   "page": 1,
+   "label": "text",
+   "text": "PLEASE TAKE NOTE, P.O. BOX 3855, Seattle, WA 98124 is the District's new mailing address. Payments received by mail or online banking must be sent to the new address! Please allow additional time for processing payments.",
+   "box": [
+    0.05647058823529408,
+    0.32354545454545447,
+    0.4601176470588236,
+    0.42854166666666643
+   ]
+  },
+  {
+   "id": "68:1:5",
+   "page": 1,
+   "label": "text",
+   "text": "10/18/17_v2",
+   "box": [
+    0.040392156862745096,
+    0.6674545454545455,
+    0.0848627450980392,
+    0.6744121602768013
+   ]
+  },
+  {
+   "id": "68:1:6",
+   "page": 1,
+   "label": "section_header",
+   "text": "Billing Statement",
+   "box": [
+    0.5241176470588235,
+    0.036374545454545416,
+    0.8576925490196083,
+    0.06697384756657472
+   ]
+  },
+  {
+   "id": "68:1:7",
+   "page": 1,
+   "label": "section_header",
+   "text": "ACCOUNT INFORMATION",
+   "box": [
+    0.5180392156862745,
+    0.10755939393939397,
+    0.7015571764705885,
+    0.11633134055233785
+   ]
+  },
+  {
+   "id": "68:1:8",
+   "page": 1,
+   "label": "text",
+   "text": "ACCOUNT:",
+   "box": [
+    0.5250980392156863,
+    0.1313830303030304,
+    0.6207058823529412,
+    0.14491733700642792
+   ]
+  },
+  {
+   "id": "68:1:9",
+   "page": 1,
+   "label": "text",
+   "text": "000000-000",
+   "box": [
+    0.8396117647058824,
+    0.13139030303030313,
+    0.9357066666666668,
+    0.14492460973370067
+   ]
+  },
+  {
+   "id": "68:1:10",
+   "page": 1,
+   "label": "text",
+   "text": "SERVICE ADDRESS:",
+   "box": [
+    0.5250980392156863,
+    0.14805454545454555,
+    0.7006737254901968,
+    0.16115409090909094
+   ]
+  },
+  {
+   "id": "68:1:11",
+   "page": 1,
+   "label": "text",
+   "text": "SERVICE PERIOD:",
+   "box": [
+    0.5250980392156863,
+    0.16441939393939403,
+    0.6830494117647065,
+    0.17751893939393942
+   ]
+  },
+  {
+   "id": "68:1:12",
+   "page": 1,
+   "label": "text",
+   "text": "BILLING DATE:",
+   "box": [
+    0.5250980392156863,
+    0.18093757575757585,
+    0.6520760784313723,
+    0.19403712121212124
+   ]
+  },
+  {
+   "id": "68:1:13",
+   "page": 1,
+   "label": "text",
+   "text": "123 MAIN STREET 12/1/2017 To 1/31/2018 12/29/2017",
+   "box": [
+    0.7388266666666666,
+    0.1494139393939395,
+    0.9366988235294119,
+    0.19691590909090909
+   ]
+  },
+  {
+   "id": "68:1:14",
+   "page": 1,
+   "label": "text",
+   "text": "DUE DATE:",
+   "box": [
+    0.5250980392156863,
+    0.2144133333333334,
+    0.622672156862745,
+    0.22794764003673093
+   ]
+  },
+  {
+   "id": "68:1:15",
+   "page": 1,
+   "label": "section_header",
+   "text": "CURRENT CHARGES",
+   "box": [
+    0.5180392156862745,
+    0.29513515151515146,
+    0.6662218039215687,
+    0.30390709812809535
+   ]
+  },
+  {
+   "id": "68:1:16",
+   "page": 1,
+   "label": "text",
+   "text": "SEWER SERVICE",
+   "box": [
+    0.5250980392156863,
+    0.3174436363636365,
+    0.6751482352941182,
+    0.3305431818181819
+   ]
+  },
+  {
+   "id": "68:1:17",
+   "page": 1,
+   "label": "section_header",
+   "text": "TOTAL CURRENT CHARGES",
+   "box": [
+    0.5250980392156863,
+    0.39547393939393943,
+    0.7728305882352938,
+    0.40900824609733705
+   ]
+  },
+  {
+   "id": "68:1:18",
+   "page": 1,
+   "label": "text",
+   "text": "76.00",
+   "box": [
+    0.890590588235294,
+    0.3174436363636365,
+    0.9357066666666668,
+    0.3305431818181819
+   ]
+  },
+  {
+   "id": "68:1:19",
+   "page": 1,
+   "label": "text",
+   "text": "76.00",
+   "box": [
+    0.8890211764705882,
+    0.39547393939393943,
+    0.934137254901961,
+    0.40900824609733705
+   ]
+  },
+  {
+   "id": "68:1:20",
+   "page": 1,
+   "label": "section_header",
+   "text": "BILL SUMMARY",
+   "box": [
+    0.5180392156862745,
+    0.42619575757575756,
+    0.6316602352941177,
+    0.43496770418870145
+   ]
+  },
+  {
+   "id": "68:1:21",
+   "page": 1,
+   "label": "text",
+   "text": "PREVIOUS BALANCE PAYMENTS ADJUSTMENTS MISCELLANEOUS FINANCE CHARGE LIEN INTEREST CURRENT CHARGES",
+   "box": [
+    0.5250980392156863,
+    0.4504739393939394,
+    0.7069152941176478,
+    0.5544825757575758
+   ]
+  },
+  {
+   "id": "68:1:22",
+   "page": 1,
+   "label": "text",
+   "text": "76.00",
+   "box": [
+    0.8898039215686273,
+    0.4503224242424243,
+    0.9349200000000001,
+    0.4634219696969697
+   ]
+  },
+  {
+   "id": "68:1:23",
+   "page": 1,
+   "label": "text",
+   "text": "-76.00",
+   "box": [
+    0.8837254901960785,
+    0.46562545454545456,
+    0.9349200000000001,
+    0.47872499999999996
+   ]
+  },
+  {
+   "id": "68:1:24",
+   "page": 1,
+   "label": "text",
+   "text": "0.00",
+   "box": [
+    0.9015686274509804,
+    0.48077696969696976,
+    0.9366909803921569,
+    0.49387651515151515
+   ]
+  },
+  {
+   "id": "68:1:25",
+   "page": 1,
+   "label": "text",
+   "text": "0.00",
+   "box": [
+    0.9015686274509804,
+    0.4959284848484849,
+    0.9366909803921569,
+    0.5090280303030302
+   ]
+  },
+  {
+   "id": "68:1:26",
+   "page": 1,
+   "label": "text",
+   "text": "0.00",
+   "box": [
+    0.9015686274509804,
+    0.5110800000000001,
+    0.9366909803921569,
+    0.5241795454545455
+   ]
+  },
+  {
+   "id": "68:1:27",
+   "page": 1,
+   "label": "text",
+   "text": "0.00",
+   "box": [
+    0.9015686274509804,
+    0.5262315151515152,
+    0.9366909803921569,
+    0.5393310606060606
+   ]
+  },
+  {
+   "id": "68:1:28",
+   "page": 1,
+   "label": "text",
+   "text": "76.00",
+   "box": [
+    0.8898039215686273,
+    0.5413830303030304,
+    0.9349200000000001,
+    0.5544825757575758
+   ]
+  },
+  {
+   "id": "68:1:29",
+   "page": 1,
+   "label": "text",
+   "text": "TOTAL AMOUNT DUE",
+   "box": [
+    0.5250980392156863,
+    0.568352601010101,
+    0.7116596078431371,
+    0.5818869077134986
+   ]
+  },
+  {
+   "id": "68:1:30",
+   "page": 1,
+   "label": "text",
+   "text": "76.00",
+   "box": [
+    0.8898039215686273,
+    0.568352601010101,
+    0.9349200000000001,
+    0.5818869077134986
+   ]
+  },
+  {
+   "id": "68:1:31",
+   "page": 1,
+   "label": "text",
+   "text": "P.O. Box 3855 Seattle, WA 98124-3855 (360) 750-5876 (360) 993-8800 SelfPay (360) 750-7570 Fax",
+   "box": [
+    0.03882352941176471,
+    0.6883787878787879,
+    0.1985441176470588,
+    0.7496714015151514
+   ]
+  },
+  {
+   "id": "68:1:32",
+   "page": 1,
+   "label": "text",
+   "text": "www.crwwd.com",
+   "box": [
+    0.03883823529411758,
+    0.7517196969696971,
+    0.1473823529411764,
+    0.7623986742424242
+   ]
+  },
+  {
+   "id": "68:1:33",
+   "page": 1,
+   "label": "section_header",
+   "text": "Clark Regional Wastewater District",
+   "box": [
+    0.16607843137254902,
+    0.766939393939394,
+    0.46652941176470575,
+    0.7800851698806244
+   ]
+  },
+  {
+   "id": "68:1:34",
+   "page": 1,
+   "label": "section_header",
+   "text": "000000-000",
+   "box": [
+    0.3715686274509804,
+    0.8021666666666667,
+    0.4501421568627451,
+    0.8132000688705234
+   ]
+  },
+  {
+   "id": "68:1:35",
+   "page": 1,
+   "label": "section_header",
+   "text": "ACCOUNT:",
+   "box": [
+    0.057450980392156854,
+    0.8021666666666667,
+    0.13587745098039214,
+    0.8132000688705234
+   ]
+  },
+  {
+   "id": "68:1:36",
+   "page": 1,
+   "label": "text",
+   "text": "SERVICE ADDRESS:",
+   "box": [
+    0.057450980392156854,
+    0.8162575757575757,
+    0.20118627450980392,
+    0.8269365530303029
+   ]
+  },
+  {
+   "id": "68:1:37",
+   "page": 1,
+   "label": "text",
+   "text": "SERVICE PERIOD:",
+   "box": [
+    0.057450980392156854,
+    0.8302007575757576,
+    0.1864656862745098,
+    0.8408797348484849
+   ]
+  },
+  {
+   "id": "68:1:38",
+   "page": 1,
+   "label": "text",
+   "text": "BILLING DATE:",
+   "box": [
+    0.057450980392156854,
+    0.8441439393939394,
+    0.16115686274509802,
+    0.8548229166666668
+   ]
+  },
+  {
+   "id": "68:1:39",
+   "page": 1,
+   "label": "text",
+   "text": "DUE DATE:",
+   "box": [
+    0.05745098039215687,
+    0.8579280303030303,
+    0.13745098039215684,
+    0.8689614325068871
+   ]
+  },
+  {
+   "id": "68:1:40",
+   "page": 1,
+   "label": "text",
+   "text": "123 MAIN STREET 12/1/2017 To 1/31/2018 12/29/2017",
+   "box": [
+    0.2890245098039216,
+    0.816405303030303,
+    0.4501421568627452,
+    0.8549706439393939
+   ]
+  },
+  {
+   "id": "68:1:41",
+   "page": 1,
+   "label": "text",
+   "text": "1/31/2018",
+   "box": [
+    0.38470098039215694,
+    0.8579280303030303,
+    0.4503333333333335,
+    0.8689614325068871
+   ]
+  },
+  {
+   "id": "68:1:42",
+   "page": 1,
+   "label": "checkbox_unselected",
+   "text": "Please check box to indicate change of ownership or mailing address for owner (see other side)",
+   "box": [
+    0.07941970326542075,
+    0.8901350233289931,
+    0.45056117438023385,
+    0.9230952407374526
+   ]
+  },
+  {
+   "id": "68:1:43",
+   "page": 1,
+   "label": "text",
+   "text": "AMOUNT DUE",
+   "box": [
+    0.5180392156862745,
+    0.6943775757575757,
+    0.6181920000000001,
+    0.7031495223705196
+   ]
+  },
+  {
+   "id": "68:1:44",
+   "page": 1,
+   "label": "text",
+   "text": "TOTAL AMOUNT DUE BY 1/31/2018",
+   "box": [
+    0.5250980392156863,
+    0.7206254545454546,
+    0.8370682352941172,
+    0.7341597612488521
+   ]
+  },
+  {
+   "id": "68:1:45",
+   "page": 1,
+   "label": "text",
+   "text": "76.00",
+   "box": [
+    0.8886423529411764,
+    0.7206254545454546,
+    0.9337584313725492,
+    0.7341597612488521
+   ]
+  },
+  {
+   "id": "68:1:46",
+   "page": 1,
+   "label": "section_header",
+   "text": "AMOUNT ENCLOSED",
+   "box": [
+    0.5180392156862745,
+    0.7511957575757576,
+    0.6675289411764707,
+    0.7599677041887015
+   ]
+  },
+  {
+   "id": "68:1:47",
+   "page": 1,
+   "label": "text",
+   "text": "Please return stub with payment. Make check payable to CRWWD.",
+   "box": [
+    0.5145098039215686,
+    0.7682478787878788,
+    0.9605654901960777,
+    0.7794964015151514
+   ]
+  },
+  {
+   "id": "68:1:48",
+   "page": 1,
+   "label": "picture",
+   "text": "",
+   "box": [
+    0.671289930156633,
+    0.7868025037977431,
+    0.8941868800742954,
+    0.8123502634992503
+   ]
+  },
+  {
+   "id": "68:1:49",
+   "page": 1,
+   "label": "text",
+   "text": "2*1**G50**0.74**1/1*********AUTOALL FOR AADC 990 CUSTOMER NAME 123 MAIN STREET VANCOUVER WA 98661",
+   "box": [
+    0.46980392156862744,
+    0.8679703030303031,
+    0.7611345098039228,
+    0.9107716605477855
+   ]
+  },
+  {
+   "id": "68:1:50",
+   "page": 1,
+   "label": "text",
+   "text": "1/31/2018",
+   "box": [
+    0.8554901960784312,
+    0.2171406060606061,
+    0.9356925490196082,
+    0.23067491276400362
+   ]
+  },
+  {
+   "id": "68:1:51",
+   "page": 1,
+   "label": "picture",
+   "text": "",
+   "box": [
+    0.9400226867276859,
+    0.9524634775489268,
+    0.9689156526054432,
+    0.9746403549656724
+   ]
+  },
+  {
+   "id": "68:2:0",
+   "page": 2,
+   "label": "section_header",
+   "text": "CLARK REGIONAL WASTEWATER DISTRICT",
+   "box": [
+    0.043572984037478474,
+    0.040924125826920524,
+    0.3660130659148192,
+    0.05358107195895779
+   ]
+  },
+  {
+   "id": "68:2:1",
+   "page": 2,
+   "label": "list_item",
+   "text": "CUSTOMERSERVICE: 360-750-5876 Email: finance@crwwd.com",
+   "box": [
+    0.10239651248807441,
+    0.062019036046982584,
+    0.43300652887244234,
+    0.08691103010665581
+   ]
+  },
+  {
+   "id": "68:2:2",
+   "page": 2,
+   "label": "list_item",
+   "text": "SELFPAY PAYMENTS:",
+   "box": [
+    0.10185185018760594,
+    0.09619279060348318,
+    0.26742918953002415,
+    0.10969353314432288
+   ]
+  },
+  {
+   "id": "68:2:3",
+   "page": 2,
+   "label": "text",
+   "text": "360-993-8800",
+   "box": [
+    0.32952069178343096,
+    0.0957708923990819,
+    0.43246186657197383,
+    0.10842783853111916
+   ]
+  },
+  {
+   "id": "68:2:4",
+   "page": 2,
+   "label": "list_item",
+   "text": "24 HOUR EMERGENCY:",
+   "box": [
+    0.1029411747885429,
+    0.12024098825435399,
+    0.2723311502342405,
+    0.13163223977318753
+   ]
+  },
+  {
+   "id": "68:2:5",
+   "page": 2,
+   "label": "text",
+   "text": "360-750-5876",
+   "box": [
+    0.3289760294829625,
+    0.11897529364115025,
+    0.43300652887244234,
+    0.13163223977318753
+   ]
+  },
+  {
+   "id": "68:2:6",
+   "page": 2,
+   "label": "list_item",
+   "text": "FAX NUMBER:",
+   "box": [
+    0.10239651248807441,
+    0.14133589847441605,
+    0.2091503233798967,
+    0.1539928446064533
+   ]
+  },
+  {
+   "id": "68:2:7",
+   "page": 2,
+   "label": "text",
+   "text": "360-750-7570",
+   "box": [
+    0.3300653540838995,
+    0.1404921020656136,
+    0.4335511911729109,
+    0.15314904819765085
+   ]
+  },
+  {
+   "id": "68:2:8",
+   "page": 2,
+   "label": "section_header",
+   "text": "WEB SITE:www.crwwd.com",
+   "box": [
+    0.043028321737009996,
+    0.16369650330768196,
+    0.24945533361456426,
+    0.17635344943971923
+   ]
+  },
+  {
+   "id": "68:2:9",
+   "page": 2,
+   "label": "section_header",
+   "text": "PAYMENT OPTIONS",
+   "box": [
+    0.043572984037478474,
+    0.1932293776157688,
+    0.18790849366162593,
+    0.20588632374780608
+   ]
+  },
+  {
+   "id": "68:2:10",
+   "page": 2,
+   "label": "section_header",
+   "text": "All customers:",
+   "box": [
+    0.04411764633794696,
+    0.21010530579181855,
+    0.13888888661946264,
+    0.22149655731065207
+   ]
+  },
+  {
+   "id": "68:2:11",
+   "page": 2,
+   "label": "list_item",
+   "text": "A Mailing address: PO Box 3855; Seattle, WA 98124-3855",
+   "box": [
+    0.04411764633794696,
+    0.2379505872823005,
+    0.4357298403747847,
+    0.2662177669771838
+   ]
+  },
+  {
+   "id": "68:2:12",
+   "page": 2,
+   "label": "list_item",
+   "text": "A AutoPay: Direct Debit authorization form available at www.crwwd.comor Customer Service at360-750-5876",
+   "box": [
+    0.04411764633794696,
+    0.2691710544079924,
+    0.43518517807431634,
+    0.29659443769407323
+   ]
+  },
+  {
+   "id": "68:2:13",
+   "page": 2,
+   "label": "list_item",
+   "text": "A In person (business hours) or drop box (24/7) with check at 8000 NE 52º Court; Vancouver, WA 98665",
+   "box": [
+    0.04466230863841544,
+    0.2995477251248818,
+    0.4346405157738478,
+    0.3269711084109626
+   ]
+  },
+  {
+   "id": "68:2:14",
+   "page": 2,
+   "label": "section_header",
+   "text": "Additional residential customer options:",
+   "box": [
+    0.04411764633794696,
+    0.34680032401782096,
+    0.300108927558133,
+    0.35861347374105573
+   ]
+  },
+  {
+   "id": "68:2:15",
+   "page": 2,
+   "label": "list_item",
+   "text": "A SelfPay: Visa/MasterCard credit/debit card or electronic check payments (24/7) at 360-993-8800",
+   "box": [
+    0.04466230863841544,
+    0.37506750371270414,
+    0.43518517807431634,
+    0.40333468340758744
+   ]
+  },
+  {
+   "id": "68:2:16",
+   "page": 2,
+   "label": "list_item",
+   "text": "WebPay: Visa/MasterCard credit/debit card or electronic check payments at www.crwwd.com",
+   "box": [
+    0.07298474826277646,
+    0.4062879708383961,
+    0.4346405157738478,
+    0.43413325232887806
+   ]
+  },
+  {
+   "id": "68:2:17",
+   "page": 2,
+   "label": "list_item",
+   "text": "A PhonePay: Visa/MasterCard credit/debit card by phoning Customer Service (business hours) at 360-750-5876",
+   "box": [
+    0.04411764633794696,
+    0.4353989469420818,
+    0.4346405157738478,
+    0.4645099230457675
+   ]
+  },
+  {
+   "id": "68:2:18",
+   "page": 2,
+   "label": "list_item",
+   "text": "A In person (business hours) with Visa/MasterCard credit/ debit card at 8000 NE 52nd Court; Vancouver, WA 98665",
+   "box": [
+    0.04466230863841544,
+    0.46661941406777374,
+    0.4346405157738478,
+    0.49446469555825573
+   ]
+  },
+  {
+   "id": "68:2:19",
+   "page": 2,
+   "label": "section_header",
+   "text": "DISTRICT BUSINESS HOURS:",
+   "box": [
+    0.11002178469463317,
+    0.5109187255299041,
+    0.3687363774171616,
+    0.5248413662751451
+   ]
+  },
+  {
+   "id": "68:2:20",
+   "page": 2,
+   "label": "text",
+   "text": "Monday through Friday, 8AM to 5PM Except District Holidays",
+   "box": [
+    0.08823529267589392,
+    0.5290603483191575,
+    0.38779955793355847,
+    0.5649216956932631
+   ]
+  },
+  {
+   "id": "68:2:21",
+   "page": 2,
+   "label": "text",
+   "text": "1015/17 v2",
+   "box": [
+    0.03976034793419911,
+    0.5670311867152693,
+    0.0887799549763624,
+    0.5771567436208991
+   ]
+  },
+  {
+   "id": "68:2:22",
+   "page": 2,
+   "label": "section_header",
+   "text": "MOVING?",
+   "box": [
+    0.04411764633794696,
+    0.5813757256649115,
+    0.12091503070400277,
+    0.5936107735925475
+   ]
+  },
+  {
+   "id": "68:2:23",
+   "page": 2,
+   "label": "text",
+   "text": "Please contact Customer Service at 360-750-5876 to transfer service and make arrangements for a final bill.",
+   "box": [
+    0.043028321737009996,
+    0.5919231807749427,
+    0.43627450267525325,
+    0.6172370730390171
+   ]
+  },
+  {
+   "id": "68:2:24",
+   "page": 2,
+   "label": "section_header",
+   "text": "RETURNED PAYMENT FEE",
+   "box": [
+    0.04466230863841544,
+    0.625675037127042,
+    0.24727668441269038,
+    0.6379100850546779
+   ]
+  },
+  {
+   "id": "68:2:25",
+   "page": 2,
+   "label": "text",
+   "text": "There will be a bank chargeback fee assessed for any returned payment.",
+   "box": [
+    0.043572984037478474,
+    0.6374881868502768,
+    0.4357298403747847,
+    0.6619582827055488
+   ]
+  },
+  {
+   "id": "68:2:26",
+   "page": 2,
+   "label": "section_header",
+   "text": "ABOUT YOUR BILL",
+   "box": [
+    0.47058822760476754,
+    0.040924125826920524,
+    0.6290849570410955,
+    0.05484676657216151
+   ]
+  },
+  {
+   "id": "68:2:27",
+   "page": 2,
+   "label": "text",
+   "text": "Residential: Themonthlyratereflectsoperatingand capitalcosts of pumping, transmitting and treatment of wastewater. The bill is chaar  r (r r r   tyis occupied or vacant.",
+   "box": [
+    0.4689542407033621,
+    0.05358107195895779,
+    0.9084967171814262,
+    0.10842783853111916
+   ]
+  },
+  {
+   "id": "68:2:28",
+   "page": 2,
+   "label": "text",
+   "text": "Commercial: The amountchargedis based upon several factors relating to use, i.e., number of people, activities, number/type of facilities, etc., that can affect the sewer system, and is charged to the tenant/owner whether the unit is occupied or vacant.",
+   "box": [
+    0.4689542407033621,
+    0.10758404212231672,
+    0.9084967171814262,
+    0.1607432158768732
+   ]
+  },
+  {
+   "id": "68:2:29",
+   "page": 2,
+   "label": "section_header",
+   "text": "WHEN YOUR BILL IS DUE",
+   "box": [
+    0.46949890300383057,
+    0.17171256919130545,
+    0.6835511870879436,
+    0.18563520993654645
+   ]
+  },
+  {
+   "id": "68:2:30",
+   "page": 2,
+   "label": "text",
+   "text": "A billing is due and payable on the last day of the month in which the billing is mailed. A billing becomes delinquent on the first day of the month following the month in which the billing is due and payable.",
+   "box": [
+    0.46840957840289366,
+    0.18563520993654645,
+    0.9084967171814262,
+    0.24090387471310926
+   ]
+  },
+  {
+   "id": "68:2:31",
+   "page": 2,
+   "label": "section_header",
+   "text": "DELINQUENT BILLINGS",
+   "box": [
+    0.47058822760476754,
+    0.2501856352099365,
+    0.6672113180738892,
+    0.2641082759551775
+   ]
+  },
+  {
+   "id": "68:2:32",
+   "page": 2,
+   "label": "text",
+   "text": "On the last day of the month following the billing due date, the District shall add a penalty equal to 10% of the current month's past due billing for monthly service. This amount will show on the customer's next regular billing as a finance charge.",
+   "box": [
+    0.46840957840289366,
+    0.2641082759551775,
+    0.9090413794818946,
+    0.31895504252733897
+   ]
+  },
+  {
+   "id": "68:2:33",
+   "page": 2,
+   "label": "section_header",
+   "text": "LIENS",
+   "box": [
+    0.4689542407033621,
+    0.3273930066153638,
+    0.5255991199520842,
+    0.3434251383826111
+   ]
+  },
+  {
+   "id": "68:2:34",
+   "page": 2,
+   "label": "text",
+   "text": "Onorafterthe daythethird billing becomes delinquent, the District will send a Notice of Intent to Lien, advising that a lien will be filed (against the property) with the County Auditor if the past due billing amounts, finance charges and returned paymentfees, if any, are not paid within 15 days of the date of notice. If the customer fails to pay within 15 days, the District will add the lien recording fee, record a lien with the County Auditor, and begin charging interest as authorized by District Code. The customer will receive a lien letter listing these charges.",
+   "box": [
+    0.4700435653042991,
+    0.3425813419738085,
+    0.9095860417823634,
+    0.46324422843256374
+   ]
+  },
+  {
+   "id": "68:2:35",
+   "page": 2,
+   "label": "section_header",
+   "text": "COLLECTIONS",
+   "box": [
+    0.47058822760476754,
+    0.4721040907249899,
+    0.5974945436139236,
+    0.48602673147023084
+   ]
+  },
+  {
+   "id": "68:2:36",
+   "page": 2,
+   "label": "text",
+   "text": "After filing the lien, the District will send a notice advising that the total amount due as of the date offiling, if not paid within 30 days of the lien letter, will be turned over to a collection agency.",
+   "box": [
+    0.4689542407033621,
+    0.4847610368570271,
+    0.9101307040828317,
+    0.5277946537059538
+   ]
+  },
+  {
+   "id": "68:2:37",
+   "page": 2,
+   "label": "section_header",
+   "text": "FORECLOSURES",
+   "box": [
+    0.471132889905236,
+    0.5370764142027811,
+    0.617102386430789,
+    0.550999054948022
+   ]
+  },
+  {
+   "id": "68:2:38",
+   "page": 2,
+   "label": "text",
+   "text": "After filing the lien, the District may bring a foreclosure suit against the property to collect all amounts due, plus attorneys' fees and costs.",
+   "box": [
+    0.4700435653042991,
+    0.5505771567436208,
+    0.9101307040828317,
+    0.5919231807749427
+   ]
+  },
+  {
+   "id": "68:2:39",
+   "page": 2,
+   "label": "section_header",
+   "text": "BILLING DISPUTE",
+   "box": [
+    0.47222221450617297,
+    0.6075334143377885,
+    0.6230936717359422,
+    0.6201903604698258
+   ]
+  },
+  {
+   "id": "68:2:40",
+   "page": 2,
+   "label": "text",
+   "text": "Unless a written notice is received by the Finance Department within 20 days of the billing date, the bill is considered correct and payable.",
+   "box": [
+    0.47058822760476754,
+    0.620612258674227,
+    0.9106753663833,
+    0.6619582827055488
+   ]
+  },
+  {
+   "id": "68:2:41",
+   "page": 2,
+   "label": "text",
+   "text": "New Owner's Name Effective Date:",
+   "box": [
+    0.12309367990587669,
+    0.7104765762116917,
+    0.2788670978398623,
+    0.7243992169569327
+   ]
+  },
+  {
+   "id": "68:2:42",
+   "page": 2,
+   "label": "text",
+   "text": "New Owner's Name Effective Date:",
+   "box": [
+    0.6241829963368791,
+    0.7100546780072904,
+    0.740740728637134,
+    0.7239773187525314
+   ]
+  },
+  {
+   "id": "68:2:43",
+   "page": 2,
+   "label": "text",
+   "text": "New Mailing Address for Owner:",
+   "box": [
+    0.12145969300447125,
+    0.7404313487241798,
+    0.3796296234265312,
+    0.756463480491427
+   ]
+  },
+  {
+   "id": "68:2:44",
+   "page": 2,
+   "label": "text",
+   "text": "Telephone Number:",
+   "box": [
+    0.12363834220634519,
+    0.7712299176454706,
+    0.28159040934220464,
+    0.7872620494127177
+   ]
+  }
+ ]
+}

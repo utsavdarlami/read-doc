@@ -1,0 +1,9 @@
+{
+  "customerName": "John W. Doe",
+  "portfolioValue": "$274,222.20",
+  "accounts": [
+    {"accountNumber": "111-111111", "accountType": "Individual - TOD", "endValue": "$103,351.18"},
+    {"accountNumber": "222-222222", "accountType": "Traditional IRA", "endValue": "142,413.12"},
+    {"accountNumber": "333-333333", "accountType": "Education Account", "endValue": "28,457.90"}
+  ]
+}

@@ -91,3 +91,4 @@ Measured on the "vis" project (~1,800 chunks) with `brainstorm/retrieval_demo.py
 - Index annotation notes and general Markdown notes for search; tools for agents (Claude Agent SDK or pi): read a block with its neighbours, list notes.
 - Chat with the paper, with `@` references to blocks: the Ask panel finds passages (done); questions are saved in chats (done); next an agent that answers with block citations, with a chat as its conversation.
 - Send table content as Markdown and figure crops to the frontend.
+- Backlog: `numind/NuExtract-tiny` (0.5B, MIT) as an optional reader for schema extraction (JSON template in, JSON out). It's a small local LLM, so it can follow a field description's instructions (e.g. "don't include the category prefix"), which span models (GLiNER2.5, extractive QA) can't. Same locate and ground steps around it, so values still cite their blocks; check its output is a span of the passage before citing it. Small enough for the CPU.

@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "employeeSSN": {"type": "string", "description": "Employee's social security number."},
+    "employerEIN": {"type": "string", "description": "Employer identification number (EIN)."},
+    "employerName": {"type": "string", "description": "Name of the employer."},
+    "employeeFirstName": {"type": "string", "description": "Employee's first name and initial."},
+    "employeeLastName": {"type": "string", "description": "Employee's last name."},
+    "wages": {"type": "number", "description": "Wages, tips, other compensation (box 1)."},
+    "federalIncomeTaxWithheld": {"type": "number", "description": "Federal income tax withheld (box 2)."},
+    "socialSecurityWages": {"type": "number", "description": "Social security wages (box 3)."},
+    "socialSecurityTaxWithheld": {"type": "number", "description": "Social security tax withheld (box 4)."},
+    "medicareWages": {"type": "number", "description": "Medicare wages and tips (box 5)."},
+    "medicareTaxWithheld": {"type": "number", "description": "Medicare tax withheld (box 6)."},
+    "state": {"type": "string", "description": "State (box 15)."},
+    "stateIncomeTax": {"type": "number", "description": "State income tax (box 17)."}
+  }
+}

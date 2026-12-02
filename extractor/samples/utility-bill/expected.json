@@ -1,0 +1,14 @@
+{
+  "provider": "Clark Regional Wastewater District",
+  "accountNumber": "000000-000",
+  "customerName": "CUSTOMER NAME",
+  "serviceAddress": "123 MAIN STREET",
+  "servicePeriod": "12/1/2017 To 1/31/2018",
+  "billingDate": "12/29/2017",
+  "dueDate": "1/31/2018",
+  "previousBalance": "76.00",
+  "totalAmountDue": "76.00",
+  "charges": [
+    {"description": "SEWER SERVICE", "amount": "76.00"}
+  ]
+}

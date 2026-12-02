@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "provider": {"type": "string", "description": "Utility company that sent the bill."},
+    "accountNumber": {"type": "string", "description": "Customer account number."},
+    "customerName": {"type": "string", "description": "Name of the customer."},
+    "serviceAddress": {"type": "string", "description": "Address where the service is provided."},
+    "servicePeriod": {"type": "string", "description": "Period the bill covers."},
+    "billingDate": {"type": "string", "description": "Date the bill was issued."},
+    "dueDate": {"type": "string", "description": "Date the payment is due."},
+    "previousBalance": {"type": "number", "description": "Balance from the previous bill."},
+    "totalAmountDue": {"type": "number", "description": "Total amount due."},
+    "charges": {
+      "type": "array",
+      "description": "Current charges on the bill.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "description": {"type": "string", "description": "What the charge is for."},
+          "amount": {"type": "number", "description": "Amount of the charge."}
+        },
+        "required": ["description", "amount"]
+      }
+    }
+  }
+}

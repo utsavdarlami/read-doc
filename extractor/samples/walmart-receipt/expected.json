@@ -1,0 +1,15 @@
+{
+  "storeName": "EXAMPLE WALMART SUPERCENTER #4729",
+  "storeAddress": "1234 SHOPPING PLAZA DRIVE",
+  "storePhone": "(217) 555-0199",
+  "date": "10/26/2025",
+  "subtotal": "$16.66",
+  "tax": "$2.17",
+  "total": "$18.83",
+  "approvalCode": "746290",
+  "transactionId": "12312343EC7D3E",
+  "items": [
+    {"name": "GV WHITE BREAD", "price": "$3.84"},
+    {"name": "HDMI 3FT CABLE", "price": "$14.99"}
+  ]
+}

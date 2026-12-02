@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "storeName": {"type": "string", "description": "Name of the store."},
+    "storeAddress": {"type": "string", "description": "Street address of the store."},
+    "storePhone": {"type": "string", "description": "Phone number of the store."},
+    "date": {"type": "string", "description": "Date of the purchase."},
+    "subtotal": {"type": "number", "description": "Subtotal before tax."},
+    "tax": {"type": "number", "description": "Tax charged."},
+    "total": {"type": "number", "description": "Total amount paid."},
+    "approvalCode": {"type": "string", "description": "Card payment approval number."},
+    "transactionId": {"type": "string", "description": "Transaction ID."},
+    "items": {
+      "type": "array",
+      "description": "Items bought.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "description": "Name of the item."},
+          "price": {"type": "number", "description": "Price of the item."}
+        },
+        "required": ["name", "price"]
+      }
+    }
+  }
+}

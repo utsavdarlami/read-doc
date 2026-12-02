@@ -1,0 +1,1405 @@
+{
+ "source": "backend/data/pdfs/65.pdf",
+ "ocr_fallback": true,
+ "garbled_chars": 53,
+ "parse_seconds": 68.9,
+ "blocks": [
+  {
+   "id": "65:1:0",
+   "page": 1,
+   "label": "picture",
+   "text": "",
+   "box": [
+    0.029221466609409878,
+    0.07843852198980993,
+    0.17098042321583581,
+    0.11838155010946436
+   ]
+  },
+  {
+   "id": "65:1:1",
+   "page": 1,
+   "label": "text",
+   "text": "John W. Doe 100 Main St. Boston, MA 02201",
+   "box": [
+    0.08467742543161651,
+    0.23774509803921567,
+    0.18850807580157353,
+    0.28921568627450983
+   ]
+  },
+  {
+   "id": "65:1:2",
+   "page": 1,
+   "label": "table",
+   "text": "",
+   "box": [
+    0.04041245627024817,
+    0.4955594430561938,
+    0.4850375463092138,
+    0.5790781756631689
+   ],
+   "cells": [
+    {
+     "row": 0,
+     "col": 0,
+     "col_end": 1,
+     "text": "Contact Information",
+     "header": false
+    },
+    {
+     "row": 1,
+     "col": 0,
+     "col_end": 1,
+     "text": "Online FASTsm Automated Telephone",
+     "header": false
+    },
+    {
+     "row": 0,
+     "col": 1,
+     "col_end": 2,
+     "text": "Fidelity.com",
+     "header": true
+    },
+    {
+     "row": 1,
+     "col": 1,
+     "col_end": 2,
+     "text": "(800) 544-5555",
+     "header": false
+    },
+    {
+     "row": 2,
+     "col": 0,
+     "col_end": 1,
+     "text": "Private Client Group",
+     "header": false
+    },
+    {
+     "row": 2,
+     "col": 1,
+     "col_end": 2,
+     "text": "(800) 544-5704",
+     "header": false
+    }
+   ]
+  },
+  {
+   "id": "65:1:3",
+   "page": 1,
+   "label": "section_header",
+   "text": "Welcome to your new Fidelity statement.",
+   "box": [
+    0.039818550123319,
+    0.6862745098039216,
+    0.298387100246638,
+    0.7046568627450981
+   ]
+  },
+  {
+   "id": "65:1:4",
+   "page": 1,
+   "label": "text",
+   "text": "Yo  u   s  d       is Report section. Your statement also has a new look and more information. We hope you find the changes beneficial and we look forward to hearing your feedback.",
+   "box": [
+    0.03931451895039338,
+    0.7064950980392157,
+    0.47883065036995703,
+    0.7610294117647058
+   ]
+  },
+  {
+   "id": "65:1:5",
+   "page": 1,
+   "label": "section_header",
+   "text": "*** SAMPLE STATEMENT *** For informational purposes only",
+   "box": [
+    0.34778227629484953,
+    0.027573529411764705,
+    0.650201652836337,
+    0.08946078431372549
+   ]
+  },
+  {
+   "id": "65:1:6",
+   "page": 1,
+   "label": "section_header",
+   "text": "Your Portfolio Value:",
+   "box": [
+    0.515625,
+    0.15870098039215685,
+    0.672379051356509,
+    0.1801470588235294
+   ]
+  },
+  {
+   "id": "65:1:7",
+   "page": 1,
+   "label": "text",
+   "text": "Change from Last Period:",
+   "box": [
+    0.5166331027130181,
+    0.19914215686274508,
+    0.6628024523430611,
+    0.21568627450980393
+   ]
+  },
+  {
+   "id": "65:1:8",
+   "page": 1,
+   "label": "text",
+   "text": "INVESTMENT REPORT July 1 – July 31, 2015",
+   "box": [
+    0.8301411516031469,
+    0.07598039215686274,
+    0.9632057041928461,
+    0.11458333333333333
+   ]
+  },
+  {
+   "id": "65:1:9",
+   "page": 1,
+   "label": "text",
+   "text": "$274,222.20",
+   "box": [
+    0.822580650369957,
+    0.15073529411764705,
+    0.9601815036995701,
+    0.18198529411764705
+   ]
+  },
+  {
+   "id": "65:1:10",
+   "page": 1,
+   "label": "text",
+   "text": "$21,000.37",
+   "box": [
+    0.878528251849785,
+    0.1954656862745098,
+    0.9596775061659503,
+    0.21629901960784315
+   ]
+  },
+  {
+   "id": "65:1:11",
+   "page": 1,
+   "label": "table",
+   "text": "",
+   "box": [
+    0.5161016151387855,
+    0.26280274733998416,
+    0.9588825690052497,
+    0.4164487302692887
+   ],
+   "cells": [
+    {
+     "row": 0,
+     "col": 1,
+     "col_end": 2,
+     "text": "This Period",
+     "header": true
+    },
+    {
+     "row": 0,
+     "col": 2,
+     "col_end": 3,
+     "text": "Year-to-Date",
+     "header": true
+    },
+    {
+     "row": 1,
+     "col": 0,
+     "col_end": 1,
+     "text": "Beginning Portfolio Value",
+     "header": false
+    },
+    {
+     "row": 1,
+     "col": 1,
+     "col_end": 2,
+     "text": "$253,221.83",
+     "header": false
+    },
+    {
+     "row": 1,
+     "col": 2,
+     "col_end": 3,
+     "text": "$232,643.16",
+     "header": false
+    },
+    {
+     "row": 2,
+     "col": 0,
+     "col_end": 1,
+     "text": "Additions",
+     "header": false
+    },
+    {
+     "row": 2,
+     "col": 1,
+     "col_end": 2,
+     "text": "59,269.64",
+     "header": false
+    },
+    {
+     "row": 2,
+     "col": 2,
+     "col_end": 3,
+     "text": "121,433.55",
+     "header": false
+    },
+    {
+     "row": 3,
+     "col": 0,
+     "col_end": 1,
+     "text": "Subtractions",
+     "header": false
+    },
+    {
+     "row": 3,
+     "col": 1,
+     "col_end": 2,
+     "text": "-45,430.74",
+     "header": false
+    },
+    {
+     "row": 3,
+     "col": 2,
+     "col_end": 3,
+     "text": "-98,912.58",
+     "header": false
+    },
+    {
+     "row": 4,
+     "col": 0,
+     "col_end": 1,
+     "text": "Transaction Costs, Fees & Charges",
+     "header": false
+    },
+    {
+     "row": 4,
+     "col": 1,
+     "col_end": 2,
+     "text": "-139.77",
+     "header": false
+    },
+    {
+     "row": 4,
+     "col": 2,
+     "col_end": 3,
+     "text": "-625.87",
+     "header": false
+    },
+    {
+     "row": 5,
+     "col": 0,
+     "col_end": 1,
+     "text": "Change in Investment Value*",
+     "header": false
+    },
+    {
+     "row": 5,
+     "col": 1,
+     "col_end": 2,
+     "text": "7,161.47",
+     "header": false
+    },
+    {
+     "row": 5,
+     "col": 2,
+     "col_end": 3,
+     "text": "19,058.07",
+     "header": false
+    },
+    {
+     "row": 6,
+     "col": 0,
+     "col_end": 1,
+     "text": "Ending Portfolio Value**",
+     "header": false
+    },
+    {
+     "row": 6,
+     "col": 1,
+     "col_end": 2,
+     "text": "$274,222.20",
+     "header": false
+    },
+    {
+     "row": 6,
+     "col": 2,
+     "col_end": 3,
+     "text": "$274,222.20",
+     "header": false
+    }
+   ]
+  },
+  {
+   "id": "65:1:12",
+   "page": 1,
+   "label": "footnote",
+   "text": "* Appreciation or depreciation of your holdings due to price changes plus any distribution and income earned during the statement period.",
+   "box": [
+    0.517641151603147,
+    0.4338235294117647,
+    0.934475799506724,
+    0.4638480392156863
+   ]
+  },
+  {
+   "id": "65:1:13",
+   "page": 1,
+   "label": "text",
+   "text": "** Excludes unpriced securities.",
+   "box": [
+    0.517137100246638,
+    0.4650735294117647,
+    0.6638105012331901,
+    0.4803921568627451
+   ]
+  },
+  {
+   "id": "65:1:14",
+   "page": 1,
+   "label": "text",
+   "text": "Envelope # BABCEJBBPRTLA",
+   "box": [
+    0.19909275061659504,
+    0.19301470588235295,
+    0.365423400986552,
+    0.2107843137254902
+   ]
+  },
+  {
+   "id": "65:2:0",
+   "page": 2,
+   "label": "picture",
+   "text": "",
+   "box": [
+    0.02902202252988462,
+    0.07846030690311606,
+    0.17092742112578538,
+    0.11828444985782399
+   ]
+  },
+  {
+   "id": "65:2:1",
+   "page": 2,
+   "label": "section_header",
+   "text": "Portfolio Summary",
+   "box": [
+    0.03931451895039338,
+    0.16666666666666666,
+    0.18397177506165951,
+    0.19117647058823528
+   ]
+  },
+  {
+   "id": "65:2:2",
+   "page": 2,
+   "label": "section_header",
+   "text": "Accounts Included in This Report",
+   "box": [
+    0.03881048441353719,
+    0.23161764705882354,
+    0.2550403251849785,
+    0.25245098039215685
+   ]
+  },
+  {
+   "id": "65:2:3",
+   "page": 2,
+   "label": "table",
+   "text": "",
+   "box": [
+    0.039939075550705035,
+    0.2730470295825036,
+    0.9594552176339286,
+    0.48610178629557294
+   ],
+   "cells": [
+    {
+     "row": 0,
+     "col": 0,
+     "col_end": 1,
+     "text": "Page",
+     "header": true
+    },
+    {
+     "row": 0,
+     "col": 1,
+     "col_end": 2,
+     "text": "Account Type/Name",
+     "header": true
+    },
+    {
+     "row": 0,
+     "col": 2,
+     "col_end": 3,
+     "text": "Account Number",
+     "header": true
+    },
+    {
+     "row": 0,
+     "col": 3,
+     "col_end": 4,
+     "text": "Beginning Value",
+     "header": true
+    },
+    {
+     "row": 0,
+     "col": 4,
+     "col_end": 5,
+     "text": "Ending Value",
+     "header": true
+    },
+    {
+     "row": 1,
+     "col": 1,
+     "col_end": 2,
+     "text": "GENERAL INVESTMENTS",
+     "header": false
+    },
+    {
+     "row": 2,
+     "col": 0,
+     "col_end": 1,
+     "text": "5",
+     "header": false
+    },
+    {
+     "row": 2,
+     "col": 1,
+     "col_end": 2,
+     "text": "John W. Doe - Individual - TOD",
+     "header": false
+    },
+    {
+     "row": 2,
+     "col": 2,
+     "col_end": 3,
+     "text": "111-111111",
+     "header": false
+    },
+    {
+     "row": 2,
+     "col": 3,
+     "col_end": 4,
+     "text": "$88,0853.95",
+     "header": false
+    },
+    {
+     "row": 2,
+     "col": 4,
+     "col_end": 5,
+     "text": "$103,351.18",
+     "header": false
+    },
+    {
+     "row": 3,
+     "col": 1,
+     "col_end": 2,
+     "text": "PERSONAL RETIREMENT",
+     "header": false
+    },
+    {
+     "row": 4,
+     "col": 0,
+     "col_end": 1,
+     "text": "23",
+     "header": false
+    },
+    {
+     "row": 4,
+     "col": 1,
+     "col_end": 2,
+     "text": "John W. Doe - Traditional IRA",
+     "header": false
+    },
+    {
+     "row": 4,
+     "col": 2,
+     "col_end": 3,
+     "text": "222-222222",
+     "header": false
+    },
+    {
+     "row": 4,
+     "col": 3,
+     "col_end": 4,
+     "text": "137,232.44",
+     "header": false
+    },
+    {
+     "row": 4,
+     "col": 4,
+     "col_end": 5,
+     "text": "142,413.12",
+     "header": false
+    },
+    {
+     "row": 5,
+     "col": 1,
+     "col_end": 2,
+     "text": "EDUCATION (529) ACCOUNTS",
+     "header": false
+    },
+    {
+     "row": 6,
+     "col": 0,
+     "col_end": 1,
+     "text": "29",
+     "header": false
+    },
+    {
+     "row": 6,
+     "col": 1,
+     "col_end": 2,
+     "text": "John W. Doe - Education Account",
+     "header": false
+    },
+    {
+     "row": 6,
+     "col": 2,
+     "col_end": 3,
+     "text": "333-333333",
+     "header": false
+    },
+    {
+     "row": 6,
+     "col": 3,
+     "col_end": 4,
+     "text": "27,935.44",
+     "header": false
+    },
+    {
+     "row": 6,
+     "col": 4,
+     "col_end": 5,
+     "text": "28,457.90",
+     "header": false
+    },
+    {
+     "row": 7,
+     "col": 1,
+     "col_end": 2,
+     "text": "Total Portfolio",
+     "header": false
+    },
+    {
+     "row": 7,
+     "col": 3,
+     "col_end": 4,
+     "text": "$253,221.83",
+     "header": false
+    },
+    {
+     "row": 7,
+     "col": 4,
+     "col_end": 5,
+     "text": "$274,222.20",
+     "header": false
+    }
+   ]
+  },
+  {
+   "id": "65:2:4",
+   "page": 2,
+   "label": "list_item",
+   "text": "Includes transfers between Fidelity accounts.",
+   "box": [
+    0.064012100246638,
+    0.5674019607843137,
+    0.2620967750616595,
+    0.5814950980392157
+   ]
+  },
+  {
+   "id": "65:2:5",
+   "page": 2,
+   "label": "list_item",
+   "text": "** Appreciation or depreciation of your holdings due to price changes plus any distribution and income earned during the statement period.",
+   "box": [
+    0.04032258129624463,
+    0.5827205882352942,
+    0.464717750616595,
+    0.6127450980392157
+   ]
+  },
+  {
+   "id": "65:2:6",
+   "page": 2,
+   "label": "section_header",
+   "text": "Do more with your money.",
+   "box": [
+    0.03931451895039338,
+    0.7285539215686274,
+    0.20816532518497852,
+    0.7481617647058824
+   ]
+  },
+  {
+   "id": "65:2:7",
+   "page": 2,
+   "label": "text",
+   "text": "Transfer funds, pay bills, earn credit card rewards and more. Learn more about the Fidelity Cash Management Account by calling 1-800-FIDELITY or visit fidelit .com/cashmanagement",
+   "box": [
+    0.03931451895039338,
+    0.7481617647058824,
+    0.454637100246638,
+    0.8002450980392157
+   ]
+  },
+  {
+   "id": "65:2:8",
+   "page": 2,
+   "label": "text",
+   "text": "The Fidelity Portfolio Advisory Service® account offers professional money management and access to our proprietary research through model portfolios of mutual funds. Get a complimentary investment proposal by calling Fidelity at 800-544-1766.",
+   "box": [
+    0.03931451895039338,
+    0.803921568627451,
+    0.482862899753362,
+    0.8572303921568627
+   ]
+  },
+  {
+   "id": "65:2:9",
+   "page": 2,
+   "label": "section_header",
+   "text": "*** SAMPLE STATEMENT *** For informational purposes only",
+   "box": [
+    0.34778227629484953,
+    0.027573529411764705,
+    0.650201652836337,
+    0.08946078431372549
+   ]
+  },
+  {
+   "id": "65:2:10",
+   "page": 2,
+   "label": "text",
+   "text": "INVESTMENT REPORT July 1 – July 31, 2015",
+   "box": [
+    0.831149200493276,
+    0.07659313725490197,
+    0.9642136992600859,
+    0.11397058823529412
+   ]
+  },
+  {
+   "id": "65:3:0",
+   "page": 3,
+   "label": "picture",
+   "text": "",
+   "box": [
+    0.02904952266228893,
+    0.07845147450764973,
+    0.17093945054150134,
+    0.11830221437940411
+   ]
+  },
+  {
+   "id": "65:3:1",
+   "page": 3,
+   "label": "section_header",
+   "text": "Portfolio Summary (continued)",
+   "box": [
+    0.03931451895039338,
+    0.16727941176470587,
+    0.2550403251849785,
+    0.19178921568627452
+   ]
+  },
+  {
+   "id": "65:3:2",
+   "page": 3,
+   "label": "section_header",
+   "text": "Income Summary",
+   "box": [
+    0.039818550123319,
+    0.23284313725490197,
+    0.15725807580157353,
+    0.25306372549019607
+   ]
+  },
+  {
+   "id": "65:3:3",
+   "page": 3,
+   "label": "section_header",
+   "text": "*** SAMPLE STATEMENT *** For informational purposes only",
+   "box": [
+    0.34778227629484953,
+    0.02696078431372549,
+    0.650201652836337,
+    0.08946078431372549
+   ]
+  },
+  {
+   "id": "65:3:4",
+   "page": 3,
+   "label": "section_header",
+   "text": "Asset Allocation",
+   "box": [
+    0.5166331027130181,
+    0.23284313725490197,
+    0.621471801973104,
+    0.2512254901960784
+   ]
+  },
+  {
+   "id": "65:3:5",
+   "page": 3,
+   "label": "table",
+   "text": "",
+   "box": [
+    0.03970636387981435,
+    0.25751954122306475,
+    0.48279309146618715,
+    0.5376028422436683
+   ],
+   "cells": [
+    {
+     "row": 0,
+     "col": 1,
+     "col_end": 2,
+     "text": "This Period",
+     "header": true
+    },
+    {
+     "row": 0,
+     "col": 2,
+     "col_end": 3,
+     "text": "Year-to-Date",
+     "header": true
+    },
+    {
+     "row": 1,
+     "col": 0,
+     "col_end": 1,
+     "text": "Taxable",
+     "header": false
+    },
+    {
+     "row": 1,
+     "col": 1,
+     "col_end": 2,
+     "text": "$178.53",
+     "header": false
+    },
+    {
+     "row": 1,
+     "col": 2,
+     "col_end": 3,
+     "text": "$2,839.92",
+     "header": false
+    },
+    {
+     "row": 2,
+     "col": 0,
+     "col_end": 1,
+     "text": "Dividends",
+     "header": false
+    },
+    {
+     "row": 2,
+     "col": 1,
+     "col_end": 2,
+     "text": "178.53",
+     "header": false
+    },
+    {
+     "row": 2,
+     "col": 2,
+     "col_end": 3,
+     "text": "1,548.74",
+     "header": false
+    },
+    {
+     "row": 3,
+     "col": 0,
+     "col_end": 1,
+     "text": "Interest",
+     "header": false
+    },
+    {
+     "row": 3,
+     "col": 2,
+     "col_end": 3,
+     "text": "10.25",
+     "header": false
+    },
+    {
+     "row": 4,
+     "col": 0,
+     "col_end": 1,
+     "text": "Short-term Capital Gains",
+     "header": false
+    },
+    {
+     "row": 4,
+     "col": 2,
+     "col_end": 3,
+     "text": "255.68",
+     "header": false
+    },
+    {
+     "row": 5,
+     "col": 0,
+     "col_end": 1,
+     "text": "Long-term Capital Gains",
+     "header": false
+    },
+    {
+     "row": 5,
+     "col": 2,
+     "col_end": 3,
+     "text": "1,025.25",
+     "header": false
+    },
+    {
+     "row": 6,
+     "col": 0,
+     "col_end": 1,
+     "text": "Tax-exempt",
+     "header": false
+    },
+    {
+     "row": 6,
+     "col": 1,
+     "col_end": 2,
+     "text": "$372.10",
+     "header": false
+    },
+    {
+     "row": 6,
+     "col": 2,
+     "col_end": 3,
+     "text": "$3,384.74",
+     "header": false
+    },
+    {
+     "row": 7,
+     "col": 0,
+     "col_end": 1,
+     "text": "Dividends",
+     "header": false
+    },
+    {
+     "row": 7,
+     "col": 2,
+     "col_end": 3,
+     "text": "1,725.87",
+     "header": false
+    },
+    {
+     "row": 8,
+     "col": 0,
+     "col_end": 1,
+     "text": "Interest",
+     "header": false
+    },
+    {
+     "row": 8,
+     "col": 1,
+     "col_end": 2,
+     "text": "372.10",
+     "header": false
+    },
+    {
+     "row": 8,
+     "col": 2,
+     "col_end": 3,
+     "text": "1,658.87",
+     "header": false
+    },
+    {
+     "row": 9,
+     "col": 0,
+     "col_end": 1,
+     "text": "Tax-deferred",
+     "header": false
+    },
+    {
+     "row": 9,
+     "col": 1,
+     "col_end": 2,
+     "text": "$500.31",
+     "header": false
+    },
+    {
+     "row": 9,
+     "col": 2,
+     "col_end": 3,
+     "text": "$7,020.49",
+     "header": false
+    },
+    {
+     "row": 10,
+     "col": 0,
+     "col_end": 1,
+     "text": "Return of Capital",
+     "header": false
+    },
+    {
+     "row": 10,
+     "col": 1,
+     "col_end": 2,
+     "text": "$4,000.00",
+     "header": false
+    },
+    {
+     "row": 10,
+     "col": 2,
+     "col_end": 3,
+     "text": "$8,500.00",
+     "header": false
+    },
+    {
+     "row": 11,
+     "col": 0,
+     "col_end": 1,
+     "text": "Liquidations",
+     "header": false
+    },
+    {
+     "row": 11,
+     "col": 2,
+     "col_end": 3,
+     "text": "$1,576.16",
+     "header": false
+    },
+    {
+     "row": 12,
+     "col": 0,
+     "col_end": 1,
+     "text": "Total",
+     "header": false
+    },
+    {
+     "row": 12,
+     "col": 1,
+     "col_end": 2,
+     "text": "$5,050.94",
+     "header": false
+    },
+    {
+     "row": 12,
+     "col": 2,
+     "col_end": 3,
+     "text": "$23,278.62",
+     "header": false
+    }
+   ]
+  },
+  {
+   "id": "65:3:6",
+   "page": 3,
+   "label": "section_header",
+   "text": "Top Holdings",
+   "box": [
+    0.04032258129624463,
+    0.5772058823529411,
+    0.126512100246638,
+    0.5980392156862745
+   ]
+  },
+  {
+   "id": "65:3:7",
+   "page": 3,
+   "label": "text",
+   "text": "Description Value",
+   "box": [
+    0.03931451895039338,
+    0.6158088235294118,
+    0.0987903251849785,
+    0.6341911764705882
+   ]
+  },
+  {
+   "id": "65:3:8",
+   "page": 3,
+   "label": "text",
+   "text": "Description Value",
+   "box": [
+    0.37600807580157347,
+    0.6158088235294118,
+    0.40725807580157347,
+    0.633578431372549
+   ]
+  },
+  {
+   "id": "65:3:9",
+   "page": 3,
+   "label": "text",
+   "text": "Johnson & Johnson (JNJ)",
+   "box": [
+    0.03931451895039338,
+    0.6366421568627451,
+    0.17792338753082973,
+    0.6550245098039216
+   ]
+  },
+  {
+   "id": "65:3:10",
+   "page": 3,
+   "label": "text",
+   "text": "$47,113.80",
+   "box": [
+    0.34375,
+    0.6354166666666666,
+    0.406754051356509,
+    0.6544117647058824
+   ]
+  },
+  {
+   "id": "65:3:11",
+   "page": 3,
+   "label": "text",
+   "text": "Percent of",
+   "box": [
+    0.42086695110987105,
+    0.6017156862745098,
+    0.474798400986552,
+    0.6182598039215687
+   ]
+  },
+  {
+   "id": "65:3:12",
+   "page": 3,
+   "label": "text",
+   "text": "Portfolio",
+   "box": [
+    0.42741937654148754,
+    0.616421568627451,
+    0.47429434963004297,
+    0.6329656862745098
+   ]
+  },
+  {
+   "id": "65:3:13",
+   "page": 3,
+   "label": "text",
+   "text": "17%",
+   "box": [
+    0.45614920049327606,
+    0.6348039215686274,
+    0.484879051356509,
+    0.6550245098039216
+   ]
+  },
+  {
+   "id": "65:3:14",
+   "page": 3,
+   "label": "text",
+   "text": "Apple Inc (AAPL)",
+   "box": [
+    0.03830645324061156,
+    0.6568627450980392,
+    0.13407258802410577,
+    0.6783088235294118
+   ]
+  },
+  {
+   "id": "65:3:15",
+   "page": 3,
+   "label": "text",
+   "text": "28,892.05",
+   "box": [
+    0.3503024254316165,
+    0.6580882352941176,
+    0.406754051356509,
+    0.6764705882352942
+   ]
+  },
+  {
+   "id": "65:3:16",
+   "page": 3,
+   "label": "text",
+   "text": "9",
+   "box": [
+    0.462197601479828,
+    0.6580882352941176,
+    0.47429434963004297,
+    0.6764705882352942
+   ]
+  },
+  {
+   "id": "65:3:17",
+   "page": 3,
+   "label": "text",
+   "text": "NH Portfolio 2015 Delphi",
+   "box": [
+    0.03881048441353719,
+    0.6795343137254902,
+    0.17288307580157353,
+    0.6991421568627451
+   ]
+  },
+  {
+   "id": "65:3:18",
+   "page": 3,
+   "label": "text",
+   "text": "21,221.14",
+   "box": [
+    0.3503024254316165,
+    0.6795343137254902,
+    0.406754051356509,
+    0.6985294117647058
+   ]
+  },
+  {
+   "id": "65:3:19",
+   "page": 3,
+   "label": "text",
+   "text": "7",
+   "box": [
+    0.462197601479828,
+    0.6795343137254902,
+    0.47429434963004297,
+    0.6985294117647058
+   ]
+  },
+  {
+   "id": "65:3:20",
+   "page": 3,
+   "label": "text",
+   "text": "Corp Jr Sb Nt Slm Corp",
+   "box": [
+    0.039818550123319,
+    0.7028186274509803,
+    0.16582661246917024,
+    0.7212009803921569
+   ]
+  },
+  {
+   "id": "65:3:21",
+   "page": 3,
+   "label": "text",
+   "text": "15,375.00",
+   "box": [
+    0.3508064767881256,
+    0.7022058823529411,
+    0.406754051356509,
+    0.7205882352941176
+   ]
+  },
+  {
+   "id": "65:3:22",
+   "page": 3,
+   "label": "text",
+   "text": "5",
+   "box": [
+    0.4627016528363371,
+    0.7015931372549019,
+    0.47429434963004297,
+    0.7212009803921569
+   ]
+  },
+  {
+   "id": "65:3:23",
+   "page": 3,
+   "label": "text",
+   "text": "Spi Lkd Nt (OSM)",
+   "box": [
+    0.03931451895039338,
+    0.7248774509803921,
+    0.135080650369957,
+    0.7432598039215687
+   ]
+  },
+  {
+   "id": "65:3:24",
+   "page": 3,
+   "label": "text",
+   "text": "13,859.10",
+   "box": [
+    0.3508064767881256,
+    0.7236519607843137,
+    0.406754051356509,
+    0.7426470588235294
+   ]
+  },
+  {
+   "id": "65:3:25",
+   "page": 3,
+   "label": "text",
+   "text": "5",
+   "box": [
+    0.46320565036995703,
+    0.7242647058823529,
+    0.47379035209642306,
+    0.741421568627451
+   ]
+  },
+  {
+   "id": "65:3:26",
+   "page": 3,
+   "label": "text",
+   "text": "Total",
+   "box": [
+    0.03881048441353719,
+    0.7463235294117647,
+    0.07207661246917026,
+    0.7659313725490197
+   ]
+  },
+  {
+   "id": "65:3:27",
+   "page": 3,
+   "label": "text",
+   "text": "$126,461.09",
+   "box": [
+    0.337197601479828,
+    0.7469362745098039,
+    0.406754051356509,
+    0.7653186274509803
+   ]
+  },
+  {
+   "id": "65:3:28",
+   "page": 3,
+   "label": "text",
+   "text": "45%",
+   "box": [
+    0.4556452029596561,
+    0.7469362745098039,
+    0.484375,
+    0.7653186274509803
+   ]
+  },
+  {
+   "id": "65:3:29",
+   "page": 3,
+   "label": "picture",
+   "text": "",
+   "box": [
+    0.6108928862072173,
+    0.25807254766327103,
+    0.9158594847986938,
+    0.44543372260199654
+   ]
+  },
+  {
+   "id": "65:3:30",
+   "page": 3,
+   "label": "table",
+   "text": "",
+   "box": [
+    0.5157169160388765,
+    0.4620530371572457,
+    0.9573781654317542,
+    0.5992316950380413
+   ],
+   "cells": [
+    {
+     "row": 0,
+     "col": 1,
+     "col_end": 2,
+     "text": "Percent of Portfolio",
+     "header": true
+    },
+    {
+     "row": 0,
+     "col": 0,
+     "col_end": 1,
+     "text": "Asset Class",
+     "header": true
+    },
+    {
+     "row": 1,
+     "col": 0,
+     "col_end": 1,
+     "text": "Domestic Stock",
+     "header": false
+    },
+    {
+     "row": 1,
+     "col": 1,
+     "col_end": 2,
+     "text": "42%",
+     "header": false
+    },
+    {
+     "row": 2,
+     "col": 0,
+     "col_end": 1,
+     "text": "Foreign Stock",
+     "header": false
+    },
+    {
+     "row": 2,
+     "col": 1,
+     "col_end": 2,
+     "text": "28",
+     "header": false
+    },
+    {
+     "row": 3,
+     "col": 0,
+     "col_end": 1,
+     "text": "Bonds",
+     "header": false
+    },
+    {
+     "row": 3,
+     "col": 1,
+     "col_end": 2,
+     "text": "20",
+     "header": false
+    },
+    {
+     "row": 4,
+     "col": 0,
+     "col_end": 1,
+     "text": "Short-term",
+     "header": false
+    },
+    {
+     "row": 4,
+     "col": 1,
+     "col_end": 2,
+     "text": "6",
+     "header": false
+    },
+    {
+     "row": 5,
+     "col": 0,
+     "col_end": 1,
+     "text": "Other",
+     "header": false
+    },
+    {
+     "row": 5,
+     "col": 1,
+     "col_end": 2,
+     "text": "4",
+     "header": false
+    }
+   ]
+  },
+  {
+   "id": "65:3:31",
+   "page": 3,
+   "label": "text",
+   "text": "IMPORTANT: If you have any unsettled trades pending, the asset allocation presented above may be materially impacted and, depending on the size and scope of such unsettled trades, rendered unreliable. Asset allocation includes Other Holdings and Assets Held Away when applicable. Please note that, due to rounding, percentages may not add to 100%. For further details, please see \"Frequently Asked Questions\" at Fidelity.com/Statements.",
+   "box": [
+    0.5166331027130181,
+    0.6231617647058824,
+    0.9581654059193122,
+    0.7040441176470589
+   ]
+  },
+  {
+   "id": "65:3:32",
+   "page": 3,
+   "label": "text",
+   "text": "INVESTMENT REPORT July 1 – July 31, 2015",
+   "box": [
+    0.829133102713018,
+    0.07475490196078431,
+    0.9627015990134479,
+    0.11397058823529412
+   ]
+  }
+ ]
+}
