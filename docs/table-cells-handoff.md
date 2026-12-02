@@ -1,6 +1,6 @@
 # Table cells, OCR for garbled text, and rows of text — handoff
 
-**Status:** steps 1–3 done in code on 2026-12-02 (worker, database, API type), not yet deployed; steps 4–6 open
+**Status:** steps 1–3 done and deployed on 2026-12-02 (worker, database, API type); steps 4–6 open
 **Audience:** whoever picks this up next
 **Scope:** what the parser (worker + backend) gives the rest of the app: table structure, readable text when a PDF's
 text layer is broken, and a document as rows of text with sources
@@ -20,7 +20,7 @@ of 53 documents) have no text**: search can't find them, the MCP tools print "(n
 - **Broken text layers:** docling's own check (`ocr_options.replace_broken_text_layer`).
 - **Pages docling leaves garbled:** one small function, `garbled_pages()`, re-reads them with forced OCR.
 
-They take effect once the backend and the GPU worker restart, and for new uploads only; old documents need step 4.
+Deployed 2026-12-02 (services restarted, `blocks.cells` migrated). They apply to new uploads only; old documents need step 4.
 
 Do these, in order:
 

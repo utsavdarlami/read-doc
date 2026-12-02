@@ -1,6 +1,6 @@
 # Schema extraction without an LLM (GLiNER2.5) — handoff
 
-**Status:** experiment done in `extractor/`; the parser fixes it needed are now in the worker and database (not deployed); extraction itself isn't wired into the app
+**Status:** experiment done in `extractor/`; the parser fixes it needed are in the worker and database, deployed 2026-12-02; extraction itself isn't wired into the app
 **Audience:** whoever picks this up next (including future me)
 **Scope:** what the 2026-12-01/02 session did for schema extraction, what it decided and why, what's left
 **Verified against:** `3940ef8`, plus the untracked `extractor/` and `docs/table-cells-handoff.md`
@@ -106,10 +106,9 @@ values. Confidence medians for base: correct 0.99, wrong 0.91, so it can flag va
 
 ## 6. State left on the machine
 
-- **Git:** the experiment is committed on branch `extractor-gliner` (`1c9f632`). The parser changes (worker, backend,
-  frontend type), the new W-2 sample and the latest run are uncommitted.
-- **Not deployed:** the GPU worker and the backend still run the old parser until they restart. The backend's
-  migration adds `blocks.cells` on its next start.
+- **Git:** everything is committed on branch `extractor-gliner` (not merged into `main`, not pushed).
+- **Deployed:** the services were restarted on 2026-12-02 and `blocks.cells` exists. New uploads get table cells and
+  OCR for garbled pages; old documents don't until re-segmenting exists.
 - **Workers:** `document-reader-gpu` and `document-reader-rerank` were stopped twice (~10 min each) for the GPU runs
   and restarted; both are active.
 - **Models:** `fastino/gliner2.5-{small,base,multi}-v1` in `~/.cache/huggingface`. Nothing added to any venv.
@@ -119,8 +118,7 @@ values. Confidence medians for base: correct 0.99, wrong 0.91, so it can flag va
 
 ## 7. What's next, in order
 
-1. **The rest of the parser work** in [table-cells-handoff.md](table-cells-handoff.md): deploy (restart the GPU worker
-   and the backend), re-segment old documents with tables, index tables for search, and move `layout.py` into the
+1. **The rest of the parser work** in [table-cells-handoff.md](table-cells-handoff.md): re-segment old documents with tables, index tables for search, and move `layout.py` into the
    backend so the extractor reads its rows from the database.
 2. **Forms and bills** (the next accuracy gain, bigger than a bigger model): pair a label with the value below it in
    the same box, and stacked label columns with the value block beside them. Try docling's key-value output first.

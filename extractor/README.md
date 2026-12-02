@@ -282,6 +282,6 @@ for account in result["accounts"]:
 - **Types:** values are raw text; numbers and dates aren't converted.
 - **Instructions in descriptions** steer which span is picked, but can't be followed as instructions. NuExtract-tiny
   (NOTES.md backlog) could be tried behind the same rows and citations.
-- **In the app:** the parser now keeps cells and OCRs garbled pages (worker and database). Still to do:
+- **In the app:** the parser now keeps cells and OCRs garbled pages (worker and database, deployed 2026-12-02). Still to do:
   re-segmenting old documents, rows of text in the backend, then an extraction job and an Extract panel
   (docs/table-cells-handoff.md, docs/extractor-handoff.md).
