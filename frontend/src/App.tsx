@@ -2,7 +2,7 @@
 // hooks (hooks/ for app-wide state, features/*/use*.ts for each feature); this file connects them.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './lib/api'
-import type { Annotation, Block, Color, Passage, Pdf, Project, Rect } from './lib/api'
+import type { Annotation, Block, Color, FieldValue, Passage, Pdf, Place, Project, Rect } from './lib/api'
 import { finished } from './lib/api'
 import { DOCUMENT_TYPES } from './lib/files'
 import { documentName } from './lib/format'
@@ -11,6 +11,7 @@ import { useKeyboard } from './hooks/useKeyboard'
 import { useLatest } from './hooks/useLatest'
 import { useNotice } from './hooks/useNotice'
 import { useProjects } from './hooks/useProjects'
+import { useResetOnChange } from './hooks/useResetOnChange'
 import { useRoute } from './hooks/useRoute'
 import { useTheme } from './hooks/useTheme'
 import { AskPanel } from './features/ask/AskPanel'
@@ -64,6 +65,9 @@ export default function App() {
   const pageNo = useCurrentPage(readerRef, reading.doc)
   const ask = useAsk(projectId)
   const extract = useExtract(projectKnown ? projectId : undefined, open?.id, notices)
+  // The extracted value shown on the page; `n` counts showings, so showing one again flares it again.
+  const [shownValue, setShownValue] = useState<{ path: string; places: Place[]; n: number }>()
+  useResetOnChange(`${openKey}/${extract.schema?.id}`, () => setShownValue(undefined))
   const current = useLatest({ projectId, openId }) // read when an upload finishes
   const uploads = useUploads((pdf, pid) => {
     if (current.current.projectId !== pid) return
@@ -124,6 +128,7 @@ export default function App() {
       marks.step(e.key === ']' ? 1 : -1)
     } else if (e.key === 'Escape') {
       selection.clear()
+      setShownValue(undefined)
       marks.setActiveId(undefined)
     } else if (e.key === '/' && projectKnown) {
       e.preventDefault()
@@ -148,6 +153,7 @@ export default function App() {
   })
 
   function pickBlock(b: Block | undefined, add: boolean) {
+    setShownValue(undefined)
     if (b) return selection.pickBlock(b, add)
     selection.clear()
     marks.setActiveId(undefined)
@@ -192,9 +198,31 @@ export default function App() {
     }
   }
 
-  /** Shows an extracted value's blocks, selected. On narrow screens the panel covers the paper, so it closes. */
-  function openValue(blockIds: string[]) {
-    go({ projectId, documentId: openId, blockId: blockIds[0] }, false, blockIds)
+  /**
+   * Shows an extracted value on the page: its own highlight over exactly where it is (its cell, or its part of its
+   * block), scrolled into view. A value served without places falls back to its blocks. On narrow screens the panel
+   * covers the paper, so it closes.
+   */
+  function openValue(path: string, value: FieldValue) {
+    const places: Place[] = value.places?.length
+      ? value.places
+      : value.source.flatMap(s => {
+          const b = reading.blockById.get(s.block)
+          return b ? [{ page: b.page, box: b.box }] : []
+        })
+    if (!places.length) return info("This value's block isn't in the document any more. Run the extraction again.")
+    selection.clear()
+    setShownValue(v => ({ path, places, n: (v?.n ?? 0) + 1 }))
+    const reader = readerRef.current
+    const page = reader?.querySelector<HTMLElement>(`.page[data-page="${places[0].page}"]`)
+    if (reader && page) {
+      const [x0, y0] = places[0].box
+      reader.scrollTo({
+        top: page.offsetTop + y0 * page.offsetHeight - reader.clientHeight / 3,
+        left: page.offsetLeft + x0 * page.offsetWidth - reader.clientWidth / 3, // when zoomed wider than the view
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      })
+    }
     if (matchMedia(PANEL_COVERS_PAPER).matches) setExtractOpen(false)
   }
 
@@ -360,6 +388,7 @@ export default function App() {
                   showBlocks={showBlocks}
                   selection={{ ids: selection.pickedIds, pages: selection.pickedPages, pending: selection.pending }}
                   marks={{ byPage: marks.byPage, activeId: marks.activeId, hotId: marks.hotId, flashId: marks.flashId }}
+                  target={shownValue}
                   handlers={pageHandlers}
                   toolbar={{
                     lastColor: marks.lastColor,
@@ -391,6 +420,7 @@ export default function App() {
                 segmenting={!finished(open)}
                 oldTables={oldTables}
                 onOpen={openValue}
+                shown={shownValue?.path}
                 onCopied={() => info('Copied the values as JSON.')}
                 onClose={() => setExtractOpen(false)}
               />

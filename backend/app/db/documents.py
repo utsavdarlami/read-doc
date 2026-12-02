@@ -80,22 +80,38 @@ class BlockRepo:
         )
         return {r["id"]: _block(r) for r in rows}
 
+    def with_lines(self, ids: list[str]) -> dict[str, dict]:
+        """Blocks by id, as `get_many` gives them plus their `lines` when they have some: kept out of the reader's
+        blocks, which never draw them."""
+        if not ids:
+            return {}
+        rows = self.con.execute(
+            f"SELECT id, page, label, text, box, cells, lines FROM blocks WHERE id IN ({','.join('?' * len(ids))})", ids
+        )
+        out = {}
+        for r in rows:
+            lines = r["lines"]
+            out[r["id"]] = _block(r) | ({"lines": json.loads(lines)} if lines else {})
+        return out
+
     def save_pages(self, pdf_id: int, start: int, end: int, blocks: list[dict]) -> None:
         """Make `blocks` the blocks of pages start..end: any left from an earlier segmenting of them go."""
         self.con.execute("DELETE FROM blocks WHERE pdf_id = ? AND page BETWEEN ? AND ?", (pdf_id, start, end))
         self.save(pdf_id, blocks)
 
     def save(self, pdf_id: int, blocks: list[dict]) -> None:
-        """Insert blocks of the form {id, page, label, text, box} (tables also `cells`), replacing any with the same id."""
+        """Insert blocks of the form {id, page, label, text, box} (tables also `cells`, some blocks `lines`), replacing
+        any with the same id."""
         self.con.executemany(
-            "INSERT OR REPLACE INTO blocks (id, pdf_id, page, label, text, box, cells)"
-            " VALUES (:id, :pdf_id, :page, :label, :text, :box, :cells)",
+            "INSERT OR REPLACE INTO blocks (id, pdf_id, page, label, text, box, cells, lines)"
+            " VALUES (:id, :pdf_id, :page, :label, :text, :box, :cells, :lines)",
             [
                 {
                     **b,
                     "pdf_id": pdf_id,
                     "box": json.dumps(b["box"]),
                     "cells": json.dumps(b["cells"]) if "cells" in b else None,
+                    "lines": json.dumps(b["lines"]) if b.get("lines") else None,
                 }
                 for b in blocks
             ],
@@ -104,7 +120,7 @@ class BlockRepo:
 
 def _block(row: sqlite3.Row) -> dict:
     """A stored block as the API gives it: `cells` only on tables."""
-    block = {**dict(row), "box": json.loads(row["box"])}
+    block = {k: row[k] for k in ("id", "page", "label", "text", "cells")} | {"box": json.loads(row["box"])}
     cells = block.pop("cells")
     if cells is not None:
         block["cells"] = json.loads(cells)

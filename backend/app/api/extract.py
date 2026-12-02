@@ -8,8 +8,8 @@ from pydantic import BaseModel, Field
 
 from app import state
 from app.api.deps import Con, found, get_pdf, get_project
-from app.db import ExtractionRepo, SchemaRepo
-from app.extraction import BadSchema, check_schema
+from app.db import BlockRepo, ExtractionRepo, SchemaRepo
+from app.extraction import BadSchema, check_schema, places
 
 router = APIRouter(tags=["extraction"])
 
@@ -62,11 +62,34 @@ def _valid(body: SchemaBody) -> tuple[str, dict]:
         raise HTTPException(422, str(e)) from e
 
 
-def _live(extraction: dict) -> dict:
-    """The extraction, with where a queued run is now (running, or how many jobs are ahead of it) when Redis knows."""
+def _live(con, extraction: dict) -> dict:
+    """The extraction as the panel takes it: every value with its `places` on the page, and where a queued run is now
+    (running, or how many jobs are ahead of it) when Redis knows."""
+    _place(con, extraction)
     if extraction["status"] != "queued":
         return extraction
     return {**extraction, **state.pipe.position(extraction["id"], extraction["run"])}
+
+
+def _values(extraction: dict) -> list[dict]:
+    """Every value in the result (fields, list items, table cells) and the edits."""
+    out = []
+    for v in (extraction.get("result") or {}).values():
+        for x in v if isinstance(v, list) else [v]:
+            if isinstance(x, dict) and "text" in x:
+                out.append(x)
+            elif isinstance(x, dict):  # a table's item: column -> value
+                out += [c for c in x.values() if isinstance(c, dict)]
+    return out + list((extraction.get("edits") or {}).values())
+
+
+def _place(con, extraction: dict) -> None:
+    """Adds `places` to each value, in place (see extraction.places)."""
+    values = _values(extraction)
+    ids = list({s["block"] for v in values for s in v.get("source") or []})
+    blocks = BlockRepo(con).with_lines(ids)
+    for v in values:
+        v["places"] = places(v, blocks)
 
 
 @router.get("/projects/{project_id}/schemas")
@@ -105,7 +128,7 @@ def delete_schema(schema_id: str, con: Con):
 def list_extractions(pdf_id: int, con: Con):
     """The document's extractions, one per schema it was run with."""
     get_pdf(con, pdf_id)
-    return [_live(e) for e in ExtractionRepo(con).for_pdf(pdf_id)]
+    return [_live(con, e) for e in ExtractionRepo(con).for_pdf(pdf_id)]
 
 
 @router.post("/pdfs/{pdf_id}/extractions")
@@ -123,7 +146,7 @@ def run_extraction(pdf_id: int, body: Run, con: Con):
             raise HTTPException(422, "the schema belongs to another project")
         extraction = ExtractionRepo(con).start(pdf_id, schema)
     state.pipe.extract(extraction["id"])  # if Redis is down, the reconciler enqueues it later
-    return _live(get_extraction(con, extraction["id"]))
+    return _live(con, get_extraction(con, extraction["id"]))
 
 
 @router.patch("/extractions/{extraction_id}/edits")
@@ -134,7 +157,7 @@ def edit_value(extraction_id: str, body: Edit, con: Con):
         if body.path.split(".", 1)[0] not in schema["json"]["properties"]:
             raise HTTPException(422, "no such field in the schema")
         ExtractionRepo(con).set_edit(extraction_id, body.path, body.value.model_dump() if body.value else None)
-    return get_extraction(con, extraction_id)
+    return _live(con, get_extraction(con, extraction_id))
 
 
 @router.get("/schemas/{schema_id}/extractions")

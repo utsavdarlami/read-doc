@@ -236,6 +236,43 @@
   cursor: pointer;
 }
 
+/* An extracted value shown from the Extract panel: over everything, blocks shown or not, so it can't be missed
+   among the block outlines. Padded a little beyond the value's box; it flares once when shown. */
+.targetLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.valueTarget {
+  position: absolute;
+  box-sizing: content-box;
+  padding: 3px;
+  margin: -3px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--target) 20%, transparent);
+  box-shadow: 0 0 0 2px var(--target);
+  animation: target-in 1s ease-out;
+}
+@keyframes target-in {
+  0%,
+  35% {
+    box-shadow:
+      0 0 0 2px var(--target),
+      0 0 0 10px color-mix(in srgb, var(--target) 30%, transparent);
+  }
+  100% {
+    box-shadow:
+      0 0 0 2px var(--target),
+      0 0 0 0 transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .valueTarget {
+    animation: none;
+  }
+}
+
 .regionDrag {
   position: absolute;
   z-index: 3;

@@ -70,6 +70,14 @@ def add_block_cells(con: sqlite3.Connection) -> None:
             con.execute("ALTER TABLE blocks ADD COLUMN cells TEXT")
 
 
+def add_block_lines(con: sqlite3.Connection) -> None:
+    """Gives blocks a `lines` column (where each line or word of a block is) if they were made before it existed.
+    Old blocks keep none until their document is segmented again; a value in them is shown as its whole block."""
+    with con:
+        if "lines" not in _columns(con, "blocks"):
+            con.execute("ALTER TABLE blocks ADD COLUMN lines TEXT")
+
+
 def _gather_into_one_chat(con: sqlite3.Connection, project_id: int) -> None:
     first, created, active = con.execute(
         "SELECT (SELECT q FROM asks WHERE project_id = ?1 AND session_id IS NULL ORDER BY created, rowid LIMIT 1),"

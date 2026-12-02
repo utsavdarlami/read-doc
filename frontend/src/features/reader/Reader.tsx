@@ -1,5 +1,6 @@
+import { useMemo } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import type { Annotation, Block, Color, Rect } from '../../lib/api'
+import type { Annotation, Block, Color, Place, Rect } from '../../lib/api'
 import type { ReaderMessage } from './readerMessage'
 import { UploadIcon } from '../../components/icons'
 import { PdfPage } from './PdfPage'
@@ -90,6 +91,7 @@ function Message({ message, onRetry, onHome, onProject, onUpload }: { message: R
 const NO_BLOCKS: Block[] = []
 const NO_MARKS: Annotation[] = []
 const NO_IDS = new Set<string>()
+const NO_PLACES: Place[] = []
 
 /** Callbacks that never change identity, so memoised pages don't re-render for them. */
 export type PageHandlers = {
@@ -109,6 +111,8 @@ type PagesProps = {
   showBlocks: boolean
   selection: { ids: Set<string>; pages: Set<number>; pending?: Selection }
   marks: { byPage: Map<number, Annotation[]>; activeId?: number; hotId?: number; flashId?: number }
+  /** The extracted value shown from the Extract panel; `n` counts showings, so showing it again flares again. */
+  target?: { places: Place[]; n: number }
   handlers: PageHandlers
   toolbar: {
     lastColor: Color
@@ -127,10 +131,12 @@ export function Pages({
   showBlocks,
   selection,
   marks,
+  target,
   handlers,
   toolbar,
 }: PagesProps) {
   const { pending } = selection
+  const targets = useMemo(() => Map.groupBy(target?.places ?? [], p => p.page), [target])
   return pageNos.map(n => {
     const onPage = marks.byPage.get(n) ?? NO_MARKS
     // Only the pages showing the active, hovered or flashing highlight get its id, so only they re-render.
@@ -149,6 +155,8 @@ export function Pages({
         activeId={here(marks.activeId)}
         hotId={here(marks.hotId)}
         flashId={here(marks.flashId)}
+        targets={targets.get(n) ?? NO_PLACES}
+        targetKey={targets.has(n) ? target?.n : undefined}
         {...handlers}
       >
         {pending?.page === n && (

@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { TextLayer, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import 'pdfjs-dist/web/pdf_viewer.css' // the text layer's styles
-import type { Annotation, Block, Rect } from '../../lib/api'
+import type { Annotation, Block, Place, Rect } from '../../lib/api'
 import { annotationAt, blockAt } from '../../lib/annotate'
 
 type Props = {
@@ -20,6 +20,9 @@ type Props = {
   activeId?: number
   hotId?: number
   flashId?: number
+  /** Where the value shown from the Extract panel is on this page; `targetKey` changes to flare it again. */
+  targets: Place[]
+  targetKey?: number
   onMark: (a: Annotation) => void
   onHover: (id: number | undefined) => void
   /** An Alt-drag rectangle on this page, in page fractions. */
@@ -46,6 +49,8 @@ export const PdfPage = memo(function PdfPage({
   activeId,
   hotId,
   flashId,
+  targets,
+  targetKey,
   onMark,
   onHover,
   onRegion,
@@ -250,6 +255,13 @@ export const PdfPage = memo(function PdfPage({
               data-label={b.label}
               style={pos(b.box)}
             />
+          ))}
+        </div>
+      )}
+      {targets.length > 0 && (
+        <div className="targetLayer" key={targetKey}>
+          {targets.map((t, i) => (
+            <div key={i} className="valueTarget" style={pos(t.box)} />
           ))}
         </div>
       )}

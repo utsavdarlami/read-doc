@@ -76,6 +76,22 @@ after GLiNER is loaded. `docs/hardware.md` has the worker at ~3.4 GB after big p
 ~1.3 GB, so 3.4 + 1.2 + 1.3 + 0.1 is about 6.0 GB, right at the limit. Needs a real big parse to settle; if tight,
 fp16 for GLiNER or freeing the CUDA cache after each job.
 
+**Showing a value** (2026-12-02). Clicking a value used to select its whole block: an outline like the dozens of
+other block outlines, hard to find (worst on the W-2), the selection toolbar over the page, and a table value
+selected its whole table. Now:
+
+- The worker keeps where text sits inside a block: each table cell's `box`, and a block's `lines` [{text, box}]
+  when docling built it from several text cells (lines; words read by OCR). From the assembled page's clusters,
+  matched to items by box. Results grow ~50% (the W-2: 25 → 39 KB). `blocks.lines` is not sent to the reader.
+- The API serves each value with `places` [{page, box}] (`extraction.places`): the cell's box; else the part of the
+  block's lines spelling the value, narrowed within a line by its share of the characters (each word on its own
+  when the whole isn't there, e.g. a value joined from two blocks); else the whole block. Edits too, so "Use as"
+  and typed values point somewhere.
+- The page draws a `--target` (orange) highlight on top of everything, Blocks on or off, with a short flare; the
+  value in the panel is marked in the same colour. Click on the page or Esc clears it. No selection, no toolbar.
+- Documents parsed before this have no lines or cell boxes: their values show as whole blocks, in the new style,
+  until re-parsed. Checked on a copy: the W-2's Wages boxes only "44629.35", the receipt's tax and total their cells.
+
 Known, not from this change: on a phone with the sidebar open, the page scrolls sideways (521px wide at 390px before
 Extract, 591px with it). The sidebar sits beside the page instead of over it, as the design guide asks under ~800px.
 
@@ -110,8 +126,8 @@ shows at a time (like Ask and Notes today, `App.tsx`).
   Under it one muted line: when it ran, how many values, how many to check.
 - **Single fields:** label (12px muted), value below it, page on the right. **Tables** (arrays of objects): a small
   table, one row per item, scrolling sideways inside the panel when wide.
-- **Click a value:** opens its block selected and scrolled to, as Ask's passages do
-  (`go({projectId, documentId, blockId}, false, block_ids)`). Keyboard: values are focusable, Enter jumps.
+- **Click a value:** scrolls to it and draws its own orange highlight over exactly where it is (see "Showing a
+  value"). Keyboard: values are focusable, Enter jumps.
 - **Confidence:** not shown as a number on every value. Below a threshold a value gets an amber **Check** tag; the
   score shows on hover or focus. Threshold: open question below.
 - **Not found:** faint "Not found", never an empty cell.
@@ -224,9 +240,7 @@ worker.
 
 ## Gaps found while planning
 
-- **Cells have no boxes.** `Cell` in the API has no box, so a value from a table cell can only highlight its whole
-  table. Pointing at the cell needs the worker to store each cell's box (docling has it). Small, worth doing with
-  phase 1.
+- ~~**Cells have no boxes.**~~ Done 2026-12-02, with lines: see "Showing a value" above.
 - **GPU memory with GLiNER loaded** isn't measured yet: the worker after a big parse, fp32, then fp16 if needed, and
   fp16's scores on the four samples ([extractor-handoff.md](extractor-handoff.md) §8).
 - **Long documents:** the extractor reads the whole text. Search-first extraction is in the extractor handoff's

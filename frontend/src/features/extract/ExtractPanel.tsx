@@ -16,7 +16,10 @@ type Props = {
   /** It has tables parsed before tables kept their cells: re-parsing would help. */
   oldTables: boolean
   /** Show these blocks in the document, selected. */
-  onOpen: (blockIds: string[]) => void
+  /** Show a value in the document (`path` names it: "total", "items.2.price"). */
+  onOpen: (path: string, value: FieldValue) => void
+  /** The value shown in the document, if any. */
+  shown?: string
   onCopied: () => void
   onClose: () => void
 }
@@ -31,7 +34,7 @@ type Edit = (path: string, value: { text: string; source: Source[] } | null) => 
  * in the document; values the model was less sure of say Check. Any value can be corrected: typed, or picked in the
  * page (the selection bar's "Use as"). See docs/extract-ui.md.
  */
-export function ExtractPanel({ x, doc, segmenting, oldTables, onOpen, onCopied, onClose }: Props) {
+export function ExtractPanel({ x, doc, segmenting, oldTables, onOpen, shown, onCopied, onClose }: Props) {
   const [dialog, setDialog] = useState<
     { kind: 'edit'; schema?: ExtractSchema } | { kind: 'delete'; schema: ExtractSchema }
   >()
@@ -106,7 +109,7 @@ export function ExtractPanel({ x, doc, segmenting, oldTables, onOpen, onCopied, 
             {x.extractionsState === 'loading' || (queued && !extraction?.result) ? (
               <FieldsSkeleton schema={schema} />
             ) : (
-              <Fields schema={schema} extraction={extraction} onOpen={onOpen} onEdit={x.edit} />
+              <Fields schema={schema} extraction={extraction} onOpen={onOpen} shown={shown} onEdit={x.edit} />
             )}
           </>
         )}
@@ -236,11 +239,13 @@ function Fields({
   schema,
   extraction,
   onOpen,
+  shown,
   onEdit,
 }: {
   schema: ExtractSchema
   extraction?: Extraction
-  onOpen: (ids: string[]) => void
+  onOpen: (path: string, value: FieldValue) => void
+  shown?: string
   onEdit: Edit
 }) {
   return (
@@ -254,7 +259,7 @@ function Fields({
             )}
           </dt>
           <dd>
-            <FieldBody fieldKey={key} prop={p} extraction={extraction} onOpen={onOpen} onEdit={onEdit} />
+            <FieldBody fieldKey={key} prop={p} extraction={extraction} onOpen={onOpen} shown={shown} onEdit={onEdit} />
           </dd>
         </div>
       ))}
@@ -267,12 +272,14 @@ function FieldBody({
   prop,
   extraction: e,
   onOpen,
+  shown,
   onEdit,
 }: {
   fieldKey: string
   prop: Prop
   extraction?: Extraction
-  onOpen: (ids: string[]) => void
+  onOpen: (path: string, value: FieldValue) => void
+  shown?: string
   onEdit: Edit
 }) {
   const kind = kindOf(prop)
@@ -289,6 +296,7 @@ function FieldBody({
               name={`${title(key)} ${i + 1}`}
               extraction={e}
               onOpen={onOpen}
+              shown={shown}
               onEdit={onEdit}
             />
           </li>
@@ -323,6 +331,7 @@ function FieldBody({
                       name={`${title(c)}, row ${i + 1}`}
                       extraction={e}
                       onOpen={onOpen}
+                      shown={shown}
                       onEdit={onEdit}
                     />
                   </td>
@@ -334,7 +343,7 @@ function FieldBody({
       </div>
     )
   }
-  return <Value path={key} name={title(key)} extraction={e} onOpen={onOpen} onEdit={onEdit} />
+  return <Value path={key} name={title(key)} extraction={e} onOpen={onOpen} shown={shown} onEdit={onEdit} />
 }
 
 /**
@@ -347,13 +356,15 @@ function Value({
   extraction,
   compact,
   onOpen,
+  shown,
   onEdit,
 }: {
   path: string
   name: string
   extraction: Extraction
   compact?: boolean
-  onOpen: (ids: string[]) => void
+  onOpen: (path: string, value: FieldValue) => void
+  shown?: string
   onEdit: Edit
 }) {
   const [editing, setEditing] = useState(false)
@@ -375,8 +386,9 @@ function Value({
   return (
     <div className={'xValue' + (compact ? ' compact' : '')}>
       <button
-        className={'xValueText' + (value ? '' : ' missing')}
-        onClick={() => blocks.length && onOpen(blocks)}
+        className={'xValueText' + (value ? '' : ' missing') + (shown === path ? ' shown' : '')}
+        aria-pressed={blocks.length ? shown === path : undefined}
+        onClick={() => value && blocks.length && onOpen(path, value)}
         onKeyDown={e => {
           if (e.key === 'e' || e.key === 'E') {
             e.preventDefault()

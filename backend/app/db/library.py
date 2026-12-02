@@ -28,6 +28,7 @@ class Library:
             migrations.add_created(con, self.pdf_path)
             migrations.add_sessions(con)
             migrations.add_block_cells(con)
+            migrations.add_block_lines(con)
         finally:
             con.close()
 

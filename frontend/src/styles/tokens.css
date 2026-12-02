@@ -19,6 +19,7 @@
   /* Amber: in between, needs a look (an extracted value to check). */
   --warn: #a15c07;
   --warn-bg: #fdf0d5;
+  --target: #e8590c; /* an extracted value shown on the page, and its row in the panel */
   --page-shadow: 0 1px 3px #0000000f, 0 0 0 1px #00000014;
   --page-filter: none;
   --page: #fff;
@@ -87,6 +88,7 @@
   --error: #ff8f8f;
   --warn: #f2c36b;
   --warn-bg: #3a2f17;
+  --target: #ff922b;
   --page-shadow: 0 2px 8px #0000004d, 0 0 0 1px #ffffff12;
   /* PDFs render white; invert the canvas and turn hues back so figures keep their colours. */
   --page-filter: invert(0.88) hue-rotate(180deg);

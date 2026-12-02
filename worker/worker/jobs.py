@@ -14,10 +14,10 @@ import sys
 from pathlib import Path
 
 from docling.datamodel.accelerator_options import AcceleratorDevice, AcceleratorOptions
-from docling.datamodel.base_models import InputFormat
+from docling.datamodel.base_models import InputFormat, Page
 from docling.datamodel.pipeline_options import PdfPipelineOptions
 from docling.document_converter import DocumentConverter, PdfFormatOption
-from docling_core.types.doc import CoordOrigin, DoclingDocument, TableItem
+from docling_core.types.doc import BoundingBox, CoordOrigin, DoclingDocument, Size, TableItem
 
 from worker.results import publish
 
@@ -53,10 +53,12 @@ def parse(path: Path, pdf_id: int, start: int = 1, end: int = sys.maxsize) -> li
     """Pages start..end of the PDF as blocks. docling replaces a page whose text layer is broken throughout; a page
     with only a few broken characters keeps its layer, and those are often the numbers that matter (the brokerage
     statement's portfolio value read "$2��,222�20"). So a page still garbled is converted again with OCR."""
-    blocks = to_blocks(converter().convert(path, page_range=(start, end)).document, pdf_id)
+    res = converter().convert(path, page_range=(start, end))
+    blocks = to_blocks(res.document, pdf_id, res.pages)
     for page in garbled_pages(blocks):
         log.info("pdf %s page %s: garbled text, converting again with OCR", pdf_id, page)
-        again = to_blocks(converter(force_ocr=True).convert(path, page_range=(page, page)).document, pdf_id)
+        res = converter(force_ocr=True).convert(path, page_range=(page, page))
+        again = to_blocks(res.document, pdf_id, res.pages)
         blocks = [b for b in blocks if b["page"] != page] + again
     return sorted(blocks, key=lambda b: (b["page"], int(b["id"].rsplit(":", 1)[1])))
 
@@ -67,10 +69,12 @@ def garbled_pages(blocks: list[dict]) -> list[int]:
     return sorted({page for page, text in texts if GARBLED in text})
 
 
-def to_blocks(doc: DoclingDocument, pdf_id: int) -> list[dict]:
+def to_blocks(doc: DoclingDocument, pdf_id: int, pages: list[Page] | None = None) -> list[dict]:
     """Flatten body items into blocks with id "pdf:page:index"; `box` is [x0, y0, x1, y1] as page fractions. A table's
-    text is docling's Markdown of it, and its `cells` are docling's: {row, col, col_end, text, header}, empty ones
-    left out."""
+    text is docling's Markdown of it, and its `cells` are docling's: {row, col, col_end, text, header, box}, empty
+    ones left out. A block made of several text cells (lines, or words read by OCR) keeps them as `lines`
+    [{text, box}], from the conversion's `pages`, so a value inside it can be pointed at exactly."""
+    clusters = _clusters(pages or [])
     blocks, seen = [], {}
     for item, _ in doc.iterate_items():
         for prov in getattr(item, "prov", None) or []:
@@ -96,12 +100,54 @@ def to_blocks(doc: DoclingDocument, pdf_id: int) -> list[dict]:
                         "col_end": c.end_col_offset_idx,
                         "text": " ".join(c.text.split()),
                         "header": c.column_header,
+                        **({"box": _fraction(c.bbox, size)} if c.bbox else {}),
                     }
                     for c in item.data.table_cells
                     if c.text.strip()
                 ]
+            elif lines := _lines(clusters.get(page, []), block["box"]):
+                block["lines"] = lines
             blocks.append(block)
     return blocks
+
+
+def _fraction(b: BoundingBox, size: Size) -> list[float]:
+    """A box in page points as [x0, y0, x1, y1] page fractions from the top left, rounded to keep results small."""
+    if b.coord_origin == CoordOrigin.BOTTOMLEFT:
+        b = b.to_top_left_origin(size.height)
+    return [
+        round(b.l / size.width, 5),
+        round(b.t / size.height, 5),
+        round(b.r / size.width, 5),
+        round(b.b / size.height, 5),
+    ]
+
+
+def _clusters(pages: list[Page]) -> dict[int, list[tuple[list[float], list[dict]]]]:
+    """By page number (`Page.page_no` counts from 1, like `prov.page_no`): each layout cluster's box and its text
+    cells [{text, box}], in docling's order (the order its text is joined in)."""
+    out: dict[int, list] = {}
+    for p in pages:
+        if p.assembled is None or p.size is None:
+            continue
+        for el in p.assembled.elements:
+            cells = [
+                {"text": " ".join(c.text.split()), "box": _fraction(c.rect.to_bounding_box(), p.size)}
+                for c in el.cluster.cells
+                if c.text.strip()
+            ]
+            if cells:
+                out.setdefault(p.page_no, []).append((_fraction(el.cluster.bbox, p.size), cells))
+    return out
+
+
+def _lines(clusters: list[tuple[list[float], list[dict]]], box: list[float], tolerance: float = 0.002) -> list[dict]:
+    """The text cells of the cluster a block was made from (the one with its box), when there are several: a block of
+    one cell already says where its text is."""
+    for cluster_box, cells in clusters:
+        if len(cells) > 1 and all(abs(a - b) <= tolerance for a, b in zip(cluster_box, box, strict=True)):
+            return cells
+    return []
 
 
 def segment_chunk(pdf_id: int, start: int, end: int) -> int:

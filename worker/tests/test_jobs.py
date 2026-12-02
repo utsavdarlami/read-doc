@@ -44,6 +44,31 @@ def test_to_blocks_ids_and_boxes():
     assert blocks[0]["box"] == [0.1, 0.05, 0.5, 0.1] and blocks[0]["label"] == "title"
 
 
+def fake_page(page_no: int, cluster: BoundingBox, cells: list[tuple[str, BoundingBox]]):
+    """docling's conversion page, as far as to_blocks reads it: one layout cluster and its text cells."""
+    text_cells = [SimpleNamespace(text=t, rect=SimpleNamespace(to_bounding_box=lambda b=b: b)) for t, b in cells]
+    element = SimpleNamespace(cluster=SimpleNamespace(bbox=cluster, cells=text_cells))
+    return SimpleNamespace(
+        page_no=page_no, size=Size(width=600, height=800), assembled=SimpleNamespace(elements=[element])
+    )
+
+
+def test_to_blocks_keep_the_text_cells_of_a_block_made_of_several():
+    """The paragraph (0,100)-(600,200) is two OCR'd cells: label and value. The title's cluster isn't there."""
+    para = BoundingBox(l=0, t=100, r=600, b=200, coord_origin=CoordOrigin.TOPLEFT)
+    label = BoundingBox(l=0, t=100, r=300, b=150, coord_origin=CoordOrigin.TOPLEFT)
+    value = BoundingBox(l=420, t=640, r=600, b=600, coord_origin=CoordOrigin.BOTTOMLEFT)  # (420,160)-(600,200)
+    page = fake_page(3, para, [("Order  total:", label), ("$14.71", value), (" ", label)])
+    blocks = jobs.to_blocks(fake_doc(range(3, 4)), pdf_id=7, pages=[page])
+    assert "lines" not in blocks[0]
+    assert blocks[1]["lines"] == [
+        {"text": "Order total:", "box": [0.0, 0.125, 0.5, 0.1875]},
+        {"text": "$14.71", "box": [0.7, 0.2, 1.0, 0.25]},
+    ]
+    one = fake_page(3, para, [("P3", para)])  # one cell says no more than the block's own box
+    assert "lines" not in jobs.to_blocks(fake_doc(range(3, 4)), pdf_id=7, pages=[one])[1]
+
+
 def table_doc(page: int = 1) -> DoclingDocument:
     """One table: a header row whose first header spans both columns' worth of label, an empty cell, two rows."""
     doc = DoclingDocument(name="t")
@@ -69,7 +94,12 @@ def table_doc(page: int = 1) -> DoclingDocument:
             text="Tea  bags", start_row_offset_idx=1, end_row_offset_idx=2, start_col_offset_idx=0, end_col_offset_idx=1
         ),
         TableCell(
-            text="$3.10", start_row_offset_idx=1, end_row_offset_idx=2, start_col_offset_idx=1, end_col_offset_idx=2
+            text="$3.10",
+            start_row_offset_idx=1,
+            end_row_offset_idx=2,
+            start_col_offset_idx=1,
+            end_col_offset_idx=2,
+            bbox=BoundingBox(l=300, t=160, r=540, b=200, coord_origin=CoordOrigin.TOPLEFT),
         ),
         TableCell(text=" ", start_row_offset_idx=2, end_row_offset_idx=3, start_col_offset_idx=0, end_col_offset_idx=1),
         TableCell(
@@ -91,7 +121,7 @@ def test_to_blocks_tables_keep_cells_and_get_markdown_text():
         {"row": 0, "col": 0, "col_end": 1, "text": "Item", "header": True},
         {"row": 0, "col": 1, "col_end": 2, "text": "Price", "header": True},
         {"row": 1, "col": 0, "col_end": 1, "text": "Tea bags", "header": False},
-        {"row": 1, "col": 1, "col_end": 2, "text": "$3.10", "header": False},
+        {"row": 1, "col": 1, "col_end": 2, "text": "$3.10", "header": False, "box": [0.5, 0.2, 0.9, 0.25]},
         {"row": 2, "col": 1, "col_end": 2, "text": "$0.50", "header": False},
     ]
     assert "| Item" in table["text"] and "$3.10" in table["text"]  # docling's Markdown, so search can find it
@@ -108,7 +138,7 @@ def test_parse_converts_garbled_pages_again_with_ocr(monkeypatch, tmp_path):
             if not force_ocr:  # page 12's paragraph read "$2\ufffd\ufffd,222\ufffd20" from a broken font
                 [p12] = [t for t in doc.texts if t.prov and t.prov[0].page_no == 12 and t.text == "P12"]
                 p12.text = "$2\ufffd\ufffd,222\ufffd20"
-            return SimpleNamespace(document=doc)
+            return SimpleNamespace(document=doc, pages=[])
 
         return SimpleNamespace(convert=convert)
 
@@ -141,7 +171,7 @@ def test_segment_chunk_adds_blocks_to_the_stream(run, tmp_path, monkeypatch):
 
     def convert(_path, page_range):
         calls.append(page_range)
-        return SimpleNamespace(document=fake_doc(range(page_range[0], page_range[1] + 1)))
+        return SimpleNamespace(document=fake_doc(range(page_range[0], page_range[1] + 1)), pages=[])
 
     monkeypatch.setattr(jobs, "converter", lambda force_ocr=False: SimpleNamespace(convert=convert))
 

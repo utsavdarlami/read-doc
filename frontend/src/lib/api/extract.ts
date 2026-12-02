@@ -1,9 +1,13 @@
 import { call, json } from './client'
+import type { Rect } from './annotations'
 
 /** Where a value was read: a block, and in a table the cell [row, col]. */
 export type Source = { block: string; cell: [number, number] | null }
-/** One extracted value: text as printed in the document. `confidence` (0..1) is the model's; an edit has none. */
-export type FieldValue = { text: string; confidence?: number; source: Source[] }
+/** Where a value is on a page: its table cell, the part of its block's lines holding it, or the whole block. */
+export type Place = { page: number; box: Rect }
+/** One extracted value: text as printed in the document. `confidence` (0..1) is the model's; an edit has none.
+ * `places` come from the server, worked out from its sources each time it's served. */
+export type FieldValue = { text: string; confidence?: number; source: Source[]; places?: Place[] }
 
 /** A field of a schema, in JSON Schema. Tables are arrays of objects; their columns are text or numbers. */
 export type Prop = {

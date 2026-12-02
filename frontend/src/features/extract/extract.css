@@ -116,6 +116,10 @@
   outline: none;
   box-shadow: inset 0 0 0 2px var(--ring);
 }
+.xValueText.shown {
+  background: color-mix(in srgb, var(--target) 14%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--target);
+}
 .xValueText.missing {
   color: var(--faint);
   cursor: default;

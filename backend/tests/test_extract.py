@@ -9,7 +9,7 @@ from test_app import block, seed
 
 from app import main as api
 from app import state
-from app.extraction import BadSchema, check_schema
+from app.extraction import BadSchema, check_schema, places
 from app.pipeline.jobqueue import STREAM
 
 RECEIPT = {
@@ -27,6 +27,11 @@ RECEIPT = {
         },
     },
 }
+
+
+def unplaced(edits: dict) -> dict:
+    """Edits without the `places` the API adds to every value (tested on their own below)."""
+    return {path: {k: v for k, v in value.items() if k != "places"} for path, value in edits.items()}
 
 
 def receipt(library):
@@ -59,6 +64,7 @@ def test_a_run_is_queued_on_the_gpu_worker_and_saved_with_its_sources(library, w
         "text": "Total $14.71",
         "confidence": 0.9,
         "source": [{"block": f"{pdf}:1:1", "cell": None}],
+        "places": [{"page": 1, "box": [0, 0.5, 1, 0.55]}],  # a block without lines: all of it
     }
     assert done["result"]["store"] is None and done["result"]["items"] == []
     assert done["model"] == "fake" and done["finished"]
@@ -85,7 +91,7 @@ def test_edits_survive_a_rerun_and_an_old_runs_result_is_dropped(library, worker
         worker.drain()
         value = {"text": "Walmart", "source": [{"block": f"{pdf}:1:0", "cell": None}]}
         edited = c.patch(f"/extractions/{first['id']}/edits", json={"path": "store", "value": value}).json()
-        assert edited["edits"] == {"store": value}
+        assert unplaced(edited["edits"]) == {"store": value}
 
         again = c.post(f"/pdfs/{pdf}/extractions", json={"schema_id": schema["id"]}).json()
         assert (again["id"], again["run"], again["status"]) == (first["id"], 2, "queued")
@@ -98,7 +104,7 @@ def test_edits_survive_a_rerun_and_an_old_runs_result_is_dropped(library, worker
         redis.xadd(STREAM, {"v": "1", "pdf_id": pdf, "extraction_id": first["id"], "run": 1, **old})
         state.pipe.results.consume()
         (now,) = c.get(f"/pdfs/{pdf}/extractions").json()
-        assert now["edits"] == {"store": value} and now["result"]["total"]["text"] == "Total $14.71"
+        assert unplaced(now["edits"]) == {"store": value} and now["result"]["total"]["text"] == "Total $14.71"
         assert now["model"] == "fake"
 
         reverted = c.patch(f"/extractions/{first['id']}/edits", json={"path": "store", "value": None}).json()
@@ -248,3 +254,57 @@ def _blank() -> bytes:
     from test_app import blank_pdf
 
     return blank_pdf(1)
+
+
+def test_values_are_served_with_where_they_are_inside_their_blocks(library, worker, monkeypatch):
+    """The block "Order total: $14.71" kept its two text cells, so the value points at the second one only."""
+    lines = [{"text": "Order total:", "box": [0.1, 0.5, 0.3, 0.52]}, {"text": "$14.71", "box": [0.6, 0.5, 0.7, 0.52]}]
+    project, pdf = seed(
+        library, "Receipts", "r.pdf", [{**block("P:1:0", "text", "Order total: $14.71", top=0.5), "lines": lines}]
+    )
+    cited = {"text": "$14.71", "confidence": 0.9, "source": [{"block": f"{pdf}:1:0", "cell": None}]}
+    monkeypatch.setattr(worker, "extract", lambda rows, schema: {"total": cited, "store": None, "items": []})
+    with TestClient(api.app) as c:
+        schema = new_schema(c, project)
+        c.post(f"/pdfs/{pdf}/extractions", json={"schema_id": schema["id"]})
+        worker.drain()
+        (done,) = c.get(f"/pdfs/{pdf}/extractions").json()
+        assert done["result"]["total"]["places"] == [{"page": 1, "box": [0.6, 0.5, 0.7, 0.52]}]
+        typed = {"text": "14.71 dollars", "source": [{"block": f"{pdf}:1:0", "cell": None}]}
+        edited = c.patch(f"/extractions/{done['id']}/edits", json={"path": "total", "value": typed}).json()
+    assert edited["edits"]["total"]["places"] == [{"page": 1, "box": [0.61667, 0.5, 0.7, 0.52]}]  # "14.71" of "$14.71"
+
+
+BOX = [0.0, 0.0, 1.0, 0.1]
+
+
+def test_places_point_at_the_value_within_a_line():
+    lines = [{"text": "Wages, tips 44629.35", "box": [0.0, 0.0, 0.2, 0.01]}]
+    blocks = {"7:1:0": {"page": 1, "box": BOX, "lines": lines}}
+    (place,) = places({"text": "44629.35", "source": [{"block": "7:1:0"}]}, blocks)
+    assert place["page"] == 1 and [round(v, 3) for v in place["box"]] == [0.12, 0.0, 0.2, 0.01]  # the last 8 of 20
+
+
+def test_places_of_a_table_value_are_its_cell():
+    cells = [{"row": 4, "col": 0, "col_end": 2, "text": "TAX $2.17", "header": False, "box": [0.3, 0.5, 0.9, 0.55]}]
+    blocks = {"7:1:3": {"page": 1, "box": BOX, "cells": cells}}
+    assert places({"text": "$2.17", "source": [{"block": "7:1:3", "cell": [4, 1]}]}, blocks) == [
+        {"page": 1, "box": [0.3, 0.5, 0.9, 0.55]}  # a cell spanning columns 0-1
+    ]
+    old = {"7:1:3": {"page": 1, "box": BOX, "cells": [{**cells[0], "box": None}]}}  # parsed before cells had boxes
+    assert places({"text": "$2.17", "source": [{"block": "7:1:3", "cell": [4, 1]}]}, old) == [{"page": 1, "box": BOX}]
+
+
+def test_places_of_a_value_joined_from_two_blocks_and_of_text_not_found():
+    one = {
+        "page": 1,
+        "box": BOX,
+        "lines": [{"text": "706.68", "box": [0.5, 0.0, 0.6, 0.01]}, {"text": "x", "box": BOX}],
+    }
+    two = {"page": 2, "box": [0, 0.5, 1, 0.6], "lines": [{"text": "a p", "box": [0.0, 0.5, 0.3, 0.51]}]}
+    value = {"text": "706.68\np", "source": [{"block": "1"}, {"block": "2"}, {"block": "gone"}]}
+    assert places(value, {"1": one, "2": two}) == [
+        {"page": 1, "box": [0.5, 0.0, 0.6, 0.01]},
+        {"page": 2, "box": [0.2, 0.5, 0.3, 0.51]},
+    ]
+    assert places({"text": "nowhere", "source": [{"block": "1"}]}, {"1": one}) == [{"page": 1, "box": BOX}]
