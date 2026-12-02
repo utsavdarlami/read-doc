@@ -60,20 +60,47 @@ How to use each of these: [docs/user-guide.md](docs/user-guide.md).
 
 ## Models
 
-All run locally. The workers download them on first start (about 3.5 GB), then work offline.
+All run locally. The workers download them on first start (about 3.5 GB), then work offline. They're grouped below by
+the feature they serve and the worker that runs them. Each row shows what the model did with the same sample, a small
+bakery receipt; **See it →** opens the worker's README with the full input and output.
 
-| Model | Used for | Runs in | Size |
-| --- | --- | --- | --- |
-| [docling-layout-heron](https://huggingface.co/docling-project/docling-layout-heron) | Finding each block on a page, and its kind | gpu worker (docling) | 164 MB |
-| [TableFormer](https://huggingface.co/docling-project/docling-models) (accurate mode) | A table's rows, columns and cells | gpu worker (docling) | 406 MB |
-| [RapidOCR](https://github.com/RapidAI/RapidOCR) (PP-OCR) | The text of scans, photos and pages without a text layer | gpu worker (docling) | 62 MB, ships with the `rapidocr` package |
-| [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) | Meaning vectors (256 numbers) for paragraphs and questions | gpu worker (documents), query worker on the CPU (questions) | 1.5 GB |
-| [gte-reranker-modernbert-base](https://huggingface.co/Alibaba-NLP/gte-reranker-modernbert-base) | Re-scoring a search's best passages against the question | rerank worker | 575 MB |
-| [GLiNER2.5 base](https://huggingface.co/fastino/gliner2.5-base-v1) | Finding each schema field's value in a document | gpu worker | 748 MB |
+### Parser service
 
-Each worker folder shows its models on a real example: [parse](worker/worker/parse/README.md),
-[search](worker/worker/search/README.md), [extract](worker/worker/extract/README.md). Why these models, and how they
-were compared: [NOTES.md](NOTES.md) and [extractor/README.md](extractor/README.md).
+Used by [uploads](docs/user-guide.md#adding-documents) (PDFs, photos and scans), the
+[blocks you see on each page](docs/user-guide.md#reading), [highlights and notes](docs/user-guide.md#highlights-and-notes),
+and everything after it: search and extraction read these blocks. Runs in the **gpu worker**, through docling
+([`worker/worker/parse/`](worker/worker/parse/README.md)).
+
+| Model | What it does, on the sample receipt | Size |
+| --- | --- | --- |
+| [docling-layout-heron](https://huggingface.co/docling-project/docling-layout-heron) | Finds each block on a page and what kind it is. The receipt page becomes 4 blocks (a heading, a paragraph, a table, a line of text), each with its box on the page. [See it →](worker/worker/parse/README.md#example) | 164 MB |
+| [TableFormer](https://huggingface.co/docling-project/docling-models) (accurate mode) | Reads a table's structure. The receipt's table becomes 3 rows × 3 columns: 9 cells, headers marked, each with its box. [See it →](worker/worker/parse/README.md#example) | 406 MB |
+| [RapidOCR](https://github.com/RapidAI/RapidOCR) (PP-OCR) | Reads the text in photos and scans, and in pages whose text layer is broken, so they get blocks like any PDF. | 62 MB, ships with the `rapidocr` package |
+
+### Search and ranking service
+
+Used by [Ask](docs/user-guide.md#asking-questions) and by Claude's `search` and `similar` tools
+([MCP](#connect-claude-mcp)). Documents are embedded in the **gpu worker**, questions in the **query worker** (on the
+CPU, so a search never waits behind a document), and the best results are re-scored in the **rerank worker**
+([`worker/worker/search/`](worker/worker/search/README.md)).
+
+| Model | What it does, on the sample receipt | Size |
+| --- | --- | --- |
+| [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) | Turns text into 256 numbers that capture its meaning, so search finds a passage that uses other words. The receipt scores 0.83 for "how much was the croissant", 0.55 for "transformer attention heads". [See it →](worker/worker/search/README.md#example-embedding) | 1.5 GB |
+| [gte-reranker-modernbert-base](https://huggingface.co/Alibaba-NLP/gte-reranker-modernbert-base) | Reads a question and a passage together and scores the match from 0 to 1. For "how much was the croissant": the croissant's line 0.93, the total 0.78, the thank-you line 0.62. [See it →](worker/worker/search/README.md#example-reranking) | 575 MB |
+
+### Extraction service
+
+Used by [Extract](docs/user-guide.md#extracting-values): a schema's fields filled from the open document, each value
+shown where it was found. Runs in the **gpu worker**, one job at a time beside docling
+([`worker/worker/extract/`](worker/worker/extract/README.md)).
+
+| Model | What it does, on the sample receipt | Size |
+| --- | --- | --- |
+| [GLiNER2.5 base](https://huggingface.co/fastino/gliner2.5-base-v1) | Finds the text for each field of a schema, without generating any. Asked for store, total and items, it returns "Corner Bakery", "$11.50" and both items with quantity and price, each pointing at its block and table cell. [See it →](worker/worker/extract/README.md#example) | 748 MB |
+
+Why these models, and how they were compared with others: [NOTES.md](NOTES.md) and
+[extractor/README.md](extractor/README.md).
 
 ## Tech stack
 
