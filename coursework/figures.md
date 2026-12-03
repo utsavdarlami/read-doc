@@ -23,7 +23,7 @@ be Mermaid in the Markdown (GitHub renders it) or exported PNGs from Excalidraw.
 | F5 | `f5-upload.png` | A document being processed: sidebar progress, blocks appearing on the first pages | §8 | Drop a 20+ page PDF so the progress is visible | should |
 | F6 | `f6-blocks.png` | A page with block outlines coloured by type and a block's reference card open | §8 | Click a block; pick a page with a figure and an equation | must |
 | F7 | `f7-ask.png` | Ask panel with a question, ranked passages, page, section path, relevance bars and marked words | §8 | Use one of the sample questions from §7 | must |
-| F8 | `f8-open-passage.png` | A clicked result opened and selected, with an address such as `#m7c4h2pz9e:5:3` | §8 | Click a result in F7; include the address bar | should |
+| F8 | `f8-open-passage.png` | A clicked result opened and selected with its permanent block reference visible | §8 | Click a result in F7 and open the selected block's reference card | should |
 | F9 | `f9-persistence.png` | Saved chats loaded again after reopening the application | §8 | Open Ask after a reload, then open the chat picker | must |
 | F10 | `f10-notes.png` | Highlights and notes in reading order with their colours and page numbers | §8 | Open Notes and select List view | nice |
 | F11 | `f11-claude-mcp.png` | Claude Code finding the first presentation of an idea, function and term, then adding source-linked highlights and notes through MCP | §10 | Combine the Claude Code result with the resulting annotations shown in Document Reader | must |

@@ -329,7 +329,7 @@ The user can then read the surrounding context or turn the result into a highlig
 
 ![Search result opened in the reader](figures/f8-open-passage.png)
 
-*Figure F8. Selecting a result opens the document at the cited blocks and preserves the passage identifier in the URL.*
+*Figure F8. Selecting a result opens the source document at the cited passage and shows its permanent block reference.*
 
 ### 8.5 Highlight and annotate
 
