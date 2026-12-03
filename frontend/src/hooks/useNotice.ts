@@ -1,5 +1,5 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
-import { unreachable } from '../lib/api'
+import { ApiError, unreachable } from '../lib/api'
 
 /** A message in the floating bar. Info notices dismiss themselves; errors stay until dismissed or acted on. */
 export type Notice = { kind: 'info' | 'error'; text: string; action?: NoticeAction }
@@ -20,10 +20,15 @@ export function useNotice() {
     notice,
     dismiss: () => setNotice(undefined),
     info: (text: string, action?: NoticeAction) => setNotice({ kind: 'info', text, action }),
-    /** Shows an error; a lost connection gets a hint, and `action` offers a way to fix it. */
+    /** Shows an error; a lost connection gets a hint, a limit (429) the server's reason, and `action` offers a way to fix it. */
     fail: (text: string, e: unknown, action?: NoticeAction) =>
-      setNotice({ kind: 'error', text: unreachable(e) ? `${text} Check your connection.` : text, action }),
+      setNotice({ kind: 'error', text: withReason(text, e), action }),
   }
+}
+
+function withReason(text: string, e: unknown) {
+  if (unreachable(e)) return `${text} Check your connection.`
+  return e instanceof ApiError && e.status === 429 && !text.includes(e.message) ? `${text} ${e.message}` : text
 }
 
 export type Notices = ReturnType<typeof useNotice>

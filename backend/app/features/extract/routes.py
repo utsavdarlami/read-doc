@@ -130,7 +130,9 @@ def create_schema(project_id: str, body: SchemaBody, con: Con, user: Me):
     name, schema = _valid(body)
     with con:
         get_project(con, user, project_id)
-        return SchemaRepo(con).create(project_id, name, schema)
+        created = SchemaRepo(con).create(project_id, name, schema)
+        limits.keep_text(con, user)
+    return created
 
 
 @router.put("/schemas/{schema_id}")
@@ -139,6 +141,7 @@ def update_schema(schema_id: str, body: SchemaBody, con: Con, user: Me):
     with con:
         get_schema(con, user, schema_id)
         SchemaRepo(con).update(schema_id, name, schema)
+        limits.keep_text(con, user)
     return get_schema(con, user, schema_id)
 
 
@@ -190,6 +193,7 @@ def edit_value(extraction_id: str, body: Edit, con: Con, user: Me):
         if body.path.split(".", 1)[0] not in schema["json"]["properties"]:
             raise HTTPException(422, "no such field in the schema")
         ExtractionRepo(con).set_edit(extraction_id, body.path, _stored(body.value) if body.value else None)
+        limits.keep_text(con, user)
     return _live(con, get_extraction(con, user, extraction_id))
 
 

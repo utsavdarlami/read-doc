@@ -11,13 +11,15 @@ from datetime import UTC, datetime
 
 from fastapi import HTTPException
 
-from app.features.accounts.activity import UsageRepo
+from app.features.accounts.activity import UsageRepo, saved_text
 
 MB = 1024 * 1024
 UPLOAD_MB = 50  # one file
 PAGES_MAX = 200  # one document
 PAGES_MONTH = 50  # processed for one user in a calendar month, unless an admin sets another limit for them
 STORAGE_MB = 1024  # all of one user's files, unless an admin sets another limit for them
+TEXT_MB = 50  # all the text one user saved: notes, chats, schemas (accounts/activity.py, SAVED). Thousands of questions
+GUEST_TEXT_MB = 5
 GUEST_STORAGE_MB = 100  # all of one guest's, the samples included
 GUEST_DAYS = 7  # a guest's account and library are deleted after this (accounts/guests.py)
 GUEST_PAGES = 20  # processed for one guest, in all
@@ -118,6 +120,14 @@ def make_room(user: dict, used: int, size: int) -> None:
             f"This needs {_mb(size, up=True)} and you have {_mb(left, up=False)} of your {user['storage_limit']} MB of"
             " storage left. Delete documents to make room.",
         )
+
+
+def keep_text(con: sqlite3.Connection, user: dict) -> None:
+    """429 if the user has saved more text than they may. Call it inside the transaction that saves some, after the write:
+    a refusal undoes it, and two requests at once can't both take the last space. Admins have no limit."""
+    most = GUEST_TEXT_MB if user["guest_until"] else TEXT_MB
+    if not user["admin"] and saved_text(con, user["id"]) > most * MB:
+        raise HTTPException(429, "Your notes and chats are full. Delete some to make room.")
 
 
 class BodyLimit:

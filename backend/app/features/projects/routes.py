@@ -4,7 +4,7 @@ import sqlite3
 
 from fastapi import APIRouter, Response
 
-from app import state
+from app import limits, state
 from app.access import Me, get_project
 from app.core.http import Con, Named, clean_name
 from app.features.documents.repo import PdfRepo
@@ -22,7 +22,9 @@ def list_projects(con: Con, user: Me):
 def create_project(body: Named, con: Con, user: Me):
     name = clean_name(body)
     with con:
-        return ProjectRepo(con).create(user["id"], name)
+        project = ProjectRepo(con).create(user["id"], name)
+        limits.keep_text(con, user)
+    return project
 
 
 @router.patch("/projects/{project_id}")
@@ -31,6 +33,7 @@ def rename_project(project_id: str, body: Named, con: Con, user: Me):
     with con:
         project = get_project(con, user, project_id)
         ProjectRepo(con).rename(project_id, name)
+        limits.keep_text(con, user)
     return {**project, "name": name}
 
 

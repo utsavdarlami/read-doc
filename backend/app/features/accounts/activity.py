@@ -49,6 +49,29 @@ class VisitRepo:
         return out
 
 
+# What someone has typed or had saved: names, notes, questions with the passages found, schemas, edited values. In bytes,
+# with ROW for each row, so that many empty ones count too. Not the documents' own text: pages limit that.
+ROW = 200
+SAVED = f"""
+WITH mine AS (SELECT id, name FROM projects WHERE user_id = ?1),
+     docs AS (SELECT id, name FROM pdfs WHERE project_id IN (SELECT id FROM mine)),
+     saved(a, b, c) AS (
+       SELECT name, '', '' FROM mine
+       UNION ALL SELECT name, '', '' FROM docs
+       UNION ALL SELECT note, quote, anchors FROM annotations WHERE pdf_id IN (SELECT id FROM docs)
+       UNION ALL SELECT title, '', '' FROM sessions WHERE project_id IN (SELECT id FROM mine)
+       UNION ALL SELECT q, result, '' FROM asks WHERE project_id IN (SELECT id FROM mine)
+       UNION ALL SELECT name, json, '' FROM schemas WHERE project_id IN (SELECT id FROM mine)
+       UNION ALL SELECT edits, '', '' FROM extractions WHERE pdf_id IN (SELECT id FROM docs))
+SELECT COALESCE(SUM({ROW} + length(CAST(a AS BLOB)) + length(CAST(b AS BLOB)) + length(CAST(c AS BLOB))), 0) FROM saved
+"""
+
+
+def saved_text(con: sqlite3.Connection, user_id: str) -> int:
+    """The bytes of text the user has saved (SAVED)."""
+    return con.execute(SAVED, (user_id,)).fetchone()[0]
+
+
 class UsageRepo:
     """Work asked of the GPU, in pages. Kept when the document is deleted. What counts towards a limit: COUNTED."""
 

@@ -9,7 +9,7 @@ from typing import Annotated
 from urllib.parse import urlsplit
 
 from fastapi import Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app import state
 
@@ -70,8 +70,11 @@ def client_ip(request: Request) -> str:
     return LOCAL
 
 
+NAME_MAX = 255  # characters, of a project or document: a document's name is part of each of its search chunks
+
+
 class Named(BaseModel):
-    name: str
+    name: str = Field(max_length=NAME_MAX)
 
 
 def clean_name(body: Named) -> str:

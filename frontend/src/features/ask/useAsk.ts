@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import * as api from '../../lib/api'
-import { unreachable, type Session } from '../../lib/api'
+import { ApiError, unreachable, type Session } from '../../lib/api'
 import { documentName } from '../../lib/format'
 import { store, stored } from '../../lib/storage'
 
@@ -171,7 +171,13 @@ export function useAsk(projectId: string | undefined) {
         if (ctrl.signal.aborted) return
         patch(t.key, {
           busy: false,
-          error: unreachable(e) ? "Can't reach the server." : t.ask ? "Couldn't search again." : "Search didn't work.",
+          error: unreachable(e)
+            ? "Can't reach the server."
+            : e instanceof ApiError && e.status === 429
+              ? e.message
+              : t.ask
+                ? "Couldn't search again."
+                : "Search didn't work.",
         })
       })
       .finally(() => {

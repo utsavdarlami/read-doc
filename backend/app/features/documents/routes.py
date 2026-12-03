@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 
 from app import limits, state
 from app.access import Me, get_pdf, get_project
-from app.core.http import Con, Named, clean_name
+from app.core.http import NAME_MAX, Con, Named, clean_name
 from app.features.accounts.activity import PARSE, REPARSE
 from app.features.documents.convert import NotADocument, as_pdf
 from app.features.documents.repo import BlockRepo, PdfRepo
@@ -46,8 +46,9 @@ def upload_pdf(project_id: str, con: Con, user: Me, file: UploadFile = File(...)
         raise HTTPException(413, f"This document has {pages} pages; the most is {limits.PAGES_MAX}.")
     with con:  # commit before enqueueing: the database is the truth, the queue only a trigger
         get_project(con, user, project_id)
-        pdf = PdfRepo(con).create(project_id, file.filename or "untitled.pdf", pages)
+        pdf = PdfRepo(con).create(project_id, (file.filename or "untitled.pdf")[-NAME_MAX:], pages)
         limits.make_room(user, state.library.size(PdfRepo(con).owned_by(user["id"])), len(data))
+        limits.keep_text(con, user)  # its name
         limits.spend(con, user, PARSE, pdf)
         state.library.pdf_path(pdf["id"]).write_bytes(data)  # inside the transaction: a failed write leaves no row
     state.pipe.submit(pdf["id"])  # if Redis is down, the reconciler enqueues it later
@@ -109,6 +110,7 @@ def rename_pdf(pdf_id: str, body: Named, con: Con, user: Me):
         limits.renames.use(user)
     with con:
         PdfRepo(con).rename(pdf_id, name)
+        limits.keep_text(con, user)
     if name != pdf["name"]:
         state.pipe.submit(pdf_id)  # the title is part of what each chunk's vector was made from: re-index for search
     return {**pdf, "name": name}

@@ -83,6 +83,8 @@ What one user may ask of the server is in `backend/app/limits.py`; the messages 
 | --- | --- |
 | One month (calendar, UTC) | 50 pages parsed, re-parsed or extracted from; admins have no limit, and an admin sets anyone's on the admin site (`users.page_limit`), or resets what they used this month (a negative row in `usage`) |
 | One user's files | 1 GB; a guest's, 100 MB with the samples; admins have no limit, and an admin sets anyone's on the admin site (`users.storage_limit`, in MB). Counts the stored PDFs, not the text in the database |
+| One user's saved text | 50 MB; a guest's, 5 MB; admins have no limit. Notes, chats with the passages found, schemas, edited values and names (`accounts/activity.py`, `SAVED`). A route that saves text calls `limits.keep_text` after writing, inside its transaction |
+| A project's or document's name | 255 characters |
 | One guest | 20 pages in all, 7 days |
 | All guests | 300 pages a day (UTC) together, 200 guests at a time; 3 new ones a day and 30 tries an hour from one address (not counted on the tailnet) |
 | One document | 50 MB (also in `frontend/src/lib/files.ts`) and 200 pages; an image, 64 million pixels |

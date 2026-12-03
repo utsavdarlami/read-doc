@@ -2,6 +2,7 @@
 
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 
 import pytest
 from test_accounts import people, signed_in  # noqa: F401 (a fixture)
@@ -10,6 +11,7 @@ from test_people import person
 
 from app import limits, state
 from app.core.db import migrations
+from app.features.accounts.activity import saved_text
 
 MB = limits.MB
 
@@ -92,3 +94,56 @@ def test_people_from_before_the_limit_get_the_usual_one():
     for _ in "12":  # runs on every start
         migrations.add_storage_limit(con)
     assert con.execute("SELECT id, storage_limit FROM users").fetchall() == [("ana", None), ("ben", 1024), ("gus", 100)]
+
+
+def anchors(pdf: str) -> dict:
+    return {"anchors": [{"page": 1, "block_id": f"{pdf}:1:0", "rects": [[0, 0, 1, 1]]}]}
+
+
+def test_everything_someone_saves_counts_and_a_refusal_saves_nothing(ana, ben, worker, library, monkeypatch):
+    schema = {"type": "object", "properties": {"total": {"type": "number"}}}
+
+    def saved() -> int:
+        with closing(library.connect()) as con:
+            return saved_text(con, person(ana, "ben")["id"])
+
+    project = new_project(ben)
+    pdf = upload(ben, project, 0.1).json()["id"]
+    worker.drain()
+    note = ben.post(f"/pdfs/{pdf}/annotations", json=anchors(pdf) | {"note": "n"}).json()["id"]
+    ask = ben.post(f"/projects/{project}/asks", json={"q": "what?"}).json()
+    schema_id = ben.post(f"/projects/{project}/schemas", json={"name": "S", "json": schema}).json()["id"]
+    run = ben.post(f"/pdfs/{pdf}/extractions", json={"schema_id": schema_id}).json()["id"]
+    wide = {"type": "object", "properties": {"total": {"type": "number", "description": "d" * 900}}}
+    writes = {  # each saves something more
+        "project": lambda: ben.post("/projects", json={"name": "Q"}),
+        "project's name": lambda: ben.patch(f"/projects/{project}", json={"name": "P" * 200}),
+        "document": lambda: upload(ben, project, 0.1),
+        "document's name": lambda: ben.patch(f"/pdfs/{pdf}", json={"name": "d" * 200}),
+        "note": lambda: ben.post(f"/pdfs/{pdf}/annotations", json=anchors(pdf) | {"note": "é" * 99}),
+        "note's text": lambda: ben.patch(f"/annotations/{note}", json={"note": "é" * 999}),
+        "question": lambda: ben.post(f"/projects/{project}/asks", json={"q": "and?", "session_id": ask["session_id"]}),
+        "chat's name": lambda: ben.patch(f"/sessions/{ask['session_id']}", json={"title": "t" * 150}),
+        "schema": lambda: ben.post(f"/projects/{project}/schemas", json={"name": "T", "json": schema}),
+        "schema's fields": lambda: ben.put(f"/schemas/{schema_id}", json={"name": "S", "json": wide}),
+        "value": lambda: ben.patch(f"/extractions/{run}/edits", json={"path": "total", "value": {"text": "9" * 99}}),
+    }
+    for what, write in writes.items():
+        before = saved()
+        monkeypatch.setattr(limits, "TEXT_MB", before / MB)  # full
+        res = write()
+        assert (res.status_code, saved()) == (429, before), what
+        assert "Delete some to make room" in res.json()["detail"]
+        monkeypatch.setattr(limits, "TEXT_MB", 50)
+        assert write().status_code == 200 and saved() > before, what
+
+    monkeypatch.setattr(limits, "TEXT_MB", 0)
+    assert ana.post("/projects", json={"name": "P"}).status_code == 200  # no limit for who runs the server
+    assert ben.delete(f"/annotations/{note}").status_code == 204  # deleting always works
+
+
+def test_names_are_only_so_long(ben):
+    project = new_project(ben)
+    assert ben.post("/projects", json={"name": "x" * 256}).status_code == 422
+    res = ben.post(f"/projects/{project}/pdfs", files={"file": ("x" * 400 + ".pdf", blank_pdf(1))}).json()
+    assert len(res["name"]) == 255 and res["name"].endswith(".pdf")
