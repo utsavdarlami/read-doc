@@ -5,8 +5,23 @@
 | Student | Utsav Darlami, TODO student ID |
 | Course | CS 530 / CS 530J, Vibe Coding Project |
 | Repository | <https://github.com/utsavdarlami/read-doc> |
-| Live system | <https://reader.home.utsavdarlami.com.np/> |
+| Live system | <https://reader.utsavdarlami.com.np/> |
 | Demonstration video | TODO video link |
+
+## Contents
+
+1. [Problem definition and proposed solution](#1-problem-definition-and-proposed-solution)
+2. [Main features](#2-main-features)
+3. [System architecture and workflow](#3-system-architecture-and-workflow)
+4. [AI models and processing services](#4-ai-models-and-processing-services)
+5. [Tools, frameworks and database](#5-tools-frameworks-and-database)
+6. [Data storage and persistence](#6-data-storage-and-persistence)
+7. [Running the system](#7-running-the-system)
+8. [Application walkthrough](#8-application-walkthrough)
+9. [Individual contribution and use of AI coding tools](#9-individual-contribution-and-use-of-ai-coding-tools)
+10. [Graduate enhancement and evaluation](#10-graduate-enhancement-and-evaluation)
+11. [Known limitations](#11-known-limitations)
+12. [What I learned](#12-what-i-learned)
 
 ## 1. Problem definition and proposed solution
 
@@ -271,8 +286,8 @@ Create the first administrator account:
 docker compose exec backend python -m app.features.accounts.cli add <name> <email> --admin
 ```
 
-The local application is then available at <http://localhost:8080>. The deployed coursework version is available at
-<https://reader.home.utsavdarlami.com.np/>. Full development and reverse-proxy instructions are in
+The local application is then available at <http://localhost:8080>. The public deployment is available at
+<https://reader.utsavdarlami.com.np/>. Full development and reverse-proxy instructions are in
 [`docs/development.md`](../docs/development.md).
 
 ### 7.3 Sample data and questions
@@ -313,23 +328,11 @@ The reader draws each page with pdf.js and overlays the blocks detected by docli
 paragraphs, tables, figures, equations and references. Clicking a block opens its text and permanent reference. Block
 outlines can be hidden when the user wants an uncluttered reading view.
 
-![Detected document blocks](figures/f6-blocks.png)
-
-*Figure F6. Coloured outlines identify different block types, and the open card shows the selected block's permanent reference.*
-
 ### 8.4 Ask a question and inspect its source
 
 The Ask panel searches the open document or the whole project. Each result shows the document, page, section path,
 matched words and reranker score. Clicking a result opens its document, scrolls to the cited blocks and selects them.
 The user can then read the surrounding context or turn the result into a highlight.
-
-![Ask panel with ranked passages](figures/f7-ask.png)
-
-*Figure F7. The Ask panel lists source passages with their document, section, page and relevance score.*
-
-![Search result opened in the reader](figures/f8-open-passage.png)
-
-*Figure F8. Selecting a result opens the source document at the cited passage and shows its permanent block reference.*
 
 ### 8.5 Highlight and annotate
 
@@ -337,19 +340,11 @@ The user can highlight selected text, whole blocks or a region of a figure. Note
 in margin view and can also be viewed as a list. The annotation stores page coordinates and block references, so it
 returns to the same position after a refresh.
 
-![Highlights and margin notes](figures/f10-notes.png)
-
-*Figure F10. List view shows saved highlights and notes in reading order, with page numbers and annotation colours.*
-
 ### 8.6 Extract structured values
 
 The user selects or creates a schema, such as a receipt with store, date, total and item fields. GLiNER fills the
 schema with text from the document. Selecting a value highlights the original line or table cell. Low-confidence
 values receive a Check label, and user corrections remain after a later rerun.
-
-![Extracted values linked to their sources](figures/f17-extract.png)
-
-*Figure F17. Selecting an extracted field highlights the line or table cell from which GLiNER obtained the value.*
 
 ### 8.7 Reopen saved work
 
@@ -357,9 +352,21 @@ Projects, annotations, Ask chats and extraction results remain after a page refr
 picker reloads earlier questions together with the passages found at the time. This demonstrates that both the user's
 input and the AI result are persisted.
 
-![Saved chat and database persistence](figures/f9-persistence.png)
+### 8.8 Walkthrough screenshots
 
-*Figure F9. After reopening the application, the chat picker reloads earlier questions and shows when each saved chat was active.*
+The screenshots below collect the reading and AI workflow in one compact gallery. Select an image to open it at full
+size.
+
+| Detected structure | Ranked Ask results |
+| --- | --- |
+| [![Detected document blocks](figures/f6-blocks.png)](figures/f6-blocks.png) | [![Ask panel with ranked passages](figures/f7-ask.png)](figures/f7-ask.png) |
+| **F6.** Detected block types and a permanent block reference. | **F7.** Ranked passages with document, page, section and score. |
+| Opened source passage | Highlights and notes |
+| [![Search result opened in the reader](figures/f8-open-passage.png)](figures/f8-open-passage.png) | [![Highlights and margin notes](figures/f10-notes.png)](figures/f10-notes.png) |
+| **F8.** A result opened at its cited passage. | **F10.** Saved highlights and notes in reading order. |
+| Structured extraction | Reopened Ask chat |
+| [![Extracted values linked to their sources](figures/f17-extract.png)](figures/f17-extract.png) | [![Saved chat and database persistence](figures/f9-persistence.png)](figures/f9-persistence.png) |
+| **F17.** An extracted value linked to its source. | **F9.** Earlier questions and results restored from SQLite. |
 
 ## 9. Individual contribution and use of AI coding tools
 

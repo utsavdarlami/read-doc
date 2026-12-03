@@ -47,6 +47,10 @@ Every page is split into labelled blocks (title, heading, paragraph, figure, tab
 outlined in its own colour. **Blocks** in the top bar turns the outlines off when you just want to read. The two themes,
 Marginalia (light) and Ink (dark), switch with the sun/moon button.
 
+[<img src="../coursework/figures/f6-blocks.png" alt="Detected document blocks and an open reference card" width="720">](../coursework/figures/f6-blocks.png)
+
+*Detected block types and the permanent reference for a selected block.*
+
 ## Highlights and notes
 
 | To | Do this |
@@ -67,6 +71,10 @@ sections).
 Clicking a block opens a card with its text and a reference such as `@[m7c4h2pz9e:5:3]`. **Copy reference** copies it,
 to paste into your notes.
 
+[<img src="../coursework/figures/f10-notes.png" alt="Highlights and notes shown in list view" width="720">](../coursework/figures/f10-notes.png)
+
+*Highlights and notes in reading order.*
+
 ## Asking questions
 
 **Ask** in the top bar (or `/`) opens a panel beside the document. Type a question and press Enter. The panel lists the
@@ -84,6 +92,11 @@ other words is found too.
 
 This finds passages; it doesn't write answers. For an answer written with citations, connect Claude (see the README).
 
+| Ranked results | Opened source | Saved chats |
+| --- | --- | --- |
+| [![Ask results](../coursework/figures/f7-ask.png)](../coursework/figures/f7-ask.png) | [![Opened source passage](../coursework/figures/f8-open-passage.png)](../coursework/figures/f8-open-passage.png) | [![Saved Ask chats](../coursework/figures/f9-persistence.png)](../coursework/figures/f9-persistence.png) |
+| Ask across a project. | Inspect the cited block. | Reopen earlier questions. |
+
 ## Extracting values
 
 **Extract** in the top bar pulls values out of the open document: a receipt's store, date and total and each item, or a
@@ -99,6 +112,10 @@ statement's accounts and balances.
    run it again.
 
 Every value is a piece of the document's own text, never generated, so it always points at where it came from.
+
+[<img src="../coursework/figures/f17-extract.png" alt="Extracted receipt values linked to their source" width="720">](../coursework/figures/f17-extract.png)
+
+*Selecting an extracted value shows the line or table cell it came from.*
 
 ## Links
 

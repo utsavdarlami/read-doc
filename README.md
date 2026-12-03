@@ -1,6 +1,8 @@
 # Document Reader
 
-A local document workspace for reading, searching, annotating and extracting information from PDFs and images.
+A web-based document workspace for reading, searching, annotating and extracting information from PDFs and images.
+A public deployment is available at <https://reader.utsavdarlami.com.np/>. Its AI models are self-hosted on the
+application server instead of being accessed through paid external APIs.
 
 Research papers, statements and receipts can be difficult to search because their meaning depends on page structure,
 and the same idea may be written in different words. Document Reader splits each page into labelled parts such as
@@ -8,7 +10,8 @@ headings, paragraphs, tables and figures, then keeps their text and position tog
 
 You can read and annotate documents, ask questions to find relevant passages, extract values into structured fields and
 let Claude search the library through MCP. Every passage has a permanent address, so notes, links and citations open at
-the exact source. The documents, notes and local AI models remain on your own machine.
+the exact source. Documents and notes stay in each user's account, while the self-hosted AI models run on the
+application server.
 
 ![How the parts connect](docs/diagrams/architecture.svg)
 
