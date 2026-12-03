@@ -141,6 +141,7 @@ know, allow it with `VITE_ALLOWED_HOSTS=<name> npm run dev`, and add the app's a
 | `DOCUMENT_READER_TOKEN` | MCP server (stdio) | none | The access token it acts with (Settings → Access tokens); over HTTP each caller sends its own instead |
 | `DOCUMENT_READER_API` | MCP server | `http://localhost:8000` | Where the MCP server finds the backend (from another device: the app's address plus `/api`) |
 | `MCP_HOST` | `mcp` service | `localhost` | The host name agents use to reach `/mcp`; requests naming any other host are refused |
+| `PUBLIC_HOST` | `mcp` service | `localhost` | The same, for the app's name on the internet |
 
 ## Code
 

@@ -73,6 +73,12 @@
 	import quiet
 	import safe
 
+	# Should the tunnel ever be pointed here by mistake: Cloudflare puts this header on everything it passes on.
+	@internet header Cf-Connecting-Ip *
+	handle @internet {
+		respond 404
+	}
+
 	handle_path /api/* {
 		reverse_proxy backend:8000
 	}
