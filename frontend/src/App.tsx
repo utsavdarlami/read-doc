@@ -5,7 +5,7 @@ import * as api from './lib/api'
 import type { Annotation, Block, Color, FieldValue, Passage, Pdf, Place, Project, Rect, User } from './lib/api'
 import { finished } from './lib/api'
 import { DOCUMENT_TYPES } from './lib/files'
-import { documentName } from './lib/format'
+import { documentName, pagesLeft } from './lib/format'
 import { useStoredState } from './lib/storage'
 import { useKeyboard } from './hooks/useKeyboard'
 import { useLatest } from './hooks/useLatest'
@@ -23,6 +23,7 @@ import { useExtract } from './features/extract/useExtract'
 import { Home } from './features/home/Home'
 import { Library } from './features/library/Library'
 import { useDocuments } from './features/library/useDocuments'
+import { usePages } from './features/account/usePages'
 import { useUploads } from './features/library/useUploads'
 import { NotesPanel, type Mode } from './features/reader/Notes'
 import { Pages, Reader, type PageHandlers } from './features/reader/Reader'
@@ -71,16 +72,22 @@ export default function App({ user, onSignedOut }: Props) {
   const marks = useAnnotations(open?.id, openKey, readerRef, notices)
   const pageNo = useCurrentPage(readerRef, reading.doc)
   const ask = useAsk(projectId)
-  const extract = useExtract(projectKnown ? projectId : undefined, open?.id, notices)
+  const { pages, refresh: refreshPages } = usePages()
+  const extract = useExtract(projectKnown ? projectId : undefined, open?.id, notices, refreshPages)
   // The extracted value shown on the page; `n` counts showings, so showing one again flares it again.
   const [shownValue, setShownValue] = useState<{ path: string; places: Place[]; blocks: Place[]; n: number }>()
   useResetOnChange(`${openKey}/${extract.schema?.id}`, () => setShownValue(undefined))
   const current = useLatest({ projectId, openId }) // read when an upload finishes
-  const uploads = useUploads((pdf, pid) => {
-    if (current.current.projectId !== pid) return
-    docs.add(pdf)
-    if (current.current.openId === undefined) go({ projectId: pid, documentId: pdf.id })
-  }, info)
+  const uploads = useUploads(
+    (pdf, pid) => {
+      refreshPages()
+      if (current.current.projectId !== pid) return
+      docs.add(pdf)
+      if (current.current.openId === undefined) go({ projectId: pid, documentId: pdf.id })
+    },
+    refreshPages,
+    info,
+  )
 
   // View preferences, remembered per browser.
   const [scale, setScale] = useState(1.25)
@@ -297,7 +304,7 @@ export default function App({ user, onSignedOut }: Props) {
       docs.replace(await api.renamePdf(pdf.id, name))
     },
     async reparsePdf(pdf) {
-      docs.replace(await api.reparsePdf(pdf.id))
+      docs.replace(await api.reparsePdf(pdf.id).finally(refreshPages))
       if (pdf.id === openId) reading.rewatch() // follow the new pages as they arrive
       info(`Re-parsing ${documentName(pdf.name)}.`)
     },
@@ -342,6 +349,7 @@ export default function App({ user, onSignedOut }: Props) {
           pdfsState={docs.state}
           onRetryDocuments={docs.reload}
           uploads={uploads.uploads}
+          pages={pages}
           openId={openId}
           onPickProject={id => go({ projectId: id })}
           onNewProject={() => setDialog({ kind: 'newProject' })}
@@ -378,7 +386,7 @@ export default function App({ user, onSignedOut }: Props) {
           account={{ user, onSettings: () => go({ settings: true }), onSignOut: signOut }}
         />
         {settings ? (
-          <Settings user={user} notices={notices} onSignOut={signOut} />
+          <Settings user={user} pages={pages} notices={notices} onSignOut={signOut} />
         ) : isHome ? (
           <Home
             projects={projects.projects}
@@ -439,6 +447,7 @@ export default function App({ user, onSignedOut }: Props) {
             )}
             {extractShown && open && (
               <ExtractPanel
+                pagesLeft={pagesLeft(pages)}
                 x={extract}
                 doc={open}
                 segmenting={!finished(open)}
@@ -491,6 +500,7 @@ export default function App({ user, onSignedOut }: Props) {
         onClose={() => setDialog(undefined)}
         openProjectId={projectId}
         documentsInOpenProject={docs.pdfs.length}
+        pagesLeft={pagesLeft(pages)}
       />
       <FloatingBar
         notice={notices.notice}

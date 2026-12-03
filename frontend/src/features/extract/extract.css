@@ -240,10 +240,17 @@
 
 .extractFoot {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
   padding: 10px 12px;
   border-top: 1px solid var(--border);
+}
+.extractCost {
+  margin-right: auto;
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 /* The schema editor. */

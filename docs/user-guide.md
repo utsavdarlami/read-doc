@@ -12,7 +12,7 @@ your **access tokens** for Claude. A sign-in lasts 30 days from when you last us
 
 Whoever runs the server manages its users on a separate admin site: they add someone, set a forgotten password, sign
 someone out everywhere, suspend them (they can't use the app, but their library is kept) or remove them along with their
-whole library. There they see when each person was last here, how many pages they had processed, how much space they use,
+whole library. There they see when each person was last here, how many pages they used this month, how much space they use,
 and the IP addresses they used in the last 30 days, but nobody's documents, notes or questions.
 
 ## Adding documents
@@ -24,6 +24,11 @@ on the pages as they're found. If processing stops partway, **Retry** picks up w
 document's menu processes it again from the start.
 
 A document can have up to 200 pages and 50 MB. Two of yours are read at a time; the rest wait their turn.
+
+You have **50 pages a month**, unless whoever runs the server gave you another number. Adding a document, re-parsing it
+and extracting from it each use its number of pages; reading, searching, asking and notes are free, and so is trying again
+after a failure. The foot of the sidebar shows what's left and when it resets (the first of the month, UTC). Deleting a
+document doesn't give its pages back. Something that needs more than you have left is refused, and uses nothing.
 
 ## Reading
 

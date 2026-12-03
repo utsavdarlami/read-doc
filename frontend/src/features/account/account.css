@@ -138,6 +138,12 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.factNote {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--muted);
+}
 .num {
   font-variant-numeric: tabular-nums;
 }

@@ -10,6 +10,7 @@ import type { Person } from '../lib/api/admin'
 import { agoPhrase, fileSize, longDate, plural } from '../lib/format'
 import { placeOf } from './visits'
 
+const PAGE_LIMIT_MAX = 1_000_000 // keep in step with the backend's features/accounts/routes.py
 const NAME_PATTERN = '[A-Za-z0-9][A-Za-z0-9._\\-]{1,39}' // keep in step with the backend's features/accounts/routes.py
 
 /** One user: their account, how much they use the server, and where from. */
@@ -20,7 +21,12 @@ export function PersonDialog({ person: p, onClose }: { person: Person; onClose: 
     ['Email', p.email],
     ['Joined', longDate(p.created)],
     ['Last here', p.seen ? agoPhrase(p.seen) : 'Not yet'],
-    ['Processed', `${plural(p.pages, 'page')} in the last 30 days`],
+    [
+      'This month',
+      p.page_limit === null
+        ? `${plural(p.pages, 'page')}, no limit`
+        : `${p.pages.toLocaleString()} of ${plural(p.page_limit, 'page')}`,
+    ],
     ['Library', `${plural(p.projects, 'project')}, ${plural(p.documents, 'document')}, ${fileSize(p.bytes)}`],
   ]
   if (p.suspended) facts.push(['Suspended', `Since ${longDate(p.suspended)}`])
@@ -127,6 +133,61 @@ export function AddPersonDialog({ onAdded, onClose }: { onAdded: (p: Person) => 
               Can do everything on this site. Leave it off unless they run this server with you.
             </span>
           </span>
+        </label>
+        <Problem error={error} />
+      </div>
+    </Modal>
+  )
+}
+
+/** How many pages someone may have processed a month. */
+export function PageLimitDialog({
+  person,
+  onDone,
+  onClose,
+}: {
+  person: Person
+  onDone: (limit: number | null) => void
+  onClose: () => void
+}) {
+  const [limited, setLimited] = useState(person.page_limit !== null)
+  const [value, setValue] = useState(person.page_limit === null ? '' : String(person.page_limit))
+  const { busy, error, run } = useAction(onClose)
+  const limit = limited ? Number(value) : null
+  const ready = !limited || (/^\d+$/.test(value) && Number(value) <= PAGE_LIMIT_MAX)
+  return (
+    <Modal
+      title={`${person.name}'s page limit`}
+      description={`Adding, re-parsing and extracting from a document use its number of pages. They've used ${person.pages.toLocaleString()} this month, which counts towards the new limit.`}
+      onClose={onClose}
+      busy={busy}
+      onSubmit={() => {
+        if (ready && !busy)
+          run(async () => {
+            await admin.setPageLimit(person.id, limit)
+            onDone(limit)
+          }, serverSays("Couldn't change the limit."))
+      }}
+      actions={<Buttons busy={busy} ready={ready} label="Save" busyLabel="Saving…" onClose={onClose} />}
+    >
+      <div className="formStack">
+        <Field
+          label="Pages a month"
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={PAGE_LIMIT_MAX}
+          step={1}
+          value={limited ? value : ''}
+          placeholder={limited ? undefined : 'No limit'}
+          onChange={e => setValue(e.target.value)}
+          disabled={!limited}
+          required={limited}
+          data-autofocus
+        />
+        <label className="checkField">
+          <input type="checkbox" checked={!limited} onChange={e => setLimited(!e.target.checked)} />
+          <span>No limit</span>
         </label>
         <Problem error={error} />
       </div>

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from app.core.db.schema import SCHEMA
 from app.core.ids import new_id
+from app.limits import PAGES_MONTH
 
 log = logging.getLogger(__name__)
 
@@ -97,6 +98,14 @@ def add_user_status(con: sqlite3.Connection) -> None:
         for column in ("suspended", "seen"):  # fixed names, never user input
             if column not in _columns(con, "users"):
                 con.execute(f"ALTER TABLE users ADD COLUMN {column} TEXT")
+
+
+def add_page_limit(con: sqlite3.Connection) -> None:
+    """Gives users made before `page_limit` existed what new ones get: admins no limit, everyone else the usual one."""
+    with con:
+        if "page_limit" not in _columns(con, "users"):
+            con.execute("ALTER TABLE users ADD COLUMN page_limit INTEGER")
+            con.execute("UPDATE users SET page_limit = ? WHERE admin = 0", (PAGES_MONTH,))
 
 
 # Tables rebuilt by random_ids, in an order where each one's references are already filled.

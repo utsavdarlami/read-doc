@@ -10,13 +10,14 @@ const manage = <T>(path: string, init?: RequestInit) =>
 export type Visit = { ip: string; first: string; last: string }
 /**
  * A user as an admin sees them: the size of their library, when they were last here (`seen`), the `pages` they had
- * processed in the last 30 days, and since when they are suspended, if they are.
+ * processed this month and how many they may (`page_limit`, null: no limit), and since when they are suspended, if they are.
  */
 export type Person = User & {
   projects: number
   documents: number
   bytes: number
   pages: number
+  page_limit: number | null
   seen: string | null
   suspended: string | null
   visits: Visit[]
@@ -35,6 +36,11 @@ export const setPassword = (id: string, password: string) =>
 /** Shuts them out, or lets them back in. Their library is kept. */
 export const setSuspended = (id: string, suspended: boolean) =>
   manage<void>(`/users/${id}/suspended`, json('PUT', { suspended }))
+/** How many pages they may have processed a month; null: no limit. */
+export const setPageLimit = (id: string, limit: number | null) =>
+  manage<void>(`/users/${id}/page-limit`, json('PUT', { limit }))
+/** Gives them their whole month's pages again; the limit stays. */
+export const resetPages = (id: string) => manage<void>(`/users/${id}/reset-pages`, { method: 'POST' })
 /** Ends their sessions and revokes their access tokens. */
 export const signOutPerson = (id: string) => manage<void>(`/users/${id}/sign-out`, { method: 'POST' })
 /** Removes them with their whole library. */

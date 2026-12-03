@@ -1,5 +1,6 @@
 import type { Pdf, Project, Session } from '../lib/api'
-import { documentName } from '../lib/format'
+import { documentName, plural } from '../lib/format'
+import { serverSays } from '../hooks/useAction'
 import { ConfirmDialog, NameDialog } from '../components/Dialogs'
 
 /** The dialog on screen, if any. */
@@ -25,7 +26,7 @@ const backendHint = 'Check that the backend is running, then try again.'
 
 /**
  * The app's dialogs: naming, renaming and deleting projects, documents and chats. `documentsInOpenProject` is the
- * current count for the open project (its project row may be older).
+ * current count for the open project (its project row may be older). `pagesLeft`: this month, for someone with a limit.
  */
 export function AppDialogs({
   dialog,
@@ -33,12 +34,14 @@ export function AppDialogs({
   onClose,
   openProjectId,
   documentsInOpenProject,
+  pagesLeft,
 }: {
   dialog?: Dialog
   actions: DialogActions
   onClose: () => void
   openProjectId?: string
   documentsInOpenProject: number
+  pagesLeft?: number
 }) {
   switch (dialog?.kind) {
     case 'newProject':
@@ -113,7 +116,7 @@ export function AppDialogs({
           title={`Re-parse “${documentName(pdf.name)}”?`}
           confirmLabel="Re-parse"
           busyLabel="Starting…"
-          failure={`Couldn't start re-parsing the document. ${backendHint}`}
+          failure={serverSays(`Couldn't start re-parsing the document. ${backendHint}`)}
           onConfirm={() => actions.reparsePdf(pdf)}
           onClose={onClose}
           danger={false}
@@ -123,6 +126,11 @@ export function AppDialogs({
             text with OCR. Pages stay readable while it runs, and search updates when it finishes. Notes and extracted
             values stay; one on a block that changes may point at the wrong text. Run extractions again afterwards.
           </p>
+          {pagesLeft !== undefined && (
+            <p>
+              It uses {plural(pdf.pages, 'page')} of the {pagesLeft.toLocaleString()} you have left this month.
+            </p>
+          )}
         </ConfirmDialog>
       )
     }

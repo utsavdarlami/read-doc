@@ -1,8 +1,9 @@
-import { finished, type Pdf, type Project } from '../../lib/api'
+import { finished, type MonthPages, type Pdf, type Project } from '../../lib/api'
 import { documentName, status } from '../../lib/format'
 import { BrandMark, CloseIcon, HomeIcon, PlusIcon, RetryIcon } from '../../components/icons'
 import { Menu } from '../../components/Menu'
 import { plainClick, routeUrl } from '../../lib/route'
+import { PagesLeft } from './PagesLeft'
 
 /** A file being sent to the server. `error` is set when the upload failed; `retryable` says whether trying again can help. */
 export type Upload = { key: string; projectId: string; file: File; error?: string; retryable?: boolean }
@@ -16,6 +17,8 @@ type Props = {
   pdfsState: 'loading' | 'ok' | 'failed'
   onRetryDocuments: () => void
   uploads: Upload[]
+  /** This month's pages, once known. */
+  pages?: MonthPages
   openId?: string
   isHome: boolean
   onHome: () => void
@@ -78,6 +81,7 @@ export function Library({
   pdfsState,
   onRetryDocuments,
   uploads,
+  pages,
   openId,
   isHome,
   onHome,
@@ -283,6 +287,7 @@ export function Library({
           })}
         </ul>
       </div>
+      <PagesLeft pages={pages} />
     </aside>
   )
 }

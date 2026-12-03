@@ -9,3 +9,6 @@ export const placeOf = (v: Visit) => (v.ip === 'local' ? 'Private network' : v.i
 /** How many of them used the app in the last seven days. */
 export const hereThisWeek = (users: Person[]) =>
   users.filter(p => p.seen && Date.now() - serverTime(p.seen).getTime() < WEEK).length
+
+/** Whether they have no pages left this month. */
+export const overLimit = (p: Person) => p.page_limit !== null && p.pages >= p.page_limit

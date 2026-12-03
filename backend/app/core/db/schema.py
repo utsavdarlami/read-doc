@@ -12,7 +12,8 @@ CREATE TABLE IF NOT EXISTS users (
   admin INTEGER NOT NULL DEFAULT 0,  -- can add and remove people, and see the pipeline's status
   created TEXT NOT NULL,  -- UTC
   suspended TEXT,  -- since when they may not use the app, UTC; NULL: they may. Their library is kept
-  seen TEXT  -- last here, UTC, to five minutes
+  seen TEXT,  -- last here, UTC, to five minutes
+  page_limit INTEGER  -- pages they may have processed a month (app/limits.py); NULL: no limit
 );
 CREATE TABLE IF NOT EXISTS visits (  -- where each user was here from in the last 30 days (accounts/activity.py)
   user_id TEXT NOT NULL REFERENCES users(id),
@@ -23,8 +24,8 @@ CREATE TABLE IF NOT EXISTS visits (  -- where each user was here from in the las
 );
 CREATE TABLE IF NOT EXISTS usage (  -- work each user asked of the GPU
   user_id TEXT NOT NULL REFERENCES users(id),
-  kind TEXT NOT NULL,  -- parse | reparse | extraction
-  pages INTEGER NOT NULL,
+  kind TEXT NOT NULL,  -- parse | reparse | extraction | reset
+  pages INTEGER NOT NULL,  -- a reset's are negative: what it gave back
   pdf_id TEXT NOT NULL,  -- not a reference: the count stays when the document is deleted
   created TEXT NOT NULL  -- UTC
 );
