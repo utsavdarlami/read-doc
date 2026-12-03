@@ -38,6 +38,14 @@
 	import quiet
 	import safe
 
+	# Someone who typed http:// on the internet: to HTTPS, before they type a password. The tunnel itself always comes here
+	# over HTTP and says in X-Forwarded-Proto what the visitor used. Not for the tailnet or localhost, which have no Cloudflare.
+	@plain {
+		header Cf-Connecting-Ip *
+		header X-Forwarded-Proto http
+	}
+	redir @plain https://{host}{uri} 308
+
 	# Managing the server takes this header, which the admin site sends. Dropped here, so nobody can do it from this address.
 	request_header -X-Reader-Admin
 
