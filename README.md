@@ -1,14 +1,14 @@
 # Document Reader
 
-A document reader for your browser that understands how each document is built.
+A local document workspace for reading, searching, annotating and extracting information from PDFs and images.
 
-Drop in research papers, statements, or photos of receipts. Every page is split into its parts (headings, paragraphs,
-tables, figures), so you can read, highlight and take notes, find passages by asking a question, pull values out into
-fields, and have Claude read and search your library for you. Every passage has a permanent address, so a note, a link
-or
-a citation points at the exact sentence.
+Research papers, statements and receipts can be difficult to search because their meaning depends on page structure,
+and the same idea may be written in different words. Document Reader splits each page into labelled parts such as
+headings, paragraphs, tables and figures, then keeps their text and position together.
 
-It runs on your own machine: the documents, the notes and the AI models that read them stay with you.
+You can read and annotate documents, ask questions to find relevant passages, extract values into structured fields and
+let Claude search the library through MCP. Every passage has a permanent address, so notes, links and citations open at
+the exact source. The documents, notes and local AI models remain on your own machine.
 
 ![How the parts connect](docs/diagrams/architecture.svg)
 
