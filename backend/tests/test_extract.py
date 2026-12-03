@@ -292,6 +292,21 @@ def test_values_are_served_with_where_they_are_inside_their_blocks(library, work
     assert edited["edits"]["store"]["places"] == [{"page": 1, "box": [0.61, 0.5, 0.7, 0.52]}]
 
 
+def test_an_edit_citing_another_documents_block_learns_nothing_of_it(library, worker):
+    project, pdf = receipt(library)
+    _, other = seed(library, "Other", "secret.pdf", [block("P:1:0", "text", "Secret", top=0.7)])
+    with TestClient(api.app) as c:
+        schema = new_schema(c, project)
+        run = c.post(f"/pdfs/{pdf}/extractions", json={"schema_id": schema["id"]}).json()
+
+        def places_of(cited: str) -> list:
+            value = {"text": "x", "source": [{"block": cited, "cell": None}]}
+            edited = c.patch(f"/extractions/{run['id']}/edits", json={"path": "store", "value": value}).json()
+            return edited["edits"]["store"]["places"]
+
+        assert places_of(f"{pdf}:1:0") and places_of(f"{other}:1:0") == []
+
+
 BOX = [0.0, 0.0, 1.0, 0.1]
 
 

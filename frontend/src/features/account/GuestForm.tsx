@@ -55,10 +55,7 @@ export function GuestForm({ offer, onSignedIn, onBack }: Props) {
       <button type="button" className="pill signInOther" onClick={onBack} disabled={busy}>
         Back to sign in
       </button>
-      <p className="signInHint">
-        Other visitors can't see your library. It is deleted after {plural(offer.days, 'day')}, with everything in it.
-        Whoever runs this server sees your name, your IP address and how many pages you use.
-      </p>
+      <p className="signInHint">Everything in it is deleted after {plural(offer.days, 'day')}.</p>
     </form>
   )
 }

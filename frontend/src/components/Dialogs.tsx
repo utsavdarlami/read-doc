@@ -83,7 +83,7 @@ export function Modal({ title, wide, description, danger, onClose, busy, onSubmi
         {children && <div className="modalBody">{children}</div>}
         <footer className="modalFoot">
           <span className="modalHint">
-            <kbd>Esc</kbd> to cancel
+            <kbd>Esc</kbd> to close
           </span>
           <div className="modalActions">{actions}</div>
         </footer>

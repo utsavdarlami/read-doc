@@ -1,5 +1,8 @@
 /* Every stylesheet, in cascade order: tokens and base first, shared controls, the app frame, then features.
    responsive.css comes last so its narrow-window rules override the panels' own. */
+/* Inter, served from here: from Google Fonts, every visitor's address would go to Google. */
+@import '@fontsource-variable/inter/opsz.css';
+@import '@fontsource-variable/inter/opsz-italic.css';
 @import './tokens.css';
 @import './base.css';
 @import './controls.css';

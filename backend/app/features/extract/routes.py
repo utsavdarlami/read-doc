@@ -105,10 +105,11 @@ def _values(extraction: dict) -> list[dict]:
 
 
 def _place(con, extraction: dict) -> None:
-    """Adds `places` to each value, in place (see extraction.places)."""
+    """Adds `places` to each value, in place (see extraction.places). Only from the extraction's own document: an edit's
+    source is whatever the user sent, and could name a block of someone else's."""
     values = _values(extraction)
     ids = list({s["block"] for v in values for s in v.get("source") or []})
-    blocks = BlockRepo(con).with_lines(ids)
+    blocks = BlockRepo(con).with_lines(extraction["pdf_id"], ids)
     for v in values:
         v["places"] = places(v, blocks)
 

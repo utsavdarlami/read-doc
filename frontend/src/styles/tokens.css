@@ -64,7 +64,7 @@
   --white: #fff;
   /* Focus halo; follows --primary, so it works in both themes. */
   --ring: color-mix(in srgb, var(--primary) 22%, transparent);
-  --sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   color-scheme: light;
   font-family: var(--sans);
   color: var(--fg);

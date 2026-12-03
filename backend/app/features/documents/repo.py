@@ -150,13 +150,15 @@ class BlockRepo:
         )
         return {r["id"]: _block(r) for r in rows}
 
-    def with_lines(self, ids: list[str]) -> dict[str, dict]:
-        """Blocks by id, as `get_many` gives them plus their `lines` when they have some: kept out of the reader's
+    def with_lines(self, pdf_id: str, ids: list[str]) -> dict[str, dict]:
+        """The document's blocks by id, as `get_many` gives them plus their `lines` when they have some: kept out of the reader's
         blocks, which never draw them."""
         if not ids:
             return {}
         rows = self.con.execute(
-            f"SELECT id, page, label, text, box, cells, lines FROM blocks WHERE id IN ({','.join('?' * len(ids))})", ids
+            "SELECT id, page, label, text, box, cells, lines FROM blocks"
+            f" WHERE pdf_id = ? AND id IN ({','.join('?' * len(ids))})",
+            [pdf_id, *ids],
         )
         return {r["id"]: _block(r) for r in rows}
 

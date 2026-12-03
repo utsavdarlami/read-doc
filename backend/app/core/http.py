@@ -18,7 +18,8 @@ COOKIE = "dr_session"
 # (frontend/Caddyfile), so from there nobody can manage the server, whatever they signed in with.
 ADMIN_HEADER = "x-reader-admin"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
-CORS_ORIGINS = os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",")
+# Other addresses the app may be opened from. The default is for development; compose.yml sets none.
+CORS_ORIGINS = [o for o in os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",") if o]
 
 
 def connection() -> Iterator[sqlite3.Connection]:

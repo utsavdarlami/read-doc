@@ -18,9 +18,25 @@
 	}
 }
 
+# What browsers may do with our pages: load scripts, styles, fonts and data from here only, so a script that got into a
+# page couldn't load more or send anything elsewhere; and never show them inside another site's page, which could trick
+# someone into clicking. `data:` images are the small icons in the CSS, and wasm is pdf.js's. Browsers ignore the
+# last one (HTTPS only, from now on) when it comes over plain HTTP.
+(safe) {
+	header {
+		Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		X-Frame-Options DENY
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Strict-Transport-Security "max-age=31536000"
+	}
+}
+
 # The app: the only one that may be public.
 :80 {
 	import quiet
+	import safe
 
 	# Managing the server takes this header, which the admin site sends. Dropped here, so nobody can do it from this address.
 	request_header -X-Reader-Admin
@@ -55,6 +71,7 @@
 # The admin site, for whoever runs the server: never public. compose.yml publishes it on loopback only.
 :81 {
 	import quiet
+	import safe
 
 	handle_path /api/* {
 		reverse_proxy backend:8000

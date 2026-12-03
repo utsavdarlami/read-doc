@@ -112,6 +112,10 @@ A crash answers "Something went wrong on the server (ref …)"; the reference fi
 - **What the app says about itself:** nothing on screen, in an API response or in a header names the parts inside (docling, GLiNER, the reranker, Redis). `model` and `stats` of an extraction stay in the database. Keep it so in new texts and error messages.
 - **What is recorded about people** (`accounts/activity.py`): when they were last here, the addresses they used in the last 30 days (older ones are deleted; IPv6 is cut to its /64), and the pages they had processed (table `usage`). Not what they read or ask. The access log has no visitor addresses.
 - **A visitor's address** is the last one in `X-Forwarded-For` outside our own network (`core/http.py`, `client_ip`), so one they make up is ignored. From this PC, its network or the tailnet it is `local`: `tailscale serve --tcp` passes no address on.
+- **The privacy note** on the sign-in screen (`features/account/PrivacyDialog.tsx`) says what is kept, for how long and who could see it. Change it when that changes: new things recorded, backups, an outside service.
+- **Browsers load only from our own address** (the `safe` snippet in `frontend/Caddyfile`): a font, script or API from elsewhere is blocked until it is added there. The dev server doesn't send these headers, so check such a change in Docker.
+- **The MCP server keeps no sessions** (`stateless_http`), as they would be made before anyone shows a token.
+- **The containers** have no root powers beyond what each needs, and a memory limit (`x-locked` in `compose.yml`).
 - `/status` (the pipeline) is for admins too, as it names everyone's documents.
 
 ## Opening the dev server from another device
@@ -127,7 +131,7 @@ know, allow it with `VITE_ALLOWED_HOSTS=<name> npm run dev`, and add the app's a
 | Variable | Where | Default | What it does |
 | --- | --- | --- | --- |
 | `DATA_DIR` | backend | `backend/data/` | Where your library lives: `library.db` plus the PDFs in `pdfs/`. Back this folder up to keep your work. |
-| `CORS_ORIGINS` | backend | `http://localhost:5173` | Addresses the app may be opened from, comma-separated |
+| `CORS_ORIGINS` | backend | `http://localhost:5173` | Other addresses the app may be opened from, comma-separated. With Docker: none |
 | `EMBED_DEVICE` | workers | automatic (query worker: `cpu`) | Force the search model onto `cpu` or `cuda` |
 | `MIN_RELEVANCE` | backend | `0.5` | Search leaves out passages the reranker scores below this (0..1); set it in `.env`, then `docker compose up -d backend` |
 | `RERANK_DEVICE` | rerank worker | automatic | Force the reranker onto `cpu` or `cuda` |

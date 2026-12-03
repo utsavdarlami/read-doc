@@ -493,7 +493,9 @@ if __name__ == "__main__":
         )
         # Bare names too: behind a proxy on port 443 the Host header carries no port.
         security = TransportSecuritySettings(allowed_hosts=[*names, *(f"{n}:*" for n in names)])
-        app = server.streamable_http_app(transport_security=security, host=args.host)
+        # Stateless: each request stands alone. Sessions are made before anyone shows a token, so strangers could fill
+        # the memory with them, and no tool needs one.
+        app = server.streamable_http_app(transport_security=security, host=args.host, stateless_http=True)
         log.info("Document Reader MCP: serving at %s", ", ".join(f"http://{n}:{args.port}/mcp" for n in names))
         # uvicorn's own log at info: "running on", then one line per request. A connected agent holds a stream
         # open, so shutdown waits at most 2s for it rather than forever.

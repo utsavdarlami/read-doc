@@ -4,6 +4,7 @@ import { serverSays, useAction } from '../../hooks/useAction'
 import { useTheme } from '../../hooks/useTheme'
 import { getGuestOffer, signIn, type GuestOffer, type User } from '../../lib/api'
 import { GuestForm } from './GuestForm'
+import { PrivacyDialog } from './PrivacyDialog'
 
 type Props = {
   /** checking: asking the server who this is; offline: it can't be reached; ended: a session just ran out;
@@ -26,6 +27,7 @@ export function SignIn({ state, onRetry, onSignedIn, admin }: Props) {
   const errorId = useId()
   const [offer, setOffer] = useState<GuestOffer>() // until it's known, and if it can't be asked, there's no guest button
   const [asGuest, setAsGuest] = useState(false)
+  const [privacy, setPrivacy] = useState(false)
 
   const asks = !admin && state !== 'checking' && state !== 'offline'
   useEffect(() => {
@@ -128,7 +130,16 @@ export function SignIn({ state, onRetry, onSignedIn, admin }: Props) {
             )}
           </form>
         )}
+        {asks && (
+          <p className="signInPrivacy">
+            Your documents are stored on this server, and other users can't see them.{' '}
+            <button type="button" className="linkBtn" onClick={() => setPrivacy(true)}>
+              Privacy
+            </button>
+          </p>
+        )}
       </div>
+      {privacy && <PrivacyDialog offer={offer} onClose={() => setPrivacy(false)} />}
     </main>
   )
 }

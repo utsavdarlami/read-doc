@@ -4,10 +4,20 @@
 # See README, "Or run it with Docker".
 name: document-reader
 
+# For every container: no root powers beyond those a service adds back, and no way to gain any. Each also has a memory
+# limit, well above what it uses, so that one that runs away is restarted instead of taking the PC down.
+x-locked: &locked
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 512
+
 services:
   redis:
     image: redis:7.4-alpine
-    restart: unless-stopped
+    <<: *locked
+    mem_limit: 1g
+    cap_add: [DAC_OVERRIDE]   # it runs as root, and ./run, where its socket goes, is yours
     # Jobs (RQ) and results in transit (stream pr:results). appendonly: a restart keeps both.
     # The socket in ./run is for the workers on the host, whose sandbox has no network. It needs the password too.
     command:
@@ -30,7 +40,8 @@ services:
 
   backend:
     build: ./backend
-    restart: unless-stopped
+    <<: *locked
+    mem_limit: 2g
     depends_on:
       redis: { condition: service_healthy }
     # Run as you, so files in backend/data stay yours and the app still runs outside Docker.
@@ -38,6 +49,7 @@ services:
     environment:
       REDIS_HOST: redis
       REDIS_PASSWORD: ${REDIS_PASSWORD}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}        # none: web serves the app and the API from one address
       MIN_RELEVANCE: ${MIN_RELEVANCE:-0.5}   # search leaves out reranked passages scoring below this (0..1)
     volumes:
       - ./backend/data:/data    # the library: library.db + pdfs/ (the GPU worker reads pdfs/). No models in here.
@@ -52,7 +64,8 @@ services:
       dockerfile_inline: |
         FROM python:3.12-slim
         RUN pip install --no-cache-dir rq-dashboard==0.9.1 rq==3.0.0
-    restart: unless-stopped
+    <<: *locked
+    mem_limit: 256m
     depends_on:
       redis: { condition: service_healthy }
     environment:
@@ -71,7 +84,8 @@ services:
   # Caddy) with nothing installed. It calls the backend like any client. No port of its own: only web reaches it.
   mcp:
     build: ./mcp
-    restart: unless-stopped
+    <<: *locked
+    mem_limit: 512m
     depends_on:
       backend: { condition: service_healthy }
     user: "${UID:-1000}:${GID:-1000}"
@@ -83,7 +97,9 @@ services:
 
   web:
     build: ./frontend
-    restart: unless-stopped
+    <<: *locked
+    mem_limit: 512m
+    cap_add: [NET_BIND_SERVICE]   # ports 80 and 81
     depends_on: [backend, mcp]
     ports:
       - "127.0.0.1:8081:81"   # the admin site: only for whoever runs the server, never for the public
