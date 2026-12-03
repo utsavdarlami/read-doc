@@ -1,0 +1,28 @@
+{
+  "name": "Utility bill",
+  "json": {
+    "type": "object",
+    "properties": {
+      "provider": {
+        "type": "string",
+        "description": "Utility company that sent the bill."
+      },
+      "customerAddress": {
+        "type": "string",
+        "description": "Customer's mailing address."
+      },
+      "customerServicePhone": {
+        "type": "string",
+        "description": "Customer service phone number."
+      },
+      "dueDate": {
+        "type": "string",
+        "description": "Date the payment is due."
+      },
+      "totalAmountDue": {
+        "type": "number",
+        "description": "Total amount due."
+      }
+    }
+  }
+}

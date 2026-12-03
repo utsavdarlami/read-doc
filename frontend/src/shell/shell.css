@@ -3,6 +3,12 @@
 .app {
   height: 100vh;
   display: flex;
+  /* The panel beside the paper: as wide as it was dragged (PanelResizer), but the paper keeps --paper-min. */
+  --paper-min: 360px;
+  --notes-w: clamp(280px, var(--panel-w, 320px), 100vw - var(--sidebar-w) - var(--paper-min));
+}
+.app.noLibrary {
+  --notes-w: clamp(280px, var(--panel-w, 320px), 100vw - var(--paper-min));
 }
 .main {
   flex: 1;
@@ -57,6 +63,7 @@
   width: 34px;
 }
 .body {
+  position: relative;
   flex: 1;
   display: flex;
   min-height: 0;
@@ -115,6 +122,7 @@
   align-items: center;
   gap: 10px;
   padding: 0 20px;
+  container-type: inline-size;
 }
 .floating > * {
   pointer-events: auto;
@@ -214,15 +222,9 @@
   gap: 2px;
   padding: 3px;
 }
-/* Narrow windows: lift zoom above the centred card so they don't collide. */
-@media (max-width: 900px) {
+/* Little room over the paper (a narrow window, or a wide panel): lift zoom above the centred card so they don't collide. */
+@container (max-width: 680px) {
   .zoom {
-    bottom: calc(100% + 10px);
-  }
-}
-/* Same when the docked notes panel narrows the reading area. */
-@media (min-width: 1101px) and (max-width: 1240px) {
-  .app.withNotes .zoom {
     bottom: calc(100% + 10px);
   }
 }

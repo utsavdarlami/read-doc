@@ -7,14 +7,14 @@ from datetime import UTC, datetime, timedelta
 
 from app.core.ids import new_id
 from app.features.accounts.security import SESSION_PREFIX, TOKEN_PREFIX, digest, new_secret
-from app.limits import PAGES_MONTH
+from app.limits import GUEST_DAYS, GUEST_PAGES, GUEST_STORAGE_MB, PAGES_MONTH, STORAGE_MB
 
 SESSION, API = "session", "api"
 SESSION_DAYS = 30  # a sign-in lasts this long after its last use
 TOUCH_EVERY = timedelta(hours=1)  # `used` and a session's expiry are written at most this often, not on every request
 
 # A user as the API gives it: never the password hash.
-PUBLIC = "u.id, u.name, u.email, u.admin, u.created, u.suspended, u.page_limit"
+PUBLIC = "u.id, u.name, u.email, u.admin, u.created, u.suspended, u.page_limit, u.storage_limit, u.guest_until"
 
 
 def _now() -> datetime:
@@ -27,6 +27,11 @@ def _text(t: datetime) -> str:
 
 def _user(row: sqlite3.Row) -> dict:
     return {**dict(row), "admin": bool(row["admin"])}
+
+
+def ended(user: dict) -> bool:
+    """Whether this is a guest whose time is up. Their account is deleted within minutes of that (accounts/guests.py)."""
+    return user["guest_until"] is not None and user["guest_until"] <= _text(_now())
 
 
 class UserRepo:
@@ -65,15 +70,45 @@ class UserRepo:
         return None if row is None else ("name" if row["by_name"] else "email")
 
     def create(self, name: str, email: str, password_hash: str, admin: bool = False) -> dict:
-        """Add someone. An admin has no page limit, and takes any projects that have no owner: a library from before accounts."""
+        """Add someone. An admin has no limits, and takes any projects that have no owner: a library from before accounts."""
         user_id = new_id()
         self.con.execute(
-            "INSERT INTO users (id, name, email, password, admin, created, page_limit) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (user_id, name, email, password_hash, int(admin), _text(_now()), None if admin else PAGES_MONTH),
+            "INSERT INTO users (id, name, email, password, admin, created, page_limit, storage_limit)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (user_id, name, email, password_hash, int(admin), _text(_now()))
+            + ((None, None) if admin else (PAGES_MONTH, STORAGE_MB)),
         )
         if admin:
             self.con.execute("UPDATE projects SET user_id = ? WHERE user_id IS NULL", (user_id,))
         return self.get(user_id)
+
+    def create_guest(self, name: str, password_hash: str) -> dict:
+        """Add a guest: a user whose account and library are deleted after GUEST_DAYS. They give no email; the column
+        needs one, so they get an address that can't exist."""
+        user_id, now = new_id(), _now()
+        self.con.execute(
+            "INSERT INTO users (id, name, email, password, created, page_limit, storage_limit, guest_until)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                user_id,
+                name,
+                f"{user_id}@guest.invalid",
+                password_hash,
+                _text(now),
+                GUEST_PAGES,
+                GUEST_STORAGE_MB,
+                _text(now + timedelta(days=GUEST_DAYS)),
+            ),
+        )
+        return self.get(user_id)
+
+    def guests(self) -> int:
+        return self.con.execute("SELECT COUNT(*) FROM users WHERE guest_until IS NOT NULL").fetchone()[0]
+
+    def ended_guests(self) -> list[str]:
+        """Ids of the guests whose time is up."""
+        rows = self.con.execute("SELECT id FROM users WHERE guest_until <= ?", (_text(_now()),))
+        return [r[0] for r in rows]
 
     def set_password(self, user_id: str, password_hash: str) -> None:
         self.con.execute("UPDATE users SET password = ? WHERE id = ?", (password_hash, user_id))
@@ -86,6 +121,9 @@ class UserRepo:
 
     def set_page_limit(self, user_id: str, limit: int | None) -> None:
         self.con.execute("UPDATE users SET page_limit = ? WHERE id = ?", (limit, user_id))
+
+    def set_storage_limit(self, user_id: str, mb: int | None) -> None:
+        self.con.execute("UPDATE users SET storage_limit = ? WHERE id = ?", (mb, user_id))
 
     def delete(self, user_id: str) -> None:
         """Delete the user, their sessions and tokens, and the record of their visits and usage; delete their projects

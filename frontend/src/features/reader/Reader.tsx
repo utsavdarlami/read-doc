@@ -39,7 +39,7 @@ function Message({ message, onRetry, onHome, onProject, onUpload }: { message: R
       return (
         <div className="empty">
           <h1>Can't reach the server</h1>
-          <p>Document Reader stores your projects on its backend. Start the backend, then try again.</p>
+          <p>Check your connection, or try again in a moment.</p>
           <button className="pill primary" onClick={onRetry}>
             Try again
           </button>
@@ -76,8 +76,8 @@ function Message({ message, onRetry, onHome, onProject, onUpload }: { message: R
           </span>
           <h1>Open a document</h1>
           <p>
-            Pick one in the sidebar, or drop PDFs or images anywhere. Each document is segmented once, on upload, and
-            its blocks are stored; text in images is read with OCR.
+            Pick one in the sidebar, or drop PDFs or images anywhere. Each document is processed once, and you can read
+            it meanwhile. Text in images is read too.
           </p>
           <button className="pill primary" onClick={onUpload}>
             Add documents

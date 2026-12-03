@@ -92,9 +92,12 @@ def ask(r: redis.Redis, queue: str, func: str, args: tuple, wait: float, what: s
     """Run `func(*args)` on a worker and wait up to `wait` seconds for its result: bytes, sent as base64. None if it doesn't come
     (worker down or busy, Redis down, the job failed); the caller then carries on without it."""
     try:
-        job = open_queue(queue, r).enqueue_call(
+        job = open_queue(
+            queue, r
+        ).enqueue_call(
             func,
             args=args,
+            description=what,  # not RQ's default, the call with its arguments: the workers log it, and it's people's text
             timeout=QUERY_TIMEOUT,
             ttl=wait,  # nobody waits for it after that, so don't run it
             result_ttl=QUERY_TIMEOUT,

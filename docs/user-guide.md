@@ -5,10 +5,13 @@ How to do things in the app. For what it is and how it works, see the [README](.
 ## Signing in
 
 Everyone has an account and their own library: their projects, documents, notes, chats and extractions, which nobody
-else can see or reach, even with a link. There's no sign-up page: whoever runs the server adds people.
+else can see or reach, even with a link. Whoever runs the server adds people, and can let visitors in as guests (below).
 
 **Settings** (the round button with your initial, top right) has your account, **Change password**, **Sign out**, and
 your **access tokens** for Claude. A sign-in lasts 30 days from when you last used it.
+
+**Delete account** in Settings deletes your account and everything in it (documents, notes, chats, extracted values), right
+away and for good. It asks for your password. The account that runs the server can't be deleted there.
 
 Whoever runs the server manages its users on a separate admin site: they add someone, set a forgotten password, sign
 someone out everywhere, suspend them (they can't use the app, but their library is kept) or remove them along with their
@@ -25,10 +28,18 @@ document's menu processes it again from the start.
 
 A document can have up to 200 pages and 50 MB. Two of yours are read at a time; the rest wait their turn.
 
+**Guests.** When whoever runs the server lets visitors in, the sign-in page has **Continue as guest**: pick a name and a
+password, and you have a library of your own, with copies of the sample documents to try. It lasts 7 days, then the account
+and everything in it are deleted. Guests can have 20 pages of documents processed in all, and have no access tokens. No other
+visitor can see your library.
+
 You have **50 pages a month**, unless whoever runs the server gave you another number. Adding a document, re-parsing it
 and extracting from it each use its number of pages; reading, searching, asking and notes are free, and so is trying again
 after a failure. The foot of the sidebar shows what's left and when it resets (the first of the month, UTC). Deleting a
 document doesn't give its pages back. Something that needs more than you have left is refused, and uses nothing.
+
+Your documents can take **1 GB** in all (a guest's 100 MB), unless whoever runs the server gave you another number.
+Settings shows how much you use. Deleting documents makes room again.
 
 ## Reading
 
@@ -79,6 +90,7 @@ This finds passages; it doesn't write answers. For an answer written with citati
 statement's accounts and balances.
 
 1. Pick a **schema**, or make one: a list of fields, each a single value or a list of rows (like a receipt's items).
+   There are examples to start from: a receipt, a utility bill, a W-2 and a brokerage statement.
    A project can have several schemas; the panel remembers which one each document used.
 2. Press **Extract**. Each field shows the value found; one the model was less sure of (below 95%) gets a **Check**
    tag.

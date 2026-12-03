@@ -49,11 +49,55 @@
   width: 100%;
   margin-top: 4px;
 }
+/* The other way in: under the main button, a quieter one, with a line between. */
+.signInOther {
+  width: 100%;
+}
+.signInOr {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.signInOr::before,
+.signInOr::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--border);
+}
 .signInHint {
+  line-height: 1.5;
   margin: 4px 0 0;
   font-size: 12.5px;
   text-align: center;
-  color: var(--faint);
+  color: var(--muted);
+}
+
+.signInPrivacy {
+  margin: 20px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--muted);
+}
+.privacy {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.privacy dt {
+  font-weight: 500;
+}
+.privacy dd {
+  margin: 2px 0 14px;
+  color: var(--muted);
+}
+.privacy dd:last-child {
+  margin-bottom: 0;
 }
 
 /* The titlebar's account button: the user's initial in a circle. */
@@ -320,4 +364,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+.modal.danger .formStack {
+  margin-top: 10px; /* a warning's body starts right under its text */
 }

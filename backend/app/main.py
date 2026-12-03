@@ -7,6 +7,7 @@ plus /health and /status from app/pipeline/.
 
 import logging
 import os
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
@@ -17,6 +18,7 @@ from app import pipeline, state
 from app.access import current_user
 from app.core.http import CORS_ORIGINS
 from app.core.ids import new_id
+from app.features.accounts import guests
 from app.features.accounts import routes as accounts
 from app.features.annotations import routes as annotations
 from app.features.ask import routes as ask
@@ -42,11 +44,18 @@ async def lifespan(_: FastAPI):
     # Saves results from the workers, and re-enqueues unfinished or unindexed PDFs (now and on a timer): ones
     # interrupted by a restart, segmented before search existed, or indexed with a previous model.
     state.pipe.start()
+    stop = threading.Event()
+    sweeper = threading.Thread(target=guests.sweep_until, args=(stop,), name="guests", daemon=True)
+    sweeper.start()
     yield
+    stop.set()
+    sweeper.join(timeout=10)
     state.pipe.stop()
 
 
-app = FastAPI(title="Document Reader API", lifespan=lifespan)
+# The API's own documentation says how the server works inside, so it's only there when asked for (docs/development.md).
+docs = {} if os.environ.get("API_DOCS") == "1" else {"openapi_url": None, "docs_url": None, "redoc_url": None}
+app = FastAPI(title="Document Reader API", lifespan=lifespan, **docs)
 app.add_middleware(BodyLimit)  # first, so innermost: its 413 goes out through the handlers below, CORS headers included
 
 
@@ -77,5 +86,6 @@ app.add_middleware(
 # signed-in user, here as well as in each route, so a route that forgets to ask is still closed.
 app.include_router(system.router)
 app.include_router(accounts.router)
+app.include_router(guests.router)
 for module in (projects, documents, annotations, search, ask, extract):
     app.include_router(module.router, dependencies=[Depends(current_user)])

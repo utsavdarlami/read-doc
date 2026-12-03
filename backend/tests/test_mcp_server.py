@@ -79,7 +79,7 @@ def test_search_and_notes(lib):
     p, d = lib
     out = tools.search("participants layouts", p)
     assert out.startswith(f"#1 Vistribute.pdf (doc {d}), p2, blocks {d}:2:0, {d}:2:1, {d}:2:2\nsection: Study\n")
-    assert "Not reranked" in out  # no rerank worker in tests unless one is patched in
+    assert "Ranking took too long" in out  # no rerank worker in tests unless one is patched in
     with pytest.raises(ToolError, match="no such project"):
         tools.search("x", "nosuchproj")
     with state.library.connect() as con:
@@ -105,7 +105,7 @@ def test_search_shows_relevance(lib, monkeypatch):
     )
     out = tools.search("participants layouts", p)
     assert out.splitlines()[0].endswith(", relevance 0.80")
-    assert "1 weaker match(es) scored below 0.5" in out and "Not reranked" not in out
+    assert "1 weaker match(es) scored below 0.5" in out and "Ranking took too long" not in out
 
 
 def test_similar_leaves_out_the_blocks_given(lib):

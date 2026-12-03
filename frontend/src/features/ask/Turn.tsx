@@ -110,11 +110,11 @@ function Caveats({ res }: { res: NonNullable<Turn['ask']>['result'] }) {
     <ul className="askCaveats">
       {!semantic && (
         <li>
-          Matched by keyword only: the search model didn't answer in time, so passages that say it in other words were
+          Matched by keyword only: searching by meaning took too long, so passages that say it in other words were
           missed.
         </li>
       )}
-      {roughOrder && <li>Not reranked: the reranker didn't answer in time, so the order is rougher.</li>}
+      {roughOrder && <li>Ranking took too long, so the order is rougher.</li>}
       {weak > 0 && (
         <li>
           {weak} weaker {weak === 1 ? 'match' : 'matches'} (relevance below {min_relevance.toFixed(2)}) left out.

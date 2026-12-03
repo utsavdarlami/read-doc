@@ -82,6 +82,11 @@ What one user may ask of the server is in `backend/app/limits.py`; the messages 
 | Limit | Value |
 | --- | --- |
 | One month (calendar, UTC) | 50 pages parsed, re-parsed or extracted from; admins have no limit, and an admin sets anyone's on the admin site (`users.page_limit`), or resets what they used this month (a negative row in `usage`) |
+| One user's files | 1 GB; a guest's, 100 MB with the samples; admins have no limit, and an admin sets anyone's on the admin site (`users.storage_limit`, in MB). Counts the stored PDFs, not the text in the database |
+| One user's saved text | 50 MB; a guest's, 5 MB; admins have no limit. Notes, chats with the passages found, schemas, edited values and names (`accounts/activity.py`, `SAVED`). A route that saves text calls `limits.keep_text` after writing, inside its transaction |
+| A project's or document's name | 255 characters |
+| One guest | 20 pages in all, 7 days |
+| All guests | 300 pages a day (UTC) together, 200 guests at a time; 3 new ones a day and 30 tries an hour from one address (not counted on the tailnet) |
 | One document | 50 MB (also in `frontend/src/lib/files.ts`) and 200 pages; an image, 64 million pixels |
 | Documents waiting or being parsed | 20 per user, of which 2 are parsed at a time |
 | Uploads, retries and re-parses together | 60 an hour |
@@ -100,9 +105,17 @@ A crash answers "Something went wrong on the server (ref …)"; the reference fi
 - **Access tokens** (`drt_...`, sent as `Authorization: Bearer`) are for agents and scripts; they act as their user until revoked.
 - Passwords are hashed with scrypt; of sessions and tokens only a SHA-256 is stored.
 - **The admin site** (`frontend/src/admin`, port 8081; in development http://localhost:5173/admin.html) is for whoever runs the server; keep it off the public internet. Its requests carry `X-Reader-Admin`, which the app's own address strips (`frontend/Caddyfile`), so `/users` and `/status` are 404 there even for an admin. Whatever is public must therefore point at port 8080, never at 8081 or at the backend.
+- **Guests** (`accounts/guests.py`) make their own account with a name and a password, while the switch on the admin site is on (table `settings`; off in a new library). `users.guest_until` is when they end: refused from then on, and deleted with their library and files by a sweep every 10 minutes.
+- **Sample documents** are what each guest starts with: copies of exactly the documents set with `docker compose exec backend python -m app.features.accounts.cli samples PROJECT ID ...`, once for each project guests should have, e.g. `Bills` and `Papers` (without arguments it lists them). `ID=receipt` gives the copy a schema to extract with, from `backend/app/features/extract/examples/`; the fields there are the ones that come out right on the samples, and they affect each other, so run a changed one before keeping it. Look at each one first: any visitor can read it. A copy has the document's pages, blocks and search index, never its notes, questions or extracted values; its file is a hard link, so it takes no space. Renaming or re-parsing a sample changes it for new guests, and deleting it takes it off the list; copies that guests have stay as they are.
 - **Suspending** someone refuses their sessions and access tokens from the next request on and takes their waiting jobs out of the queue; nothing is deleted. **Sign out everywhere** ends their sessions and revokes their tokens.
+- **Deleting an account** (`POST /me/delete` with the password, Remove on the admin site, or a guest's end) removes the files, every row and the sign-ins at once. Text from documents also passes through Redis: a result is deleted from the stream as soon as it is saved, finished jobs go after 2 minutes, and the reconciler removes jobs of documents that no longer exist (`Scheduler.forget_deleted`, every minute). Redis's file on disk is rewritten every hour, as it otherwise keeps what was deleted. Jobs have a description of their own, because RQ's default is the call with its arguments, which the workers log.
+- **What the app says about itself:** nothing on screen, in an API response or in a header names the parts inside (docling, GLiNER, the reranker, Redis). `model` and `stats` of an extraction stay in the database. Keep it so in new texts and error messages.
 - **What is recorded about people** (`accounts/activity.py`): when they were last here, the addresses they used in the last 30 days (older ones are deleted; IPv6 is cut to its /64), and the pages they had processed (table `usage`). Not what they read or ask. The access log has no visitor addresses.
 - **A visitor's address** is the last one in `X-Forwarded-For` outside our own network (`core/http.py`, `client_ip`), so one they make up is ignored. From this PC, its network or the tailnet it is `local`: `tailscale serve --tcp` passes no address on.
+- **The privacy note** on the sign-in screen (`features/account/PrivacyDialog.tsx`) says what is kept, for how long and who could see it. Change it when that changes: new things recorded, backups, an outside service.
+- **Browsers load only from our own address** (the `safe` snippet in `frontend/Caddyfile`): a font, script or API from elsewhere is blocked until it is added there. The dev server doesn't send these headers, so check such a change in Docker.
+- **The MCP server keeps no sessions** (`stateless_http`), as they would be made before anyone shows a token.
+- **The containers** have no root powers beyond what each needs, and a memory limit (`x-locked` in `compose.yml`).
 - `/status` (the pipeline) is for admins too, as it names everyone's documents.
 
 ## Opening the dev server from another device
@@ -118,7 +131,7 @@ know, allow it with `VITE_ALLOWED_HOSTS=<name> npm run dev`, and add the app's a
 | Variable | Where | Default | What it does |
 | --- | --- | --- | --- |
 | `DATA_DIR` | backend | `backend/data/` | Where your library lives: `library.db` plus the PDFs in `pdfs/`. Back this folder up to keep your work. |
-| `CORS_ORIGINS` | backend | `http://localhost:5173` | Addresses the app may be opened from, comma-separated |
+| `CORS_ORIGINS` | backend | `http://localhost:5173` | Other addresses the app may be opened from, comma-separated. With Docker: none |
 | `EMBED_DEVICE` | workers | automatic (query worker: `cpu`) | Force the search model onto `cpu` or `cuda` |
 | `MIN_RELEVANCE` | backend | `0.5` | Search leaves out passages the reranker scores below this (0..1); set it in `.env`, then `docker compose up -d backend` |
 | `RERANK_DEVICE` | rerank worker | automatic | Force the reranker onto `cpu` or `cuda` |
@@ -128,6 +141,7 @@ know, allow it with `VITE_ALLOWED_HOSTS=<name> npm run dev`, and add the app's a
 | `DOCUMENT_READER_TOKEN` | MCP server (stdio) | none | The access token it acts with (Settings → Access tokens); over HTTP each caller sends its own instead |
 | `DOCUMENT_READER_API` | MCP server | `http://localhost:8000` | Where the MCP server finds the backend (from another device: the app's address plus `/api`) |
 | `MCP_HOST` | `mcp` service | `localhost` | The host name agents use to reach `/mcp`; requests naming any other host are refused |
+| `PUBLIC_HOST` | `mcp` service | `localhost` | The same, for the app's name on the internet |
 
 ## Code
 
@@ -152,7 +166,7 @@ frontend/src/
                          annotate.ts (selections, anchors), route.ts (URLs)
   admin/                 the admin site, a page of its own (admin.html): Admin (sign-in, frame), Users, UserDialogs
   features/account/      Session (who is signed in; the sign-in screen until someone is), SignIn, Settings and its
-                         dialogs (password, access tokens)
+                         dialogs (password, access tokens, deleting)
   features/home/         the project list
   features/library/      the sidebar, its documents (useDocuments) and uploads (useUploads)
   features/reader/       Reader and PdfPage, the open document (useDocument), selection (useSelection),
@@ -201,7 +215,7 @@ Style: `uvx ruff check --fix && uvx ruff format` for Python (settings in `ruff.t
 `npm run lint` in `frontend/` (Prettier, oxlint). The UI follows [`ui_design_guide.md`](../ui_design_guide.md); Python follows
 [`code_writing_tips.md`](../code_writing_tips.md).
 
-Main API routes: `POST /auth/login`, `POST /auth/logout`, `GET /me`, `GET /me/pages`, `PUT /me/password`, `GET/POST /me/tokens`, `DELETE /me/tokens/{id}`, `GET/POST /users`, `PUT /users/{id}/password`, `PUT /users/{id}/suspended`, `PUT /users/{id}/page-limit`, `POST /users/{id}/reset-pages`, `POST /users/{id}/sign-out`, `DELETE /users/{id}` (admins), `GET/POST /projects`, `GET/POST /projects/{id}/pdfs`, `GET /projects/{id}/search?q=` (or `POST` with the question in the body), `GET /projects/{id}/sessions` (Ask chats), `GET /sessions/{id}/asks`, `PATCH/DELETE /sessions/{id}`, `POST /projects/{id}/asks` (ask and save), `POST /asks/{id}/rerun`, `GET /pdfs/{id}/blocks`, `GET /pdfs/{id}/file`, `GET/POST /pdfs/{id}/annotations`, `PATCH/DELETE /annotations/{id}`. Interactive docs are at http://localhost:8000/docs while the backend runs.
+Main API routes: `POST /auth/login`, `POST /auth/logout`, `GET/POST /auth/guest`, `GET /me`, `GET /me/pages`, `GET /me/storage`, `PUT /me/password`, `POST /me/delete`, `GET/POST /me/tokens`, `DELETE /me/tokens/{id}`, `GET/POST /users`, `PUT /users/{id}/password`, `PUT /users/{id}/suspended`, `PUT /users/{id}/page-limit`, `PUT /users/{id}/storage-limit`, `POST /users/{id}/reset-pages`, `POST /users/{id}/sign-out`, `DELETE /users/{id}`, `GET/PUT /guests` (admins), `GET/POST /projects`, `GET/POST /projects/{id}/pdfs`, `GET /projects/{id}/search?q=` (or `POST` with the question in the body), `GET /schema-examples`, `GET /projects/{id}/sessions` (Ask chats), `GET /sessions/{id}/asks`, `PATCH/DELETE /sessions/{id}`, `POST /projects/{id}/asks` (ask and save), `POST /asks/{id}/rerun`, `GET /pdfs/{id}/blocks`, `GET /pdfs/{id}/file`, `GET/POST /pdfs/{id}/annotations`, `PATCH/DELETE /annotations/{id}`. The interactive docs (http://localhost:8000/docs) are off unless the backend runs with `API_DOCS=1`: they describe the server's insides, and `/api` is public.
 
 Run the tests with `cd backend && uv run pytest` and `cd worker && uv run pytest` (Redis is faked; nothing needs to be running).
 

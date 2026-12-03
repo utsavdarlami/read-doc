@@ -13,7 +13,16 @@ export type Block = {
   cells?: Cell[]
 }
 /** `done` counts the pages segmented so far; segmentation is finished when `done === pages` or `error` is set. */
-export type Pdf = { id: string; project_id: string; name: string; pages: number; done: number; error: string | null }
+export type Pdf = {
+  id: string
+  project_id: string
+  name: string
+  pages: number
+  done: number
+  error: string | null
+  /** The schema Extract shows for it at first: a guest's sample documents come with one that fits. */
+  schema_id: string | null
+}
 
 const POLL_MS = 1500 // how often a document still being segmented is asked for new blocks
 

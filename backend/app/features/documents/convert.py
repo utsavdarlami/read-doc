@@ -25,7 +25,7 @@ def as_pdf(data: bytes) -> tuple[bytes, int]:
     try:
         return data, len(pypdfium2.PdfDocument(data))
     except pypdfium2.PdfiumError as e:
-        raise NotADocument(f"not a readable PDF: {e}") from e
+        raise NotADocument("not a readable PDF") from e
 
 
 def image_to_pdf(data: bytes) -> bytes:

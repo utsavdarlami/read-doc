@@ -47,6 +47,7 @@ class SchemaRepo:
     def delete(self, schema_id: str) -> None:
         """The schema and every extraction made with it."""
         self.con.execute("DELETE FROM extractions WHERE schema_id = ?", (schema_id,))
+        self.con.execute("UPDATE pdfs SET schema_id = NULL WHERE schema_id = ?", (schema_id,))
         self.con.execute("DELETE FROM schemas WHERE id = ?", (schema_id,))
 
 

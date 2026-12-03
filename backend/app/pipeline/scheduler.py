@@ -4,6 +4,7 @@ indexing. Extractions the user asked for are enqueued the same way, on the same 
 everything."""
 
 import logging
+import sqlite3
 import threading
 import time
 from contextlib import closing
@@ -29,7 +30,7 @@ MAX_ATTEMPTS = 3  # per job: a PDF that keeps killing the worker is given up on 
 # can be re-enqueued: SimpleWorker doesn't heartbeat during a job, so RQ only calls it abandoned after timeout + 60 s.
 JOB_TIMEOUT = 10 * 60
 STALE = 120  # seconds a finished job's result may wait in the stream before it is assumed lost
-RESULT_TTL = DAY  # finished jobs are kept this long, so a result on its way isn't mistaken for a lost one
+RESULT_TTL = STALE  # so finished jobs are kept no longer: they hold the text they were given
 FAILURE_TTL = 7 * DAY  # failed jobs and attempt counters, for looking into what went wrong
 IN_FLIGHT = {JobStatus.QUEUED, JobStatus.STARTED, JobStatus.DEFERRED, JobStatus.SCHEDULED}
 
@@ -122,6 +123,7 @@ class Scheduler:
                 self.submit(pdf_id)
             except Exception:  # one PDF's broken data mustn't stop the others from being re-enqueued
                 log.exception("reconcile: pdf %s", pdf_id)
+        self.forget_deleted()
         with closing(self.library.connect()) as con:
             queued = [e["id"] for e in ExtractionRepo(con).queued()]
         for extraction_id in queued:
@@ -129,6 +131,30 @@ class Scheduler:
                 self.extract(extraction_id)
             except Exception:
                 log.exception("reconcile: extraction %s", extraction_id)
+
+    def forget_deleted(self) -> None:
+        """Remove the jobs, waiting or ended, of documents and extractions that no longer exist: they hold text from them.
+        One that is running ends within JOB_TIMEOUT; its result is dropped and the job goes after RESULT_TTL."""
+        q = self.queue
+        jobs = {*q.get_job_ids(), *q.failed_job_registry.get_job_ids(), *q.finished_job_registry.get_job_ids()}
+        with closing(self.library.connect()) as con:
+            gone = [j for j in jobs if not self._exists(con, j)]
+        for job_id in gone:
+            try:
+                with self._lock:
+                    self.forget(job_id)
+            except Exception:  # one job's broken record mustn't stop the rest
+                log.exception("can't remove job %s of a deleted document", job_id)
+        if gone:
+            log.info("removed %s jobs of deleted documents", len(gone))
+
+    @staticmethod
+    def _exists(con: sqlite3.Connection, job_id: str) -> bool:
+        """Whether what the job is for is still there (chunk_job, index_job and extract_job make the ids)."""
+        _, kind, what = job_id.split("-", 2)
+        if kind == "ext":
+            return ExtractionRepo(con).get(what.rpartition("-")[0]) is not None
+        return PdfRepo(con).get(what.rpartition("-")[0] if kind == "seg" else what) is not None
 
     def extract(self, extraction_id: str) -> None:
         """Enqueue the extraction's current run unless it is in flight: the document's rows of text and the schema
@@ -149,7 +175,7 @@ class Scheduler:
             log.warning("can't enqueue extraction %s yet (%s); the reconciler will retry", extraction_id, e)
             return
         if not ok:
-            self.fail_extraction(extraction_id, run, f"failed {MAX_ATTEMPTS} times (the worker crashed or timed out)")
+            self.fail_extraction(extraction_id, run, f"it stopped or took too long {MAX_ATTEMPTS} times")
 
     def position(self, extraction_id: str, run: int) -> dict:
         """Where the run is: {"running": bool, "ahead": jobs before it in the queue}, or {} if Redis can't say."""
@@ -204,7 +230,7 @@ class Scheduler:
         start = pdf["done"] + 1
         end = min(start + CHUNK - 1, pdf["pages"])
         if not self._enqueue(chunk_job(pdf["id"], start), SEGMENT_CHUNK, (pdf["id"], start, end)):
-            self.fail(pdf["id"], f"pages {start}–{end} failed {MAX_ATTEMPTS} times (the worker crashed or timed out)")
+            self.fail(pdf["id"], f"pages {start}–{end} stopped or took too long {MAX_ATTEMPTS} times")
 
     def _index(self, pdf_id: str) -> None:
         with closing(self.library.connect()) as con, con:
@@ -225,7 +251,13 @@ class Scheduler:
         if attempts > MAX_ATTEMPTS:
             return False
         self.queue.enqueue_call(
-            func, args=args, job_id=job_id, timeout=JOB_TIMEOUT, result_ttl=RESULT_TTL, failure_ttl=FAILURE_TTL
+            func,
+            args=args,
+            job_id=job_id,
+            description=job_id,  # not RQ's default, the call with its arguments: the workers log it, and it's people's text
+            timeout=JOB_TIMEOUT,
+            result_ttl=RESULT_TTL,
+            failure_ttl=FAILURE_TTL,
         )
         log.info("enqueued %s (attempt %s of %s)", job_id, attempts, MAX_ATTEMPTS)
         return True

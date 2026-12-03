@@ -61,6 +61,7 @@ def rename_session(session_id: str, body: SessionPatch, con: Con, user: Me):
     with con:
         get_session(con, user, session_id)
         SessionRepo(con).rename(session_id, title)
+        limits.keep_text(con, user)
     return get_session(con, user, session_id)
 
 
@@ -89,7 +90,9 @@ def create_ask(project_id: str, body: NewAsk, con: Con, user: Me):
         session = SessionRepo(con).get(body.session_id) if body.session_id else None
         if session is None:  # a new chat, or one deleted while this search ran
             session = SessionRepo(con).create(project_id, q)
-        return AskRepo(con).create(session, body.pdf_id, q, result)
+        ask = AskRepo(con).create(session, body.pdf_id, q, result)
+        limits.keep_text(con, user)
+    return ask
 
 
 @router.post("/asks/{ask_id}/rerun")
@@ -100,4 +103,5 @@ def rerun_ask(ask_id: str, con: Con, user: Me):
     result = search_to_keep(con, ask["project_id"], ask["q"], ask["pdf_id"])
     with con:
         AskRepo(con).set_result(ask_id, result)
+        limits.keep_text(con, user)
     return get_ask(con, user, ask_id)

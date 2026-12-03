@@ -3,7 +3,9 @@ working without the query worker."""
 
 import json
 import pickle
+import sys
 import threading
+import time
 from contextlib import closing
 
 import pytest
@@ -103,7 +105,7 @@ def test_a_chunk_that_keeps_crashing_the_worker_gives_up(library, worker):
             worker.run_jobs()
             state.pipe.scheduler.reconcile()
         pdf, _ = pdf_state(library, pdf_id)
-        assert f"failed {scheduler.MAX_ATTEMPTS} times" in pdf["error"]
+        assert f"took too long {scheduler.MAX_ATTEMPTS} times" in pdf["error"]
         assert len(worker.calls) == scheduler.MAX_ATTEMPTS
 
         worker.convert = fake_blocks  # Retry after fixing it: a fresh set of attempts
@@ -300,3 +302,78 @@ def test_a_result_from_a_hijacked_worker_cant_run_code_here(redis, tmp_path):
     with pytest.raises(DeserializationError):
         _ = jobqueue.fetch_job(redis, job.id).args
     assert not mark.exists()
+
+
+def job_keys(redis) -> list[bytes]:
+    return list(redis.scan_iter("rq:job:*"))
+
+
+def test_a_saved_result_is_gone_from_the_stream(library, redis, worker):
+    with TestClient(api.app):
+        pdf_id = new_pdf(library, 12)
+        state.pipe.submit(pdf_id)
+        worker.run_jobs()
+        assert redis.xlen(STREAM) == 1
+        worker.drain()
+    assert pdf_state(library, pdf_id)[0]["done"] == 12
+    assert redis.xlen(STREAM) == pending(redis) == 0
+    assert job_keys(redis) and all(0 < redis.ttl(k) <= 120 for k in job_keys(redis))
+
+
+def test_results_handled_by_an_older_version_are_cleared_but_not_the_waiting_ones(library, redis):
+    entries = [redis.xadd(STREAM, {"n": i}) for i in range(5)]
+    redis.xgroup_create(STREAM, GROUP, id="0")
+    redis.xreadgroup(GROUP, results.CONSUMER, {STREAM: ">"}, count=4)
+    redis.xack(STREAM, GROUP, *entries[:2])
+    writer = results.ResultWriter(library, redis, None)
+    writer.ensure_group()
+    assert [i for i, _ in redis.xrange(STREAM)] == entries[2:]  # two pending, and one not read yet
+    redis.xack(STREAM, GROUP, *entries[2:4])
+    for _ in "12":
+        writer.ensure_group()
+        assert [i for i, _ in redis.xrange(STREAM)] == entries[4:]
+
+
+def test_jobs_of_deleted_documents_are_removed(library, redis, worker):
+    def broken(*_):
+        raise ValueError("a crash, with text from the page in it")
+
+    with TestClient(api.app) as c:
+        failed = new_pdf(library, 1)
+        sys.modules["worker.parse.segment"].segment_chunk = broken
+        state.pipe.submit(failed)
+        worker.run_jobs()
+        state.pipe.scheduler.fail(failed, "crashed")
+        waiting, kept = new_pdf(library, 1), new_pdf(library, 1)
+        state.pipe.submit(waiting)
+        state.pipe.submit(kept)
+        assert len(job_keys(redis)) == 3
+        for pdf_id in (failed, waiting):
+            assert c.delete(f"/pdfs/{pdf_id}").status_code == 204
+        state.pipe.scheduler.forget_deleted()
+    assert job_keys(redis) == [f"rq:job:{scheduler.chunk_job(kept, 1)}".encode()]
+    assert state.pipe.scheduler.queue.job_ids == [scheduler.chunk_job(kept, 1)]
+
+
+def test_what_people_read_and_ask_stays_out_of_the_workers_logs(library, redis, worker, caplog):
+    worker.convert = lambda pdf_id, start, end: [
+        *fake_blocks(pdf_id, start, end),
+        block(f"{pdf_id}:1:99", "text", "quibblefrost " * 20),
+    ]
+    with TestClient(api.app), caplog.at_level("DEBUG"):
+        pdf_id = new_pdf(library, 1)
+        state.pipe.submit(pdf_id)
+        worker.drain()
+        for queue, func, args in (
+            (jobqueue.QUERY_QUEUE, jobqueue.EMBED_QUERY, ("quibblefrost",)),
+            (jobqueue.RERANK_QUEUE, jobqueue.RERANK, ("quibblefrost", ["quibblefrost"])),
+        ):
+            asking = threading.Thread(target=jobqueue.ask, args=(redis, queue, func, args, 5, "an answer"))
+            asking.start()
+            deadline = time.monotonic() + 5
+            while not jobqueue.open_queue(queue, redis).count and time.monotonic() < deadline:
+                time.sleep(0.01)
+            worker.run_jobs(queue)
+            asking.join()
+    assert "pr-emb-" in caplog.text and "an answer" in caplog.text
+    assert "quibblefrost" not in caplog.text

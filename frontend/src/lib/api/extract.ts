@@ -49,8 +49,6 @@ export type Extraction = {
   schema_hash: string
   status: 'queued' | 'done' | 'failed'
   result: Result | null
-  stats: { words?: number; total?: number } | null
-  model: string | null
   error: string | null
   edits: Record<string, FieldValue>
   created: string
@@ -59,6 +57,10 @@ export type Extraction = {
   ahead?: number
 }
 
+/** A schema to start from, for a usual kind of document. */
+export type SchemaExample = { name: string; json: JsonSchema }
+
+export const listSchemaExamples = () => call<SchemaExample[]>('/schema-examples')
 export const listSchemas = (projectId: string, signal?: AbortSignal) =>
   call<ExtractSchema[]>(`/projects/${projectId}/schemas`, { signal })
 export const createSchema = (projectId: string, name: string, schema: JsonSchema) =>

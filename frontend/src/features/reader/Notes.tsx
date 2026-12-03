@@ -429,7 +429,7 @@ function Outline({
         ) : (
           <>
             <strong>No sections found</strong>
-            <p>Docling found no headings in this document.</p>
+            <p>This document has no headings that could be found.</p>
           </>
         )}
       </div>

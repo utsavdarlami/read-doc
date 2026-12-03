@@ -1,0 +1,42 @@
+{
+  "name": "Brokerage statement",
+  "json": {
+    "type": "object",
+    "properties": {
+      "customerName": {
+        "type": "string",
+        "description": "Full name of the customer."
+      },
+      "portfolioValue": {
+        "type": "number",
+        "description": "Total value of the customer's portfolio."
+      },
+      "accounts": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "accountNumber": {
+              "type": "string",
+              "description": "Unique identifier for the account."
+            },
+            "accountType": {
+              "type": "string",
+              "description": "Type of account. Extract only the specific account sub-type name (e.g., 'Individual - TOD', 'Traditional IRA', 'Education Account') — do NOT include the broader account category prefix (e.g., do NOT include 'GENERAL INVESTMENTS', 'PERSONAL RETIREMENT', or 'EDUCATION (529) ACCOUNTS')."
+            },
+            "endValue": {
+              "type": "number",
+              "description": "End value of the account."
+            }
+          },
+          "required": [
+            "accountNumber",
+            "accountType",
+            "endValue"
+          ]
+        },
+        "description": "List of customer accounts."
+      }
+    }
+  }
+}

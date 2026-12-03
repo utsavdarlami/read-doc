@@ -3,7 +3,7 @@ import { ApiError } from '../lib/api'
 
 /**
  * Runs an async action, tracking busy state and an error message; closes the dialog on success. `failure` is the
- * message to show, or a function of the error (e.g. to show the server's own words).
+ * message to show (for a limit, 429, the server's reason is shown instead), or a function of the error.
  */
 export function useAction(onClose: () => void) {
   const [busy, setBusy] = useState(false)
@@ -15,7 +15,9 @@ export function useAction(onClose: () => void) {
       await action()
       onClose()
     } catch (e) {
-      setError(typeof failure === 'string' ? failure : failure(e))
+      setError(
+        typeof failure !== 'string' ? failure(e) : e instanceof ApiError && e.status === 429 ? e.message : failure,
+      )
       setBusy(false)
     }
   }

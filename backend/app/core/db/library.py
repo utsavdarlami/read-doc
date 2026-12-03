@@ -1,6 +1,7 @@
 """The library on disk: `dir/library.db` and `dir/pdfs/{id}.pdf`."""
 
 import sqlite3
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -33,6 +34,10 @@ class Library:
             migrations.add_block_lines(con)
             migrations.add_user_status(con)
             migrations.add_page_limit(con)
+            migrations.add_guest_until(con)
+            migrations.add_storage_limit(con)  # after guest_until: guests get less
+            migrations.add_sample_project(con)
+            migrations.add_sample_schemas(con)
             stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
             migrations.random_ids(con, self.pdf_path, self.dir / f"library.before-random-ids-{stamp}.db")
         finally:
@@ -48,3 +53,11 @@ class Library:
 
     def pdf_path(self, pdf_id: str) -> Path:
         return self.dir / "pdfs" / f"{pdf_id}.pdf"
+
+    def size(self, pdf_ids: list[str]) -> int:
+        """The bytes these documents' files take. One without a file (being added or deleted right now) takes none."""
+        total = 0
+        for pdf_id in pdf_ids:
+            with suppress(FileNotFoundError):
+                total += self.pdf_path(pdf_id).stat().st_size
+        return total

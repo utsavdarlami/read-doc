@@ -73,8 +73,8 @@ server = MCPServer(
     middleware=[pass_on_token],
     log_level="WARNING",
     instructions=(
-        "Read and search the user's document library (research papers, financial documents and other PDFs, segmented into blocks by "
-        "docling). Every block has a stable id 'doc:page:index'; cite the ids of the blocks you rely on, e.g. "
+        "Read and search the user's document library (research papers, financial documents and other PDFs, split into blocks). "
+        "Every block has a stable id 'doc:page:index'; cite the ids of the blocks you rely on, e.g. "
         "[k3x9p2qa7m:3:2], so the user can jump to them. Start with list_documents, use search to find passages by "
         "meaning or keyword (reranked, with a relevance score), similar for passages that say what given blocks "
         "say, outline and read to go through a document, get_blocks for exact text around a citation, notes for "
@@ -206,7 +206,7 @@ def list_documents(project_id: str | None = None) -> str:
 
 @server.tool(annotations=READ_ONLY)
 def outline(doc_id: str) -> str:
-    """The document's title and section headings in reading order, each with its block id and page. docling's
+    """The document's title and section headings in reading order, each with its block id and page. The
     headings are unfiltered: author names or stray lines sometimes appear among them."""
     pdf, blocks = doc_and_blocks(doc_id)
     heads = [f"p{b['page']} [{b['id']}] {b['text'].strip()}" for b in blocks if b["label"] in HEADINGS]
@@ -279,7 +279,7 @@ def caveats(res: dict) -> list[str]:
             "thing in other words were missed. Try again shortly, or search with the exact terms.)"
         )
     elif not res.get("reranked", True):
-        out.append("(Not reranked: the reranker didn't answer in time, so the order is rougher and has no scores.)")
+        out.append("(Ranking took too long, so the order is rougher and has no scores.)")
     if res.get("weak"):
         out.append(
             f"({res['weak']} weaker match(es) scored below {res['min_relevance']} and were left out; rephrase or "
@@ -493,7 +493,9 @@ if __name__ == "__main__":
         )
         # Bare names too: behind a proxy on port 443 the Host header carries no port.
         security = TransportSecuritySettings(allowed_hosts=[*names, *(f"{n}:*" for n in names)])
-        app = server.streamable_http_app(transport_security=security, host=args.host)
+        # Stateless: each request stands alone. Sessions are made before anyone shows a token, so strangers could fill
+        # the memory with them, and no tool needs one.
+        app = server.streamable_http_app(transport_security=security, host=args.host, stateless_http=True)
         log.info("Document Reader MCP: serving at %s", ", ".join(f"http://{n}:{args.port}/mcp" for n in names))
         # uvicorn's own log at info: "running on", then one line per request. A connected agent holds a stream
         # open, so shutdown waits at most 2s for it rather than forever.

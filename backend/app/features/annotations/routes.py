@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
+from app import limits
 from app.access import Me, get_annotation, get_pdf
 from app.core.http import Con
 from app.features.annotations.repo import AnnotationRepo
@@ -54,7 +55,9 @@ def create_annotation(pdf_id: str, body: NewAnnotation, con: Con, user: Me):
     if any(a.page > pdf["pages"] for a in body.anchors):
         raise HTTPException(422, "anchor page is past the end of the pdf")
     with con:
-        return AnnotationRepo(con).create(pdf_id, body.model_dump())
+        annotation = AnnotationRepo(con).create(pdf_id, body.model_dump())
+        limits.keep_text(con, user)
+    return annotation
 
 
 @router.patch("/annotations/{annotation_id}")
@@ -62,6 +65,7 @@ def update_annotation(annotation_id: str, body: AnnotationPatch, con: Con, user:
     with con:
         get_annotation(con, user, annotation_id)
         AnnotationRepo(con).update(annotation_id, body.model_dump(exclude_none=True))
+        limits.keep_text(con, user)
     return get_annotation(con, user, annotation_id)
 
 

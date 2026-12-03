@@ -96,7 +96,7 @@ export function Home(props: Props) {
       <main className="home">
         <div className="empty">
           <h1>Can't reach the server</h1>
-          <p>Document Reader keeps your projects on its backend. Start the backend, then try again.</p>
+          <p>Check your connection, or try again in a moment.</p>
           <button className="pill primary" onClick={onRetry}>
             Try again
           </button>

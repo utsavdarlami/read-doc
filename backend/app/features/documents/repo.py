@@ -28,6 +28,31 @@ class PdfRepo:
         )
         return self.get(pdf_id)
 
+    def copy(self, pdf_id: str, project_id: str, schema_id: str | None = None) -> str:
+        """A copy of a parsed document in another project, with its blocks and search chunks, so nothing has to be parsed
+        or embedded again. Not its notes, questions or extracted values. `schema_id`: the schema Extract shows
+        for it at first. Returns the copy's id; its file is the caller's to make."""
+        new = new_id()
+        ids = {"old": pdf_id, "new": new, "project": project_id, "schema": schema_id}
+        self.con.execute(
+            "INSERT INTO pdfs (id, project_id, name, pages, done, created, schema_id)"
+            " SELECT :new, :project, name, pages, done, CURRENT_TIMESTAMP, :schema FROM pdfs WHERE id = :old",
+            ids,
+        )
+        self.con.execute(  # a block's id starts with its document's: "pdf:page:index"
+            "INSERT INTO blocks (id, pdf_id, page, label, text, box, cells, lines)"
+            " SELECT :new || substr(id, instr(id, ':')), :new, page, label, text, box, cells, lines"
+            " FROM blocks WHERE pdf_id = :old ORDER BY page, rowid",
+            ids,
+        )
+        self.con.execute(
+            "INSERT INTO chunks (pdf_id, page, top, block_ids, text, hash, model, vec)"
+            """ SELECT :new, page, top, replace(block_ids, '"' || :old || ':', '"' || :new || ':'), text, hash, model, vec"""
+            " FROM chunks WHERE pdf_id = :old ORDER BY id",
+            ids,
+        )
+        return new
+
     def ids(self, project_id: str) -> list[str]:
         return [r[0] for r in self.con.execute("SELECT id FROM pdfs WHERE project_id = ?", (project_id,))]
 
@@ -45,6 +70,7 @@ class PdfRepo:
         )  # left empty
         self.con.execute("DELETE FROM annotations WHERE pdf_id = ?", (pdf_id,))
         self.con.execute("DELETE FROM blocks WHERE pdf_id = ?", (pdf_id,))
+        self.con.execute("DELETE FROM samples WHERE pdf_id = ?", (pdf_id,))  # guests keep the copies they have
         self.con.execute("DELETE FROM pdfs WHERE id = ?", (pdf_id,))
 
     def unfinished(self) -> list[int]:
@@ -68,6 +94,13 @@ class PdfRepo:
             (pdf_id, limit),
         )
         return [dict(r) for r in rows]
+
+    def owned_by(self, user_id: str) -> list[str]:
+        """Ids of all the user's documents."""
+        rows = self.con.execute(
+            "SELECT d.id FROM pdfs d JOIN projects p ON p.id = d.project_id WHERE p.user_id = ?", (user_id,)
+        )
+        return [r[0] for r in rows]
 
     def owners(self) -> list[tuple[str, str]]:
         """(user id, document id) for every document."""
@@ -117,13 +150,15 @@ class BlockRepo:
         )
         return {r["id"]: _block(r) for r in rows}
 
-    def with_lines(self, ids: list[str]) -> dict[str, dict]:
-        """Blocks by id, as `get_many` gives them plus their `lines` when they have some: kept out of the reader's
+    def with_lines(self, pdf_id: str, ids: list[str]) -> dict[str, dict]:
+        """The document's blocks by id, as `get_many` gives them plus their `lines` when they have some: kept out of the reader's
         blocks, which never draw them."""
         if not ids:
             return {}
         rows = self.con.execute(
-            f"SELECT id, page, label, text, box, cells, lines FROM blocks WHERE id IN ({','.join('?' * len(ids))})", ids
+            "SELECT id, page, label, text, box, cells, lines FROM blocks"
+            f" WHERE pdf_id = ? AND id IN ({','.join('?' * len(ids))})",
+            [pdf_id, *ids],
         )
         return {r["id"]: _block(r) for r in rows}
 

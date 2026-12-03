@@ -36,6 +36,7 @@ import { useSelection } from './features/reader/useSelection'
 import { AppDialogs, type Dialog, type DialogActions } from './shell/AppDialogs'
 import { DropOverlay } from './shell/DropOverlay'
 import { FloatingBar } from './shell/FloatingBar'
+import { PanelResizer } from './shell/PanelResizer'
 import { Titlebar } from './shell/Titlebar'
 import { useFileDrop } from './shell/useFileDrop'
 
@@ -46,7 +47,8 @@ const SIDEBAR_OPEN_ABOVE = 760 // px: on narrower screens the sidebar starts hid
 type Props = {
   /** Who is signed in. The app is remade for each user (Session keys it by id). */
   user: User
-  onSignedOut: () => void
+  /** `deleted`: their account is gone, too. */
+  onSignedOut: (deleted?: boolean) => void
 }
 
 export default function App({ user, onSignedOut }: Props) {
@@ -73,7 +75,7 @@ export default function App({ user, onSignedOut }: Props) {
   const pageNo = useCurrentPage(readerRef, reading.doc)
   const ask = useAsk(projectId)
   const { pages, refresh: refreshPages } = usePages()
-  const extract = useExtract(projectKnown ? projectId : undefined, open?.id, notices, refreshPages)
+  const extract = useExtract(projectKnown ? projectId : undefined, open, notices, refreshPages)
   // The extracted value shown on the page; `n` counts showings, so showing one again flares it again.
   const [shownValue, setShownValue] = useState<{ path: string; places: Place[]; blocks: Place[]; n: number }>()
   useResetOnChange(`${openKey}/${extract.schema?.id}`, () => setShownValue(undefined))
@@ -110,6 +112,7 @@ export default function App({ user, onSignedOut }: Props) {
   const extractShown = extractOpen && projectKnown && !!open
   const askShown = askOpen && projectKnown && !extractShown
   const notesShown = !!reading.doc && notesOpen && !askShown && !extractShown
+  const panelShown = notesShown || askShown || extractShown
   const showNotes = () => {
     setNotesOpen(true)
     setAskOpen(false)
@@ -276,8 +279,12 @@ export default function App({ user, onSignedOut }: Props) {
     } catch (e) {
       return fail("Couldn't sign out.", e)
     }
+    leave()
+  }
+
+  function leave(deleted = false) {
     history.replaceState(null, '', '/') // whoever signs in next starts at their own home, not at this address
-    onSignedOut()
+    onSignedOut(deleted)
   }
 
   const zoom = (dir: 1 | -1) =>
@@ -333,12 +340,7 @@ export default function App({ user, onSignedOut }: Props) {
   const pick = (kind: 'renameProject' | 'deleteProject') => (project: Project) => setDialog({ kind, project })
 
   return (
-    <div
-      className={
-        'app' + (notesShown || askShown || extractShown ? ' withNotes' : '') + (libraryOpen ? '' : ' noLibrary')
-      }
-      {...drop.handlers}
-    >
+    <div className={'app' + (panelShown ? ' withNotes' : '') + (libraryOpen ? '' : ' noLibrary')} {...drop.handlers}>
       {libraryOpen && (
         <Library
           isHome={isHome}
@@ -350,6 +352,7 @@ export default function App({ user, onSignedOut }: Props) {
           onRetryDocuments={docs.reload}
           uploads={uploads.uploads}
           pages={pages}
+          guestUntil={user.guest_until}
           openId={openId}
           onPickProject={id => go({ projectId: id })}
           onNewProject={() => setDialog({ kind: 'newProject' })}
@@ -386,7 +389,7 @@ export default function App({ user, onSignedOut }: Props) {
           account={{ user, onSettings: () => go({ settings: true }), onSignOut: signOut }}
         />
         {settings ? (
-          <Settings user={user} pages={pages} notices={notices} onSignOut={signOut} />
+          <Settings user={user} pages={pages} notices={notices} onSignOut={signOut} onDeleted={() => leave(true)} />
         ) : isHome ? (
           <Home
             projects={projects.projects}
@@ -430,6 +433,7 @@ export default function App({ user, onSignedOut }: Props) {
                 />
               )}
             </Reader>
+            {panelShown && <PanelResizer />}
             {askShown && projectId !== undefined && (
               <AskPanel
                 projectId={projectId}

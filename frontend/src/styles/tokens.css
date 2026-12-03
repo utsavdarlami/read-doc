@@ -25,7 +25,6 @@
   --page: #fff;
   --radius: 6px;
   --sidebar-w: 248px;
-  --notes-w: 320px;
   /* Annotation colours: a fill for highlights and a stronger ink for underlines, dots and stripes.
      Light pages multiply the fill in, like a real highlighter. */
   --mark-yellow: #f7e65c;
@@ -64,7 +63,7 @@
   --white: #fff;
   /* Focus halo; follows --primary, so it works in both themes. */
   --ring: color-mix(in srgb, var(--primary) 22%, transparent);
-  --sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   color-scheme: light;
   font-family: var(--sans);
   color: var(--fg);
