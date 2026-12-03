@@ -1,6 +1,7 @@
-"""Accounts: signing in and out, your own account and access tokens, and (for admins) the people who can sign in.
+"""Accounts: signing in and out, your own account and access tokens, and the people who can sign in (`/users`: only for
+admins, and only through the admin site; access.py, `admin_user`).
 
-There is no sign-up: an admin adds people. The first admin is made on the server (`python -m app.accounts add`).
+There is no sign-up: an admin adds people. The first admin is made on the server (cli.py).
 """
 
 import re
@@ -12,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from app import state
 from app.access import Admin, Me
-from app.core.http import COOKIE, LOCAL, Con, check_origin, client_ip, found
+from app.core.http import ADMIN_HEADER, COOKIE, LOCAL, Con, check_origin, client_ip, found
 from app.features.accounts.activity import UsageRepo, VisitRepo
 from app.features.accounts.repo import API, SESSION, SESSION_DAYS, TokenRepo, UserRepo
 from app.features.accounts.security import PASSWORD_MAX, PASSWORD_MIN, Throttle, check_password, hash_password
@@ -87,6 +88,8 @@ def login(body: Login, request: Request, response: Response, con: Con):
         raise HTTPException(401, "That name or password isn't right.")
     if user["suspended"]:  # said only to someone who knows the password
         raise HTTPException(403, "This account is suspended. Ask the person who runs this server.")
+    if ADMIN_HEADER in request.headers and not user["admin"]:
+        raise HTTPException(403, "This account can't manage the server.")
     for t, key in keys[:2]:  # not the address's: signing in to one account mustn't reset guessing at others
         t.clear(key)
     with con:

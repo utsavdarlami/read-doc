@@ -1,0 +1,41 @@
+// Managing the server: only the admin site uses these. Not part of './index', so the app itself carries none of it.
+import type { User } from './account'
+import { call, json } from './client'
+
+/** Sent with every request from the admin site. The app's own address strips it, and the backend then refuses. */
+const manage = <T>(path: string, init?: RequestInit) =>
+  call<T>(path, { ...init, headers: { ...init?.headers, 'X-Reader-Admin': '1' } })
+
+/** Where someone used the app from in the last 30 days. `ip` is 'local' from the server's own network or the tailnet. */
+export type Visit = { ip: string; first: string; last: string }
+/**
+ * A user as an admin sees them: the size of their library, when they were last here (`seen`), the `pages` they had
+ * processed in the last 30 days, and since when they are suspended, if they are.
+ */
+export type Person = User & {
+  projects: number
+  documents: number
+  bytes: number
+  pages: number
+  seen: string | null
+  suspended: string | null
+  visits: Visit[]
+}
+/** Signs in, if the account may manage the server. */
+export const signInAdmin = (login: string, password: string) =>
+  manage<User>('/auth/login', json('POST', { login, password }))
+
+/** Everyone who can sign in, oldest first. */
+export const listPeople = () => manage<Person[]>('/users')
+export const addPerson = (p: { name: string; email: string; password: string; admin: boolean }) =>
+  manage<Person>('/users', json('POST', p))
+/** Sets their password and signs them out everywhere. */
+export const setPassword = (id: string, password: string) =>
+  manage<void>(`/users/${id}/password`, json('PUT', { password }))
+/** Shuts them out, or lets them back in. Their library is kept. */
+export const setSuspended = (id: string, suspended: boolean) =>
+  manage<void>(`/users/${id}/suspended`, json('PUT', { suspended }))
+/** Ends their sessions and revokes their access tokens. */
+export const signOutPerson = (id: string) => manage<void>(`/users/${id}/sign-out`, { method: 'POST' })
+/** Removes them with their whole library. */
+export const removePerson = (id: string) => manage<void>(`/users/${id}`, { method: 'DELETE' })

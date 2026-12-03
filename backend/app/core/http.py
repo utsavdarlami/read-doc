@@ -14,6 +14,9 @@ from pydantic import BaseModel
 from app import state
 
 COOKIE = "dr_session"
+# The admin site (frontend/src/admin) sends this with every request. The app's own address, which is public, strips it
+# (frontend/Caddyfile), so from there nobody can manage the server, whatever they signed in with.
+ADMIN_HEADER = "x-reader-admin"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 CORS_ORIGINS = os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",")
 

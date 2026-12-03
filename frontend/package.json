@@ -8,8 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "format": "prettier --write src index.html",
-    "format:check": "prettier --check src index.html"
+    "format": "prettier --write src index.html admin.html",
+    "format:check": "prettier --check src index.html admin.html"
   },
   "dependencies": {
     "pdfjs-dist": "^6.5.438",

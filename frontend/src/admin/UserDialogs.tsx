@@ -1,0 +1,181 @@
+// The admin site's dialogs: one user's details, adding someone, and setting their password. The last two show the server's
+// own reason when it refuses ("Someone already has that email.").
+import { useState } from 'react'
+import { Modal } from '../components/Dialogs'
+import { Buttons, Field, Problem } from '../components/Form'
+import { serverSays, useAction } from '../hooks/useAction'
+import { PASSWORD_MIN } from '../lib/api'
+import * as admin from '../lib/api/admin'
+import type { Person } from '../lib/api/admin'
+import { agoPhrase, fileSize, longDate, plural } from '../lib/format'
+import { placeOf } from './visits'
+
+const NAME_PATTERN = '[A-Za-z0-9][A-Za-z0-9._\\-]{1,39}' // keep in step with the backend's features/accounts/routes.py
+
+/** One user: their account, how much they use the server, and where from. */
+const VISITS_SHOWN = 8 // the latest; someone on the move collects many
+
+export function PersonDialog({ person: p, onClose }: { person: Person; onClose: () => void }) {
+  const facts: [string, string][] = [
+    ['Email', p.email],
+    ['Joined', longDate(p.created)],
+    ['Last here', p.seen ? agoPhrase(p.seen) : 'Not yet'],
+    ['Processed', `${plural(p.pages, 'page')} in the last 30 days`],
+    ['Library', `${plural(p.projects, 'project')}, ${plural(p.documents, 'document')}, ${fileSize(p.bytes)}`],
+  ]
+  if (p.suspended) facts.push(['Suspended', `Since ${longDate(p.suspended)}`])
+  const more = p.visits.length - VISITS_SHOWN
+  return (
+    <Modal
+      title={p.name}
+      onClose={onClose}
+      busy={false}
+      onSubmit={onClose}
+      actions={
+        <button type="submit" className="pill primary" data-autofocus>
+          Done
+        </button>
+      }
+    >
+      <dl className="setPanel setFacts">
+        {facts.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd className="num">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <h3 className="visitsHead">Where from</h3>
+      {p.visits.length ? (
+        <ul className="setPanel visits">
+          {p.visits.slice(0, VISITS_SHOWN).map(v => (
+            <li key={v.ip}>
+              <span>{placeOf(v)}</span>
+              <span className="setRowMeta">{agoPhrase(v.last)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="visitsNote">Nothing in the last 30 days.</p>
+      )}
+      <p className="visitsNote">{more > 0 && `And ${more} more. `}IP addresses are deleted after 30 days.</p>
+    </Modal>
+  )
+}
+
+/** An admin adds someone: they sign in with the name or email and this password, and can change it later. */
+export function AddPersonDialog({ onAdded, onClose }: { onAdded: (p: Person) => void; onClose: () => void }) {
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [isAdmin, setAdmin] = useState(false)
+  const { busy, error, run } = useAction(onClose)
+  const ready = new RegExp(`^${NAME_PATTERN}$`).test(name) && email.includes('@') && password.length >= PASSWORD_MIN
+  return (
+    <Modal
+      title="Add a user"
+      description="They get their own empty library. Send them the password some private way; they can change it in Settings."
+      onClose={onClose}
+      busy={busy}
+      onSubmit={() => {
+        if (ready && !busy)
+          run(
+            async () => onAdded(await admin.addPerson({ name, email: email.trim(), password, admin: isAdmin })),
+            serverSays("Couldn't add them."),
+          )
+      }}
+      actions={<Buttons busy={busy} ready={ready} label="Add user" busyLabel="Adding…" onClose={onClose} />}
+    >
+      <div className="formStack">
+        <Field
+          label="Name"
+          value={name}
+          onChange={e => setName(e.target.value)}
+          pattern={NAME_PATTERN}
+          maxLength={40}
+          autoComplete="off"
+          autoCapitalize="none"
+          hint="What they sign in with: letters, digits, '.', '_' or '-'."
+          data-autofocus
+          required
+        />
+        <Field
+          label="Email"
+          type="email"
+          value={email}
+          onChange={e => setEmail(e.target.value)}
+          maxLength={254}
+          autoComplete="off"
+          hint="They can sign in with this too."
+          required
+        />
+        <Field
+          label="Password"
+          type="text"
+          value={password}
+          onChange={e => setPassword(e.target.value)}
+          minLength={PASSWORD_MIN}
+          autoComplete="off"
+          hint={`At least ${PASSWORD_MIN} characters.`}
+          required
+        />
+        <label className="checkField">
+          <input type="checkbox" checked={isAdmin} onChange={e => setAdmin(e.target.checked)} />
+          <span>
+            Admin
+            <span className="fieldHint">
+              Can do everything on this site. Leave it off unless they run this server with you.
+            </span>
+          </span>
+        </label>
+        <Problem error={error} />
+      </div>
+    </Modal>
+  )
+}
+
+/** An admin sets someone's password (they forgot theirs). They are signed out everywhere. */
+export function SetPasswordDialog({
+  person,
+  onDone,
+  onClose,
+}: {
+  person: Person
+  onDone: () => void
+  onClose: () => void
+}) {
+  const [password, setPassword] = useState('')
+  const { busy, error, run } = useAction(onClose)
+  const ready = password.length >= PASSWORD_MIN
+  return (
+    <Modal
+      title={`Set ${person.name}'s password`}
+      description="They're signed out everywhere and sign in again with this one. Their access tokens keep working."
+      onClose={onClose}
+      busy={busy}
+      onSubmit={() => {
+        if (ready && !busy)
+          run(async () => {
+            await admin.setPassword(person.id, password)
+            onDone()
+          }, serverSays("Couldn't set the password."))
+      }}
+      actions={<Buttons busy={busy} ready={ready} label="Set password" busyLabel="Setting…" onClose={onClose} />}
+    >
+      <div className="formStack">
+        <Field
+          label="New password"
+          type="text"
+          value={password}
+          onChange={e => setPassword(e.target.value)}
+          minLength={PASSWORD_MIN}
+          autoComplete="off"
+          hint={`At least ${PASSWORD_MIN} characters.`}
+          data-autofocus
+          required
+        />
+        <Problem error={error} />
+      </div>
+    </Modal>
+  )
+}

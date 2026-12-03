@@ -5,7 +5,7 @@
     python -m app.features.accounts.cli list
 
 With Docker: `docker compose exec backend python -m app.features.accounts.cli ...`. The first admin also takes every project that
-has no owner yet, i.e. a library from before accounts existed. Everyone else is best added in the app's Settings.
+has no owner yet, i.e. a library from before accounts existed. Everyone else is best added on the admin site.
 """
 
 import argparse

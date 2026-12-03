@@ -1,7 +1,7 @@
 import { finished, type Block, type Pdf } from '../lib/api'
 import { status } from '../lib/format'
 import type { Notice } from '../hooks/useNotice'
-import { CloseIcon } from '../components/icons'
+import { NoticeToast } from '../components/NoticeToast'
 import { RefCard } from '../features/reader/RefCard'
 
 type Props = {
@@ -23,25 +23,7 @@ type Props = {
 export function FloatingBar({ notice, onDismiss, open, onRetrySegment, block, onCloseBlock, zoom, page }: Props) {
   return (
     <div className="floating">
-      {notice && (
-        <div className={'toast notice ' + notice.kind} role={notice.kind === 'error' ? 'alert' : 'status'}>
-          <span>{notice.text}</span>
-          {notice.action && (
-            <button
-              className="toastAction"
-              onClick={() => {
-                notice.action!.run()
-                onDismiss()
-              }}
-            >
-              {notice.action.label}
-            </button>
-          )}
-          <button className="toastClose" onClick={onDismiss} aria-label="Dismiss">
-            <CloseIcon />
-          </button>
-        </div>
-      )}
+      {notice && <NoticeToast notice={notice} onDismiss={onDismiss} />}
       {open && !finished(open) && <div className="toast">{status(open)} pages</div>}
       {open?.error && (
         <div className="toast notice error" role="alert" title={open.error}>

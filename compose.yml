@@ -86,6 +86,7 @@ services:
     restart: unless-stopped
     depends_on: [backend, mcp]
     ports:
+      - "127.0.0.1:8081:81"   # the admin site: only for whoever runs the server, never for the public
       - "127.0.0.1:8080:80"   # loopback only; the tailnet reaches it via `tailscale serve` (README). Never 0.0.0.0:
                               # Docker skips firewalld, and this machine has a public IPv6 address.
 

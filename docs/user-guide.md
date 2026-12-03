@@ -5,15 +5,15 @@ How to do things in the app. For what it is and how it works, see the [README](.
 ## Signing in
 
 Everyone has an account and their own library: their projects, documents, notes, chats and extractions, which nobody
-else can see or reach, even with a link. There's no sign-up page: an admin adds people in **Settings → People**.
+else can see or reach, even with a link. There's no sign-up page: whoever runs the server adds people.
 
 **Settings** (the round button with your initial, top right) has your account, **Change password**, **Sign out**, and
 your **access tokens** for Claude. A sign-in lasts 30 days from when you last used it.
 
-Admins also see **People**, where they add someone, set a forgotten password, sign someone out everywhere, suspend them
-(they can't use the app, but their library is kept) or remove them along with their whole library. Admins see when each
-person was last here, how many pages they had processed, how much space they use, and the IP addresses they used in the
-last 30 days. The app never shows admins anyone else's documents, notes or questions.
+Whoever runs the server manages its users on a separate admin site: they add someone, set a forgotten password, sign
+someone out everywhere, suspend them (they can't use the app, but their library is kept) or remove them along with their
+whole library. There they see when each person was last here, how many pages they had processed, how much space they use,
+and the IP addresses they used in the last 30 days, but nobody's documents, notes or questions.
 
 ## Adding documents
 

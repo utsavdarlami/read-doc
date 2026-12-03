@@ -1,4 +1,4 @@
-# Serves the built app and forwards /api/* to the backend container. HTTPS and hostnames are the job of the
+# Serves the built app (:80) and the admin site (:81), and forwards /api/* to the backend container. HTTPS and hostnames are the job of the
 # server-wide proxy in front of this, so this listens on plain :80.
 
 # Requests come through that proxy, from a private address (the Docker bridge). Trusting it passes its
@@ -9,7 +9,15 @@
 	}
 }
 
+# The app: the only one that may be public.
 :80 {
+	# Managing the server takes this header, which the admin site sends. Dropped here, so nobody can do it from this address.
+	request_header -X-Reader-Admin
+
+	handle /admin.html {
+		respond 404
+	}
+
 	handle_path /api/* {
 		reverse_proxy backend:8000
 	}
@@ -29,6 +37,21 @@
 		encode gzip zstd
 		# Client-side routes (/projects/1/documents/7) all load index.html.
 		try_files {path} /index.html
+		file_server
+	}
+}
+
+# The admin site, for whoever runs the server: never public. compose.yml publishes it on loopback only.
+:81 {
+	handle_path /api/* {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		root * /srv
+		encode gzip zstd
+		try_files {path} /admin.html
+		rewrite / /admin.html
 		file_server
 	}
 }

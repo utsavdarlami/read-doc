@@ -63,14 +63,14 @@ for w in gpu query rerank; do
 done
 ```
 
-Make the first account with `docker compose exec backend python -m app.features.accounts.cli add <name> <email> --admin` (it asks for a password), then open **http://localhost:8080** and sign in. To reach it from other devices, put an HTTPS reverse proxy in front of port 8080 (the app, `/api` and `/mcp` all go through it) and set `MCP_HOST` in `.env` to its host name. Every port is published on 127.0.0.1 only: Docker skips the host firewall, so `0.0.0.0` would reach the LAN, and over IPv6 possibly the internet. Everything starts with the machine and restarts if it crashes; the workers need `loginctl enable-linger` to start at boot without logging in.
+Make the first account with `docker compose exec backend python -m app.features.accounts.cli add <name> <email> --admin` (it asks for a password), then open **http://localhost:8080** and sign in. The admin site, where you add and manage users, is **http://localhost:8081**. To reach the app from other devices, put an HTTPS reverse proxy in front of port 8080 (the app, `/api` and `/mcp` all go through it) and set `MCP_HOST` in `.env` to its host name. Every port is published on 127.0.0.1 only: Docker skips the host firewall, so `0.0.0.0` would reach the LAN, and over IPv6 possibly the internet. Everything starts with the machine and restarts if it crashes; the workers need `loginctl enable-linger` to start at boot without logging in.
 
 - **Five containers.** `redis` holds the job queues and the results stream; `backend` runs the API (a small image: no models); `web` serves the built app and forwards `/api/*` to the backend and `/mcp` to `mcp`, so the app needs only one port; `mcp` is the MCP server over HTTP (see the README's "Connect Claude"); `rq-dashboard` shows the queues (below).
 - **Three workers on the host.** `worker/` has its own environment with docling, the embedder, the reranker and CUDA PyTorch. The workers read PDFs from `backend/data/pdfs/` and send results through Redis; only the backend writes the database. The unit files assume the repo is at `~/Desktop/homeServer/apps/paper-reader`; edit their paths if not. Logs: `journalctl --user -u document-reader-gpu -f` (or `-query`, `-rerank`). On a 6 GB GPU the GPU worker (up to ~3 GB after embedding) and the rerank worker (~1 GB) share it.
 - **The workers are sandboxed** (the unit files say how), because they open files other people made: they see their own code, the models and, for the GPU worker, the PDFs, all read-only, and have no network. They reach Redis through a socket in `run/`. After editing a unit file, run `python3 worker/sandbox_check.py`: it tries to get out of each one. After changing a model or running `uv sync`, run `uv run python -m worker.download` again.
 - **Your data stays where it was.** The library is `backend/data/`, shared with a local run, and the workers keep their models in `~/.cache/huggingface`. Don't run both at once: stop one before starting the other.
 - **Local ports.** The backend is also published on `localhost:8000` (for the stdio MCP server and `curl`), Redis on `localhost:6379`; neither is on the network.
-- **Pipeline status:** `curl -s localhost:8000/status | python3 -m json.tool`, or `/api/status` through the app's address (admins only): the results stream (`undelivered`: not yet read; `pending`: read but not saved, and how old), queue depths, workers, the last results the API dropped and why, and documents in progress or failed. Backend logs: `docker compose logs -f backend` (`LOG_LEVEL=DEBUG` for more).
+- **Pipeline status:** `curl -s -H 'X-Reader-Admin: 1' -H 'Authorization: Bearer drt_...' localhost:8000/status | python3 -m json.tool`, with an admin's access token: the results stream (`undelivered`: not yet read; `pending`: read but not saved, and how old), queue depths, workers, the last results the API dropped and why, and documents in progress or failed. Backend logs: `docker compose logs -f backend` (`LOG_LEVEL=DEBUG` for more).
 - **Job dashboard:** http://localhost:9181 (rq-dashboard) shows the `gpu`, `query` and `rerank` queues, the workers, and failed jobs with their tracebacks. Keep it local: it has no sign-in, and it can delete and requeue jobs.
 
 After changing the code, run `docker compose up -d --build` again, or `systemctl --user restart document-reader-gpu document-reader-query document-reader-rerank` for the workers. Logs: `docker compose logs -f`.
@@ -98,10 +98,11 @@ A crash answers "Something went wrong on the server (ref …)"; the reference fi
 - **Signing in** sets a cookie (HttpOnly, SameSite=Lax, Secure over HTTPS) that lasts 30 days from its last use. Within 15 minutes, ten wrong passwords for one name from one address lock that name for that address only; 30 from one address lock the address, and 100 for one name lock the name. Changes sent from another site's page are refused.
 - **Access tokens** (`drt_...`, sent as `Authorization: Bearer`) are for agents and scripts; they act as their user until revoked.
 - Passwords are hashed with scrypt; of sessions and tokens only a SHA-256 is stored.
-- **Suspending** someone (Settings → People) refuses their sessions and access tokens from the next request on and takes their waiting jobs out of the queue; nothing is deleted. **Sign out everywhere** ends their sessions and revokes their tokens.
+- **The admin site** (`frontend/src/admin`, port 8081; in development http://localhost:5173/admin.html) is for whoever runs the server; keep it off the public internet. Its requests carry `X-Reader-Admin`, which the app's own address strips (`frontend/Caddyfile`), so `/users` and `/status` are 404 there even for an admin. Whatever is public must therefore point at port 8080, never at 8081 or at the backend.
+- **Suspending** someone refuses their sessions and access tokens from the next request on and takes their waiting jobs out of the queue; nothing is deleted. **Sign out everywhere** ends their sessions and revokes their tokens.
 - **What is recorded about people** (`accounts/activity.py`): when they were last here, the addresses they used in the last 30 days (older ones are deleted; IPv6 is cut to its /64), and the pages they had processed (table `usage`). Not what they read or ask. The access log has no visitor addresses.
 - **A visitor's address** is the last one in `X-Forwarded-For` outside our own network (`core/http.py`, `client_ip`), so one they make up is ignored. From this PC, its network or the tailnet it is `local`: `tailscale serve --tcp` passes no address on.
-- `/status` (the pipeline) is for admins only, as it names everyone's documents.
+- `/status` (the pipeline) is for admins too, as it names everyone's documents.
 
 ## Opening the dev server from another device
 
@@ -148,8 +149,9 @@ frontend/src/
   lib/api/               the backend client, one module per area (projects, documents, annotations, chats)
   lib/                   format.ts (times, names), files.ts (what can be uploaded), storage.ts (localStorage),
                          annotate.ts (selections, anchors), route.ts (URLs)
+  admin/                 the admin site, a page of its own (admin.html): Admin (sign-in, frame), Users, UserDialogs
   features/account/      Session (who is signed in; the sign-in screen until someone is), SignIn, Settings and its
-                         dialogs (password, access tokens, people)
+                         dialogs (password, access tokens)
   features/home/         the project list
   features/library/      the sidebar, its documents (useDocuments) and uploads (useUploads)
   features/reader/       Reader and PdfPage, the open document (useDocument), selection (useSelection),

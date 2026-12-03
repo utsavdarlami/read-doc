@@ -16,11 +16,14 @@ from test_app import blank_pdf, block, owner_id, seed
 
 from app import main as api
 from app import pipeline, state
+from app.core.http import ADMIN_HEADER
 from app.features.documents.repo import BlockRepo, PdfRepo
 from app.features.projects.repo import ProjectRepo
 from app.features.search import retrieval
 from app.pipeline import jobqueue, results, scheduler
 from app.pipeline.jobqueue import GROUP, STREAM
+
+ADMIN = {ADMIN_HEADER: "1"}  # what the admin site sends
 
 
 def new_pdf(library, pages: int) -> int:
@@ -116,12 +119,12 @@ def test_an_entry_that_wont_save_is_dropped_after_a_few_tries(library, redis):
             STREAM, {"v": "1", "type": "blocks", "pdf_id": pdf_id, "start": 1, "end": 2, "blocks": "not json"}
         )
         state.pipe.results.consume()
-        stream = c.get("/status").json()["stream"]  # failed once: still pending, to be retried
+        stream = c.get("/status", headers=ADMIN).json()["stream"]  # failed once: still pending, to be retried
         assert stream["pending"] == 1 and stream["undelivered"] == 0 and stream["oldest_pending_s"] >= 0
         for _ in range(results.MAX_DELIVERIES - 1):
             state.pipe.results.consume()
         assert pending(redis) == 0
-        status = c.get("/status").json()
+        status = c.get("/status", headers=ADMIN).json()
     assert pdf_state(library, pdf_id)[0]["error"] == "couldn't save pages 1–2"
     assert status["stream"]["pending"] == 0
     assert status["dropped"]["count"] == 1
@@ -150,14 +153,14 @@ def test_status_follows_an_upload_through_the_pipeline(library, worker):
     with TestClient(api.app) as c:
         project = c.post("/projects", json={"name": "P"}).json()["id"]
         pdf = c.post(f"/projects/{project}/pdfs", files={"file": ("x.pdf", blank_pdf(12))}).json()["id"]
-        status = c.get("/status").json()
+        status = c.get("/status", headers=ADMIN).json()
         assert status["redis"] == {"ok": True}
         assert status["queues"]["gpu"]["queued"] == 1 and status["queues"]["query"]["queued"] == 0
         assert status["documents"]["processing"] == [{"id": pdf, "name": "x.pdf", "done": 0, "pages": 12}]
         worker.run_jobs()  # the first chunk is in the stream, not yet saved
-        assert c.get("/status").json()["stream"]["undelivered"] == 1
+        assert c.get("/status", headers=ADMIN).json()["stream"]["undelivered"] == 1
         worker.drain()
-        status = c.get("/status").json()
+        status = c.get("/status", headers=ADMIN).json()
     assert status["stream"]["group"] and status["stream"]["undelivered"] == 0 and status["stream"]["pending"] == 0
     assert status["queues"]["gpu"]["queued"] == 0 and status["documents"] == {"processing": [], "failed": []}
     assert status["dropped"] == {"count": 0, "recent": []}
@@ -171,7 +174,7 @@ def test_status_answers_while_redis_is_down(library, monkeypatch):
             raise redis_lib.ConnectionError("Connection refused")
 
         monkeypatch.setattr(state.pipe.r, "xlen", refused)
-        status = c.get("/status").json()
+        status = c.get("/status", headers=ADMIN).json()
     assert status["redis"] == {"ok": False, "error": "ConnectionError: Connection refused"}
     assert "stream" not in status and status["documents"]["processing"][0]["id"] == pdf_id
 
@@ -228,7 +231,7 @@ def test_vectors_from_another_model_are_not_saved(library, redis):
         assert pending(redis) == 0
         with closing(library.connect()) as con:
             assert con.execute("SELECT count(*) FROM chunks").fetchone()[0] == 0
-        assert "another model" in c.get("/status").json()["dropped"]["recent"][0]["reason"]
+        assert "another model" in c.get("/status", headers=ADMIN).json()["dropped"]["recent"][0]["reason"]
 
 
 def test_search_uses_the_query_worker_and_falls_back_to_keywords(library, redis, monkeypatch, worker):

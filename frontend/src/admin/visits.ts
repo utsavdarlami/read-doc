@@ -1,0 +1,11 @@
+import type { Person, Visit } from '../lib/api/admin'
+import { serverTime } from '../lib/format'
+
+const WEEK = 7 * 86400 * 1000 // in ms
+
+/** Where a visit came from, in words when it has no address. */
+export const placeOf = (v: Visit) => (v.ip === 'local' ? 'Private network' : v.ip)
+
+/** How many of them used the app in the last seven days. */
+export const hereThisWeek = (users: Person[]) =>
+  users.filter(p => p.seen && Date.now() - serverTime(p.seen).getTime() < WEEK).length

@@ -7,7 +7,7 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
 
-from app.core.http import COOKIE, SAFE_METHODS, Con, check_origin, client_ip, found
+from app.core.http import ADMIN_HEADER, COOKIE, SAFE_METHODS, Con, check_origin, client_ip, found
 from app.features.accounts.activity import VisitRepo
 from app.features.accounts.repo import API, SESSION, TokenRepo
 from app.features.annotations.repo import AnnotationRepo
@@ -43,7 +43,10 @@ def _signed_in(request: Request, con: sqlite3.Connection) -> dict:
     return user
 
 
-def admin_user(user: Annotated[dict, Depends(current_user)]) -> dict:
+def admin_user(request: Request, user: Annotated[dict, Depends(current_user)]) -> dict:
+    """The person who runs the server, through the admin site. From the app's own address these routes don't exist."""
+    if ADMIN_HEADER not in request.headers:
+        raise HTTPException(404, "Not Found")
     if not user["admin"]:
         raise HTTPException(403, "only an admin can do this")
     return user

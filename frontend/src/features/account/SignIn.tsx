@@ -9,10 +9,12 @@ type Props = {
   state: 'checking' | 'offline' | 'out' | 'ended'
   onRetry: () => void
   onSignedIn: (user: User) => void
+  /** The admin site signs in its own way, and says so. */
+  admin?: { signIn: typeof signIn }
 }
 
-/** The sign-in screen. There is no sign-up: an admin adds people in Settings. */
-export function SignIn({ state, onRetry, onSignedIn }: Props) {
+/** The sign-in screen. There is no sign-up: whoever runs the server adds people (src/admin). */
+export function SignIn({ state, onRetry, onSignedIn, admin }: Props) {
   useTheme() // the chosen theme, before the app (which owns the toggle) is up
   const [login, setLogin] = useState('')
   const [password, setPassword] = useState('')
@@ -28,7 +30,7 @@ export function SignIn({ state, onRetry, onSignedIn }: Props) {
       <div className="signInCard">
         <div className="signInBrand">
           <BrandMark />
-          Document Reader
+          Document Reader{admin && ' admin'}
         </div>
         {state === 'offline' ? (
           <>
@@ -44,14 +46,18 @@ export function SignIn({ state, onRetry, onSignedIn }: Props) {
               e.preventDefault()
               if (!login.trim() || !password || busy) return
               run(
-                async () => onSignedIn(await signIn(login.trim(), password)),
+                async () => onSignedIn(await (admin?.signIn ?? signIn)(login.trim(), password)),
                 serverSays("Couldn't sign in. Try again."),
               )
             }}
           >
             <h1>Sign in</h1>
             <p className="signInLead">
-              {state === 'ended' ? 'Your session ended. Sign in again to carry on where you were.' : 'To your library.'}
+              {state === 'ended'
+                ? 'Your session ended. Sign in again to carry on where you were.'
+                : admin
+                  ? 'To manage the people who use this server.'
+                  : 'To your library.'}
             </p>
             <div className="field">
               <label htmlFor={loginId}>Name or email</label>
@@ -89,7 +95,7 @@ export function SignIn({ state, onRetry, onSignedIn }: Props) {
             <button type="submit" className="pill primary signInSubmit" disabled={busy || !login.trim() || !password}>
               {busy ? 'Signing in…' : 'Sign in'}
             </button>
-            <p className="signInHint">No account yet? Ask whoever runs this server to add you.</p>
+            {!admin && <p className="signInHint">No account yet? Ask whoever runs this server to add you.</p>}
           </form>
         )}
       </div>

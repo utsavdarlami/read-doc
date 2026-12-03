@@ -10,7 +10,7 @@ from test_app import blank_pdf
 
 from app import main as api
 from app import state
-from app.core.http import client_ip
+from app.core.http import ADMIN_HEADER, client_ip
 from app.features.accounts import routes as auth
 from app.features.accounts.security import Throttle
 
@@ -116,3 +116,25 @@ def test_guessing_locks_out_the_guesser_not_the_person(people, monkeypatch):  # 
     assert [guess("ben", "8.8.4.4") for _ in range(4)] == [401, 401, 401, 429]
     assert guess("ben", "9.9.9.9", "ben-password") == 200  # Ben, somewhere else
     assert [guess(n, "8.8.4.4") for n in ("ana", "cy", "dee")] == [401, 401, 429]  # five from one address
+
+
+def test_the_server_is_managed_only_through_the_admin_site(people):  # noqa: F811
+    ana = signed_in("ana", "ana-password")
+    b = person(ana, "ben")["id"]
+    del ana.headers[ADMIN_HEADER]  # the app's public address: frontend/Caddyfile strips it
+    assert ana.get("/projects").status_code == 200
+    for method, path in (
+        ("GET", "/users"),
+        ("POST", "/users"),
+        ("PUT", f"/users/{b}/password"),
+        ("PUT", f"/users/{b}/suspended"),
+        ("POST", f"/users/{b}/sign-out"),
+        ("DELETE", f"/users/{b}"),
+        ("GET", "/status"),
+    ):
+        assert ana.request(method, path).status_code == 404, path
+
+    site = TestClient(api.app, headers=ORIGIN | {ADMIN_HEADER: "1"})
+    assert site.post("/auth/login", json={"login": "ben", "password": "ben-password"}).status_code == 403
+    assert "dr_session" not in site.cookies
+    assert site.post("/auth/login", json={"login": "ana", "password": "ana-password"}).status_code == 200

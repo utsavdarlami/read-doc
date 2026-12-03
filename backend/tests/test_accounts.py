@@ -9,6 +9,7 @@ from test_app import blank_pdf
 
 from app import main as api
 from app.access import current_user
+from app.core.http import ADMIN_HEADER
 from app.features.accounts import routes as auth
 from app.features.accounts.repo import UserRepo
 from app.features.accounts.security import Throttle, hash_password
@@ -32,6 +33,7 @@ def signed_in(login: str, password: str) -> TestClient:
     c = TestClient(api.app, headers=ORIGIN)
     res = c.post("/auth/login", json={"login": login, "password": password})
     assert res.status_code == 200, res.text
+    c.headers[ADMIN_HEADER] = "1"  # as through the admin site; test_people.py has what happens without it
     return c
 
 
