@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { listSchemaExamples } from '../../lib/api'
 import type { Extraction, ExtractSchema, FieldValue, NewValue, Pdf, Prop, SchemaExample } from '../../lib/api'
+import { writeClipboard } from '../../lib/clipboard'
 import { agoPhrase, plural } from '../../lib/format'
 import { useList } from '../../hooks/useList'
 import { CloseIcon, CopyIcon, FieldsIcon, PencilIcon, RetryIcon } from '../../components/icons'
@@ -24,6 +25,7 @@ type Props = {
   /** The value shown in the document, if any. */
   shown?: string
   onCopied: () => void
+  onCopyFailed: (e: unknown) => void
   onClose: () => void
 }
 
@@ -37,7 +39,18 @@ type Edit = (path: string, value: NewValue | null) => Promise<void>
  * in the document; values the model was less sure of say Check. Any value can be corrected: typed, or picked in the
  * page (the selection bar's "Use as"). See docs/extract-ui.md.
  */
-export function ExtractPanel({ x, doc, pagesLeft, segmenting, oldTables, onOpen, shown, onCopied, onClose }: Props) {
+export function ExtractPanel({
+  x,
+  doc,
+  pagesLeft,
+  segmenting,
+  oldTables,
+  onOpen,
+  shown,
+  onCopied,
+  onCopyFailed,
+  onClose,
+}: Props) {
   const [dialog, setDialog] = useState<
     { kind: 'edit'; schema?: ExtractSchema; example?: SchemaExample } | { kind: 'delete'; schema: ExtractSchema }
   >()
@@ -128,11 +141,12 @@ export function ExtractPanel({ x, doc, pagesLeft, segmenting, oldTables, onOpen,
           {extraction?.result && (
             <button
               className="pill"
-              onClick={() => {
-                navigator.clipboard
-                  .writeText(JSON.stringify(plainValues(extraction, schema.json), null, 2))
-                  .then(onCopied, () => {})
-              }}
+              onClick={() =>
+                writeClipboard(JSON.stringify(plainValues(extraction, schema.json), null, 2)).then(
+                  onCopied,
+                  onCopyFailed,
+                )
+              }
             >
               <CopyIcon />
               Copy JSON

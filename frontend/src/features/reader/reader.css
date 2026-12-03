@@ -297,7 +297,9 @@
 .selectionBar {
   position: absolute;
   z-index: 4;
+  width: max-content;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   padding: 4px;

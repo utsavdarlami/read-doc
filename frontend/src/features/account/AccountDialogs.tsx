@@ -7,6 +7,7 @@ import { CheckIcon, CopyIcon } from '../../components/icons'
 import { serverSays, useAction } from '../../hooks/useAction'
 import * as api from '../../lib/api'
 import { PASSWORD_MIN, type Token } from '../../lib/api'
+import { writeClipboard } from '../../lib/clipboard'
 import { connectCommands } from './connect'
 
 /** Deleting your account: the password again, as there is no way back. */
@@ -116,7 +117,11 @@ export function ChangePasswordDialog({ onDone, onClose }: { onDone: () => void; 
 
 /** A text to copy, shown whole, with a Copy button. Selecting it is the fallback where the clipboard is blocked. */
 export function CopyField({ label, text, wrap }: { label: string; text: string; wrap?: boolean }) {
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState<boolean>() // false: the browser refused
+  const flash = (ok: boolean) => {
+    setCopied(ok)
+    setTimeout(() => setCopied(undefined), 1500)
+  }
   return (
     <div className="copyField">
       <code className={wrap ? 'wrap' : undefined} aria-label={label} tabIndex={0}>
@@ -126,18 +131,15 @@ export function CopyField({ label, text, wrap }: { label: string; text: string; 
         type="button"
         className="pill sm"
         onClick={() =>
-          navigator.clipboard?.writeText(text).then(
-            () => {
-              setCopied(true)
-              setTimeout(() => setCopied(false), 1500)
-            },
-            () => {},
+          writeClipboard(text).then(
+            () => flash(true),
+            () => flash(false),
           )
         }
         aria-label={`Copy ${label}`}
       >
         {copied ? <CheckIcon /> : <CopyIcon />}
-        {copied ? 'Copied' : 'Copy'}
+        {copied ? 'Copied' : copied === false ? "Couldn't copy" : 'Copy'}
       </button>
     </div>
   )

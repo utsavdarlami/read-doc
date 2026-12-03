@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MoreIcon } from './icons'
 
 export type MenuItem = { label: string; danger?: boolean; onSelect: () => void }
@@ -17,7 +17,9 @@ const ITEM_HEIGHT = 36 // roughly; used to decide whether to open upwards
 
 /**
  * A "more actions" button with a dropdown menu. Fixed-positioned from the trigger's rect so it isn't clipped by
- * scrolling lists. Arrow keys move between items; Esc, Tab, scrolling or a click outside closes it.
+ * scrolling lists, and a popover so that holds inside an element with a transform too (a project card on hover), which
+ * position: fixed would otherwise be measured from. Arrow keys move between items; Esc, Tab, scrolling or a click
+ * outside closes it.
  */
 export function Menu({
   label,
@@ -34,9 +36,11 @@ export function Menu({
   function toggle() {
     if (open) return setPos(undefined)
     const r = trigger.current!.getBoundingClientRect()
-    const up = r.bottom + items.length * ITEM_HEIGHT + 20 > window.innerHeight
+    const [above, below] = [r.top - 12, window.innerHeight - r.bottom - 12]
+    const up = items.length * ITEM_HEIGHT + 8 > below && above > below
     setPos({
       right: window.innerWidth - r.right,
+      maxHeight: up ? above : below, // it scrolls in a window too short for it
       ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }),
     })
   }
@@ -46,13 +50,19 @@ export function Menu({
     if (refocus) trigger.current?.focus()
   }
 
+  useLayoutEffect(() => {
+    if (open) menu.current?.showPopover()
+  }, [open])
+
   useEffect(() => {
     if (!open) return
     menu.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus()
     const outside = (e: PointerEvent) => {
       if (!menu.current?.contains(e.target as Node) && !trigger.current?.contains(e.target as Node)) setPos(undefined)
     }
-    const dismiss = () => setPos(undefined)
+    const dismiss = (e: Event) => {
+      if (e.target !== menu.current) setPos(undefined)
+    }
     document.addEventListener('pointerdown', outside)
     window.addEventListener('resize', dismiss)
     document.addEventListener('scroll', dismiss, true) // any scroll would leave the menu floating in the wrong place
@@ -99,7 +109,15 @@ export function Menu({
         {icon}
       </button>
       {open && (
-        <div ref={menu} className="menu" role="menu" aria-label={label} style={pos} onKeyDown={onKeyDown}>
+        <div
+          ref={menu}
+          popover="manual"
+          className="menu"
+          role="menu"
+          aria-label={label}
+          style={pos}
+          onKeyDown={onKeyDown}
+        >
           {items.map(item => (
             <button
               key={item.label}

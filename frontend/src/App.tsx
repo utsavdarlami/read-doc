@@ -9,6 +9,7 @@ import { documentName, pagesLeft } from './lib/format'
 import { useStoredState } from './lib/storage'
 import { useKeyboard } from './hooks/useKeyboard'
 import { useLatest } from './hooks/useLatest'
+import { useMedia } from './hooks/useMedia'
 import { useNotice } from './hooks/useNotice'
 import { useProjects } from './hooks/useProjects'
 import { useResetOnChange } from './hooks/useResetOnChange'
@@ -42,7 +43,7 @@ import { useFileDrop } from './shell/useFileDrop'
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 const PANEL_COVERS_PAPER = '(max-width: 1100px)' // keep in step with shell/responsive.css
-const SIDEBAR_OPEN_ABOVE = 760 // px: on narrower screens the sidebar starts hidden, until you choose
+const SIDEBAR_COVERS_PAGE = '(max-width: 800px)' // keep in step with shell/responsive.css
 
 type Props = {
   /** Who is signed in. The app is remade for each user (Session keys it by id). */
@@ -94,9 +95,11 @@ export default function App({ user, onSignedOut }: Props) {
   // View preferences, remembered per browser.
   const [scale, setScale] = useState(1.25)
   const [showBlocks, setShowBlocks] = useState(true)
-  const [libraryOpen, setLibraryOpen] = useStoredState('libraryOpen', raw =>
-    raw ? raw === 'true' : innerWidth > SIDEBAR_OPEN_ABOVE,
-  )
+  const [libraryOpen, setLibraryOpen] = useStoredState('libraryOpen', raw => raw !== 'false')
+  // On a narrow screen the sidebar lies over the page: it starts closed, and goes once you've picked something.
+  const narrow = useMedia(SIDEBAR_COVERS_PAGE)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const libraryShown = narrow ? drawerOpen : libraryOpen
   const [notesOpen, setNotesOpen] = useStoredState('notesOpen', raw => raw !== 'false')
   const [notesMode, setNotesMode] = useStoredState<Mode>('notesMode', raw =>
     raw === 'list' || raw === 'outline' ? raw : 'margin',
@@ -143,6 +146,8 @@ export default function App({ user, onSignedOut }: Props) {
     if (e.key === '[' || e.key === ']') {
       e.preventDefault()
       marks.step(e.key === ']' ? 1 : -1)
+    } else if (e.key === 'Escape' && narrow && drawerOpen) {
+      setDrawerOpen(false)
     } else if (e.key === 'Escape') {
       selection.clear()
       setShownValue(undefined)
@@ -304,7 +309,7 @@ export default function App({ user, onSignedOut }: Props) {
       await api.deleteProject(project.id)
       projects.setProjects(ps => ps.filter(p => p.id !== project.id))
       uploads.forgetProject(project.id)
-      go({}, true)
+      if (project.id === projectId) go({}, true)
       info(`Deleted ${project.name}.`)
     },
     async renamePdf(pdf, name) {
@@ -340,11 +345,20 @@ export default function App({ user, onSignedOut }: Props) {
   const pick = (kind: 'renameProject' | 'deleteProject') => (project: Project) => setDialog({ kind, project })
 
   return (
-    <div className={'app' + (panelShown ? ' withNotes' : '') + (libraryOpen ? '' : ' noLibrary')} {...drop.handlers}>
-      {libraryOpen && (
+    <div
+      className={'app' + (panelShown ? ' withNotes' : '') + (libraryShown && !narrow ? '' : ' noLibrary')}
+      {...drop.handlers}
+    >
+      {narrow && drawerOpen && (
+        <button className="sidebarScrim" onClick={() => setDrawerOpen(false)} aria-label="Hide sidebar" />
+      )}
+      {libraryShown && (
         <Library
           isHome={isHome}
-          onHome={() => go({})}
+          onHome={() => {
+            go({})
+            setDrawerOpen(false)
+          }}
           projects={projects.projects}
           projectId={projectKnown ? projectId : undefined}
           pdfs={docs.pdfs}
@@ -356,7 +370,10 @@ export default function App({ user, onSignedOut }: Props) {
           openId={openId}
           onPickProject={id => go({ projectId: id })}
           onNewProject={() => setDialog({ kind: 'newProject' })}
-          onOpen={id => go({ projectId, documentId: id })}
+          onOpen={id => {
+            go({ projectId, documentId: id })
+            setDrawerOpen(false)
+          }}
           onUpload={() => fileInput.current?.click()}
           onRetryUpload={uploads.retry}
           onRemoveUpload={uploads.remove}
@@ -370,7 +387,7 @@ export default function App({ user, onSignedOut }: Props) {
       )}
       <div className="main">
         <Titlebar
-          library={{ on: libraryOpen, toggle: () => setLibraryOpen(v => !v) }}
+          library={{ on: libraryShown, toggle: () => (narrow ? setDrawerOpen : setLibraryOpen)(v => !v) }}
           place={{ isHome, settings, project, doc: open }}
           go={go}
           ask={projectKnown ? { on: askShown, toggle: () => showAsk(!askShown) } : undefined}
@@ -459,6 +476,7 @@ export default function App({ user, onSignedOut }: Props) {
                 onOpen={openValue}
                 shown={shownValue?.path}
                 onCopied={() => info('Copied the values as JSON.')}
+                onCopyFailed={e => fail("Couldn't copy the values.", e)}
                 onClose={() => setExtractOpen(false)}
               />
             )}

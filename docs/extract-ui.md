@@ -101,8 +101,7 @@ selected its whole table. Now:
 - Documents parsed before this have no lines or cell boxes: their values show as whole blocks, in the new style,
   until re-parsed. Checked on a copy: the W-2's Wages boxes only "44629.35", the receipt's tax and total their cells.
 
-Known, not from this change: on a phone with the sidebar open, the page scrolls sideways (521px wide at 390px before
-Extract, 591px with it). The sidebar sits beside the page instead of over it, as the design guide asks under ~800px.
+On a phone the sidebar lies over the page since 2026-12-03; before, opening it made the page scroll sideways.
 
 ## Phase 1: the Extract panel and schemas
 

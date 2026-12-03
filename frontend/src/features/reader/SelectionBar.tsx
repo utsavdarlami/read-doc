@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { COLORS, type Color } from '../../lib/api'
 import type { Pending } from '../../lib/annotate'
 import { NoteIcon, UnderlineIcon } from '../../components/icons'
@@ -16,10 +17,30 @@ type Props = {
   useAs?: UseAs
 }
 
+const GAP = 8 // px kept between the bar and the edges of the paper you can see
+const MIN_WIDTH = 180 // a panel over nearly all of the paper doesn't squeeze it further
+
+/** Moves the bar sideways into the part of the paper you can see: on narrow screens the side panel covers the rest. */
+function keepInView(bar: HTMLElement) {
+  const reader = bar.closest('.reader')!.getBoundingClientRect()
+  const panel = document.querySelector('.notes')?.getBoundingClientRect()
+  const left = reader.left + GAP
+  const right = Math.min(reader.right, panel?.left ?? Infinity) - GAP
+  bar.style.translate = ''
+  bar.style.maxWidth = `${Math.max(MIN_WIDTH, right - left)}px` // it wraps
+  const at = bar.getBoundingClientRect()
+  const shift = Math.max(left - at.left, Math.min(0, right - at.right))
+  if (shift) bar.style.translate = `${shift}px 0`
+}
+
 /** Floats over the selection on its page: a colour highlights, then underline, then a note; with Extract open, "Use as". */
 export function SelectionBar({ pending: { x, y, below, quote }, onHighlight, onUnderline, onNote, useAs }: Props) {
+  const bar = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => keepInView(bar.current!)) // every render: the selection, the panel or "Use as" may have changed
+
   return (
     <div
+      ref={bar}
       className={'selectionBar' + (below ? ' below' : '')}
       // Kept off the page edges so it never sticks out of the page.
       style={{ left: `${Math.min(0.85, Math.max(0.15, x)) * 100}%`, top: `${y * 100}%` }}
