@@ -248,6 +248,15 @@ def set_page_limit(user_id: str, body: SetPageLimit, con: Con, _: Admin):
     return Response(status_code=204)
 
 
+@router.post("/users/{user_id}/reset-pages", status_code=204)
+def reset_pages(user_id: str, con: Con, _: Admin):
+    """Give someone their whole month's pages again. Their limit stays as it is."""
+    with con:
+        found(UserRepo(con).get(user_id), "user")
+        UsageRepo(con).reset(user_id)
+    return Response(status_code=204)
+
+
 @router.post("/users/{user_id}/sign-out", status_code=204)
 def sign_out_user(user_id: str, con: Con, admin: Admin):
     """Sign someone out everywhere and revoke their access tokens, e.g. when a device or a token was lost."""

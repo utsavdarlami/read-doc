@@ -81,7 +81,7 @@ What one user may ask of the server is in `backend/app/limits.py`; the messages 
 
 | Limit | Value |
 | --- | --- |
-| One month (calendar, UTC) | 50 pages parsed, re-parsed or extracted from; admins have no limit, and an admin sets anyone's on the admin site (`users.page_limit`) |
+| One month (calendar, UTC) | 50 pages parsed, re-parsed or extracted from; admins have no limit, and an admin sets anyone's on the admin site (`users.page_limit`), or resets what they used this month (a negative row in `usage`) |
 | One document | 50 MB (also in `frontend/src/lib/files.ts`) and 200 pages; an image, 64 million pixels |
 | Documents waiting or being parsed | 20 per user, of which 2 are parsed at a time |
 | Uploads, retries and re-parses together | 60 an hour |
@@ -201,7 +201,7 @@ Style: `uvx ruff check --fix && uvx ruff format` for Python (settings in `ruff.t
 `npm run lint` in `frontend/` (Prettier, oxlint). The UI follows [`ui_design_guide.md`](../ui_design_guide.md); Python follows
 [`code_writing_tips.md`](../code_writing_tips.md).
 
-Main API routes: `POST /auth/login`, `POST /auth/logout`, `GET /me`, `GET /me/pages`, `PUT /me/password`, `GET/POST /me/tokens`, `DELETE /me/tokens/{id}`, `GET/POST /users`, `PUT /users/{id}/password`, `PUT /users/{id}/suspended`, `PUT /users/{id}/page-limit`, `POST /users/{id}/sign-out`, `DELETE /users/{id}` (admins), `GET/POST /projects`, `GET/POST /projects/{id}/pdfs`, `GET /projects/{id}/search?q=` (or `POST` with the question in the body), `GET /projects/{id}/sessions` (Ask chats), `GET /sessions/{id}/asks`, `PATCH/DELETE /sessions/{id}`, `POST /projects/{id}/asks` (ask and save), `POST /asks/{id}/rerun`, `GET /pdfs/{id}/blocks`, `GET /pdfs/{id}/file`, `GET/POST /pdfs/{id}/annotations`, `PATCH/DELETE /annotations/{id}`. Interactive docs are at http://localhost:8000/docs while the backend runs.
+Main API routes: `POST /auth/login`, `POST /auth/logout`, `GET /me`, `GET /me/pages`, `PUT /me/password`, `GET/POST /me/tokens`, `DELETE /me/tokens/{id}`, `GET/POST /users`, `PUT /users/{id}/password`, `PUT /users/{id}/suspended`, `PUT /users/{id}/page-limit`, `POST /users/{id}/reset-pages`, `POST /users/{id}/sign-out`, `DELETE /users/{id}` (admins), `GET/POST /projects`, `GET/POST /projects/{id}/pdfs`, `GET /projects/{id}/search?q=` (or `POST` with the question in the body), `GET /projects/{id}/sessions` (Ask chats), `GET /sessions/{id}/asks`, `PATCH/DELETE /sessions/{id}`, `POST /projects/{id}/asks` (ask and save), `POST /asks/{id}/rerun`, `GET /pdfs/{id}/blocks`, `GET /pdfs/{id}/file`, `GET/POST /pdfs/{id}/annotations`, `PATCH/DELETE /annotations/{id}`. Interactive docs are at http://localhost:8000/docs while the backend runs.
 
 Run the tests with `cd backend && uv run pytest` and `cd worker && uv run pytest` (Redis is faked; nothing needs to be running).
 

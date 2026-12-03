@@ -7,6 +7,7 @@ NOTE_EVERY = "-5 minutes"  # a visit is written at most this often, not on every
 KEEP = "-30 days"  # addresses
 
 PARSE, REPARSE, EXTRACTION = "parse", "reparse", "extraction"
+RESET = "reset"  # not work: takes back what the user had used, when an admin gives them their pages again
 
 
 class VisitRepo:
@@ -59,6 +60,16 @@ class UsageRepo:
             "SELECT COALESCE(SUM(pages), 0) FROM usage WHERE user_id = ? AND created >= datetime('now', 'start of month')",
             (user_id,),
         ).fetchone()[0]
+
+    def reset(self, user_id: str) -> None:
+        """Start the user's month again from zero: a row that cancels out the others, which stay as the record. One
+        statement, so work counted at the same moment is either cancelled too or still counts."""
+        self.con.execute(
+            "INSERT INTO usage (user_id, kind, pages, pdf_id, created)"
+            " SELECT ?1, ?2, -SUM(pages), '', datetime('now') FROM usage"
+            " WHERE user_id = ?1 AND created >= datetime('now', 'start of month') HAVING SUM(pages) > 0",
+            (user_id, RESET),
+        )
 
     def by_user(self) -> dict[str, int]:
         """`this_month` for everyone who had any."""

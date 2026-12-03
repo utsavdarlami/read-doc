@@ -39,6 +39,8 @@ export const setSuspended = (id: string, suspended: boolean) =>
 /** How many pages they may have processed a month; null: no limit. */
 export const setPageLimit = (id: string, limit: number | null) =>
   manage<void>(`/users/${id}/page-limit`, json('PUT', { limit }))
+/** Gives them their whole month's pages again; the limit stays. */
+export const resetPages = (id: string) => manage<void>(`/users/${id}/reset-pages`, { method: 'POST' })
 /** Ends their sessions and revokes their access tokens. */
 export const signOutPerson = (id: string) => manage<void>(`/users/${id}/sign-out`, { method: 'POST' })
 /** Removes them with their whole library. */

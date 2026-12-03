@@ -24,8 +24,8 @@ CREATE TABLE IF NOT EXISTS visits (  -- where each user was here from in the las
 );
 CREATE TABLE IF NOT EXISTS usage (  -- work each user asked of the GPU
   user_id TEXT NOT NULL REFERENCES users(id),
-  kind TEXT NOT NULL,  -- parse | reparse | extraction
-  pages INTEGER NOT NULL,
+  kind TEXT NOT NULL,  -- parse | reparse | extraction | reset
+  pages INTEGER NOT NULL,  -- a reset's are negative: what it gave back
   pdf_id TEXT NOT NULL,  -- not a reference: the count stays when the document is deleted
   created TEXT NOT NULL  -- UTC
 );

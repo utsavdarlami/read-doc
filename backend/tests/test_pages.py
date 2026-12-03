@@ -136,6 +136,23 @@ def test_an_admin_sets_anyones_limit_and_has_none_to_begin_with(ana, ben):
     assert ben.put(f"/users/{b}/page-limit", json={"limit": None}).status_code == 403
 
 
+def test_an_admin_gives_someone_their_pages_again(ana, ben, library):
+    b, a, project = person(ana, "ben")["id"], person(ana, "ana")["id"], new_project(ben)
+    upload(ana, new_project(ana), 7)
+    assert [upload(ben, project, n).status_code for n in (50, 1)] == [200, 429]
+    for _ in "12":  # doing it twice gives no extra
+        assert ana.post(f"/users/{b}/reset-pages").status_code == 204
+        assert (left(ben), person(ana, "ben")["page_limit"]) == (50, 50)
+    assert [upload(ben, project, n).status_code for n in (30, 21)] == [200, 429]
+    assert left(ben) == 20
+    assert person(ana, "ana")["pages"] == 7  # nobody else's
+    assert ben.post(f"/users/{a}/reset-pages").status_code == 403
+    assert ana.post("/users/nobody/reset-pages").status_code == 404
+    with closing(library.connect()) as con:  # the record of the work stays
+        rows = con.execute("SELECT kind, pages FROM usage WHERE user_id = ? ORDER BY rowid", (b,))
+        assert [tuple(r) for r in rows] == [("parse", 50), ("reset", -50), ("parse", 30)]
+
+
 def test_the_month_ends_on_the_first_of_the_next(monkeypatch):
     class Clock(datetime):
         @classmethod

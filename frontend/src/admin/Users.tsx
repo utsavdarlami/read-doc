@@ -13,7 +13,7 @@ import { hereThisWeek, overLimit, placeOf } from './visits'
 
 type Props = { me: string } & Pick<Notices, 'info' | 'fail'>
 
-type PersonDialogKind = 'details' | 'pageLimit' | 'setPassword' | 'signOut' | 'suspend' | 'remove'
+type PersonDialogKind = 'details' | 'pageLimit' | 'resetPages' | 'setPassword' | 'signOut' | 'suspend' | 'remove'
 type Dialog = { kind: 'addPerson' } | { kind: PersonDialogKind; person: Person }
 
 export function Users({ me, info, fail }: Props) {
@@ -87,6 +87,24 @@ export function Users({ me, info, fail }: Props) {
           }}
           onClose={close}
         />
+      )}
+      {dialog?.kind === 'resetPages' && (
+        <ConfirmDialog
+          title={`Reset ${dialog.person.name}'s pages?`}
+          confirmLabel="Reset pages"
+          busyLabel="Resetting…"
+          failure={`Couldn't reset ${dialog.person.name}'s pages.`}
+          danger={false}
+          onClose={close}
+          onConfirm={async () => {
+            await admin.resetPages(dialog.person.id)
+            users.setItems(ps => ps.map(p => (p.id === dialog.person.id ? { ...p, pages: 0 } : p)))
+            info(`${dialog.person.name} has all ${plural(dialog.person.page_limit ?? 0, 'page')} again.`)
+          }}
+        >
+          They've used {dialog.person.pages.toLocaleString()} of {plural(dialog.person.page_limit ?? 0, 'page')} this
+          month. This sets it back to 0. Their limit stays the same.
+        </ConfirmDialog>
       )}
       {dialog?.kind === 'setPassword' && (
         <SetPasswordDialog
@@ -255,6 +273,9 @@ function UserTable(props: {
                   items={[
                     { label: 'Details…', onSelect: () => onOpen('details', p) },
                     { label: 'Page limit…', onSelect: () => onOpen('pageLimit', p) },
+                    ...(p.page_limit === null
+                      ? []
+                      : [{ label: 'Reset pages…', onSelect: () => onOpen('resetPages', p) }]),
                     ...(p.id === me
                       ? []
                       : [
