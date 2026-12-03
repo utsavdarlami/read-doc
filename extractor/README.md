@@ -282,6 +282,7 @@ for account in result["accounts"]:
 - **Types:** values are raw text; numbers and dates aren't converted.
 - **Instructions in descriptions** steer which span is picked, but can't be followed as instructions. NuExtract-tiny
   (NOTES.md backlog) could be tried behind the same rows and citations.
-- **In the app:** the parser now keeps cells and OCRs garbled pages (worker and database, deployed 2026-12-02). Still to do:
-  re-segmenting old documents, rows of text in the backend, then an extraction job and an Extract panel
-  (docs/table-cells-handoff.md, docs/extractor-handoff.md).
+- **In the app:** extraction runs from the Extract panel since 2026-12-02 ([docs/extract-ui.md](../docs/extract-ui.md)).
+  Still to do: the project table, and re-parsing old documents automatically (by hand: Re-parse in a document's ⋯ menu).
+
+What we learned building it: [docs/extractor-handoff.md](../docs/extractor-handoff.md) §9.

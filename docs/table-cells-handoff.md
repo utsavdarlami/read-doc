@@ -1,6 +1,6 @@
 # Table cells, OCR for garbled text, and rows of text — handoff
 
-**Status:** steps 1–3 done and deployed on 2026-12-02 (worker, database, API type); steps 4–6 open
+**Status:** steps 1–3 done and deployed on 2026-12-02 (worker, database, API type); step 4 done by hand (Re-parse), not automatically; step 5 open; step 6 done except `furniture()`
 **Audience:** whoever picks this up next
 **Scope:** what the parser (worker + backend) gives the rest of the app: table structure, readable text when a PDF's
 text layer is broken, and a document as rows of text with sources
@@ -168,14 +168,14 @@ the rows from step 1. That is the parser's view of a document, not the extractor
 - ~~Move `extractor/layout.py` into the backend next to the chunker~~ done 2026-12-02: `backend/app/features/extract/layout.py`,
   tests in `backend/tests/test_layout.py`. It takes the chunker's page header/footer labels (`chunking.SKIP`); the
   four samples' rows are byte-identical to before. The extractor scripts import it with `backend/` on `sys.path`.
-- Left: give the extractor rows from there, through the API or in the job that runs it. Also open: the chunker drops
+- ~~Give the extractor rows from there~~ done 2026-12-02: the backend puts them in the job (`rows_payload`). Open: the chunker drops
   running heads docling missed (`furniture()`), rows don't. Adding it changes the extractor's input (a name repeated on
   every page would go), so measure on the samples first.
 
 ## 4. Open questions
 
 - Step 5: one chunk per table, or per group of rows? Measure on the library's 40 tables.
-- Step 4: re-segment in the background automatically, or behind a button per document?
+- Step 4: the button per document exists (Re-parse). Is the automatic version still worth building?
 - Forms: on the W-2, labels sit *above* their values in boxes, and on the utility bill labels are stacked in a column
   beside one block of values. Rows of text lose both pairings; that is where extraction failed (README, "What goes
   wrong"). Does it belong in `layout.py` (pair a label with the value below it in the same box) or in docling's

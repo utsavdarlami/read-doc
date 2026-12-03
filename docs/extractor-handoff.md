@@ -1,9 +1,9 @@
 # Schema extraction without an LLM (GLiNER2.5) — handoff
 
-**Status:** experiment done in `extractor/`; the parser fixes it needed are in the worker and database, deployed 2026-12-02; extraction itself isn't wired into the app
+**Status:** experiment done in `extractor/`; extraction is in the app (the Extract panel, [extract-ui.md](extract-ui.md)) and deployed since 2026-12-02, merged into `main`. Lessons are in §9
 **Audience:** whoever picks this up next (including future me)
 **Scope:** what the 2026-12-01/02 session did for schema extraction, what it decided and why, what's left
-**Verified against:** `3940ef8`, plus the untracked `extractor/` and `docs/table-cells-handoff.md`
+**Verified against:** `3940ef8` for the experiment; status, §6 and §7 updated 2026-12-03. Document numbers (65–69) are from before ids became random
 **Environment:** Fedora 43, Intel i7-10700 (8 torch threads), NVIDIA GTX 1660 (6 GB), the worker's env (torch 2.15.0+cu132, docling)
 
 ---
@@ -106,9 +106,9 @@ values. Confidence medians for base: correct 0.99, wrong 0.91, so it can flag va
 
 ## 6. State left on the machine
 
-- **Git:** everything is committed on branch `extractor-gliner` (not merged into `main`, not pushed).
+- **Git:** everything is in `main` and pushed (it was built on branch `extractor-gliner`).
 - **Deployed:** the services were restarted on 2026-12-02 and `blocks.cells` exists. New uploads get table cells and
-  OCR for garbled pages; old documents don't until re-segmenting exists.
+  OCR for garbled pages; older documents get them with **Re-parse** in their ⋯ menu.
 - **Workers:** `document-reader-gpu` and `document-reader-rerank` were stopped twice (~10 min each) for the GPU runs
   and restarted; both are active.
 - **Models:** `fastino/gliner2.5-{small,base,multi}-v1` in `~/.cache/huggingface`. Nothing added to any venv.
@@ -118,8 +118,9 @@ values. Confidence medians for base: correct 0.99, wrong 0.91, so it can flag va
 
 ## 7. What's next, in order
 
-1. **The rest of the parser work** in [table-cells-handoff.md](table-cells-handoff.md): re-segment old documents with tables, index tables for search, and give the extractor its rows from the
-   database (`layout.py` is in the backend now; nothing serves its rows yet).
+1. **The rest of the parser work** in [table-cells-handoff.md](table-cells-handoff.md): re-parse old documents
+   automatically (by hand works: Re-parse) and decide how tables are chunked for search. ~~Rows from the database~~
+   done 2026-12-02: the backend builds them and puts them in the job.
 2. **Forms and bills** (the next accuracy gain, bigger than a bigger model): pair a label with the value below it in
    the same box, and stacked label columns with the value block beside them. Try docling's key-value output first.
    Measure on `w2-form` and `utility-bill`.
@@ -127,8 +128,8 @@ values. Confidence medians for base: correct 0.99, wrong 0.91, so it can flag va
    filled), or only use it when there is no table.
 4. **Long documents:** search first (the app's hybrid search with each field's description as the query) and read
    only the top passages; on a paper, reading everything lets the reference list win.
-5. **Wiring** (planned in [extract-ui.md](extract-ui.md)): an extraction job in the `gpu` worker (base; see open questions), `schemas` and `extractions` tables, an Extract panel
-   that shows each value with its confidence and jumps to its block or cell.
+5. ~~**Wiring**~~ done 2026-12-02: the job in the `gpu` worker, the `schemas` and `extractions` tables and the Extract
+   panel ([extract-ui.md](extract-ui.md)). Its phase 2, the project table, isn't built.
 6. **Compare NuExtract-tiny** behind the same rows and citation steps, on the same samples, if instructions in
    descriptions ("do NOT include the category prefix") turn out to matter.
 7. **Types:** convert raw text to the schema's number and date types, as a separate step.
@@ -140,9 +141,47 @@ values. Confidence medians for base: correct 0.99, wrong 0.91, so it can flag va
   so docling's and GLiNER's memory peaks never overlap, and they share one CUDA context. A separate GPU process was
   ruled out: after a big parse the workers leave ~1 GB, less than base's 1.13 GB in its own process. Cost: an
   extraction waits behind any docling job in the queue. Still to measure when wiring it in: the worker's memory
-  after a big parse with GLiNER loaded (fp16 if fp32 doesn't fit with room to spare), and fp16's scores on the samples.
+  after a big parse with GLiNER loaded. If fp32 doesn't fit, fp16 is not the first thing to try (§9, lesson 7).
   Measured 2026-12-02 after deploying: GLiNER2.5-base adds **~1.2 GB** to the worker (1694 → 2882 MiB, fp32). Still to
   measure: a big parse after it is loaded ([extract-ui.md](extract-ui.md), "Deployed"). The estimate is ~6.0 of 6 GB.
 - Should low-confidence values be shown, or held back for review? Confidence overlaps between right and wrong.
 - Nested objects in schemas: skipped with a warning today. Flatten them, or treat each as its own record?
 - Re-run the experiment after the parser work, with the same samples, to see how much of the gap was parsing.
+
+## 9. Lessons learned
+
+From the experiment and from building the Extract panel (2026-12-01 to 2026-12-02).
+
+**Parsing and positions**
+
+1. **The parse matters more than the model.** A clean W-2 image went from 3/13 to 9/13 with the same model, and the
+   bigger `multi` model did no better than base. Work on the parse before trying another model.
+2. **When a value isn't found, read the parsed text first.** The first receipt run in the app found no total and no
+   tax. The model was fine: the document was from before tables kept their cells, so its table had no text. After a
+   Re-parse the same schema found both ($18.83, $2.17).
+3. **Use what the packages provide before writing our own.** Three home-made pieces were replaced:
+   - a copy of the parser in `extractor/parse.py`, by the worker's `parse()`;
+   - OCR of the whole document, by docling's `replace_broken_text_layer`;
+   - our text search for a value's place on the page, by docling's and pdf.js's boxes. Ours took the first match when
+     a text appeared twice in a block, and guessed the box from the share of characters.
+
+   Write our own only for a gap: `garbled_pages()` is there because docling judges whole pages and leaves a few broken
+   characters behind.
+4. **One parser, and its output is stored.** The extractor takes rows built from the stored blocks; it never opens a
+   PDF. Parsing again for each extraction would be slow, and two parsers drift apart.
+
+**Schemas and the model**
+
+5. **A field's description has to match what is printed.** GLiNER reads it. The receipt schema described `tax` as
+   "tax rate", but a receipt prints an amount: "tax charged" fits. (Noticed while looking into lesson 2; the effect of
+   this wording alone wasn't measured.)
+6. **Confidence can flag a value, not decide it.** Base's median is 0.99 for right values and 0.91 for wrong ones, and
+   a wrong account number scored 0.998. So values stay editable, and edits survive a re-run.
+
+**Running it**
+
+7. **fp16 is a poor way to save GPU memory on this card.** On the GTX 1660 it was 3–4× slower than fp32 for the
+   rerankers ([NOTES.md](../NOTES.md), "GPU budget"). It wasn't measured for GLiNER. If a big parse with GLiNER loaded
+   runs out of memory, try freeing the CUDA cache after each job first.
+8. **Small formatting changes the answer.** Cells joined with `"; "` made the model take the previous row's value; two
+   spaces fixed it. After any change to `layout.py`, run the samples again.

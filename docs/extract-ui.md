@@ -74,7 +74,8 @@ queued to done in ~8 s (1.3 s in the model). GPU memory: the worker went from 16
 loaded) to 2882 MiB with GLiNER loaded, **+1.2 GB**; the whole GPU idles at 3.8 of 6 GB. Not measured: a big parse
 after GLiNER is loaded. `docs/hardware.md` has the worker at ~3.4 GB after big parses and the reranker up to
 ~1.3 GB, so 3.4 + 1.2 + 1.3 + 0.1 is about 6.0 GB, right at the limit. Needs a real big parse to settle; if tight,
-fp16 for GLiNER or freeing the CUDA cache after each job.
+free the CUDA cache after each job first; fp16 was 3–4× slower on this card for the rerankers
+([extractor-handoff.md](extractor-handoff.md) §9, lesson 7).
 
 **Showing a value** (2026-12-02). Clicking a value used to select its whole block: an outline like the dozens of
 other block outlines, hard to find (worst on the W-2), the selection toolbar over the page, and a table value
@@ -249,8 +250,8 @@ worker.
 ## Gaps found while planning
 
 - ~~**Cells have no boxes.**~~ Done 2026-12-02, with lines: see "Showing a value" above.
-- **GPU memory with GLiNER loaded** isn't measured yet: the worker after a big parse, fp32, then fp16 if needed, and
-  fp16's scores on the four samples ([extractor-handoff.md](extractor-handoff.md) §8).
+- **GPU memory with GLiNER loaded** isn't measured yet: the worker after a big parse, in fp32
+  ([extractor-handoff.md](extractor-handoff.md) §8; why not fp16: §9).
 - **Long documents:** the extractor reads the whole text. Search-first extraction is in the extractor handoff's
   next steps; until then, a note on long documents.
 
