@@ -90,6 +90,7 @@ This finds passages; it doesn't write answers. For an answer written with citati
 statement's accounts and balances.
 
 1. Pick a **schema**, or make one: a list of fields, each a single value or a list of rows (like a receipt's items).
+   There are examples to start from: a receipt, a utility bill, a W-2 and a brokerage statement.
    A project can have several schemas; the panel remembers which one each document used.
 2. Press **Extract**. Each field shows the value found; one the model was less sure of (below 95%) gets a **Check**
    tag.

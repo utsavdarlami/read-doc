@@ -9,8 +9,19 @@
 	}
 }
 
+# No need to say what runs here.
+(quiet) {
+	header {
+		-Server
+		-Via
+		defer
+	}
+}
+
 # The app: the only one that may be public.
 :80 {
+	import quiet
+
 	# Managing the server takes this header, which the admin site sends. Dropped here, so nobody can do it from this address.
 	request_header -X-Reader-Admin
 
@@ -43,6 +54,8 @@
 
 # The admin site, for whoever runs the server: never public. compose.yml publishes it on loopback only.
 :81 {
+	import quiet
+
 	handle_path /api/* {
 		reverse_proxy backend:8000
 	}

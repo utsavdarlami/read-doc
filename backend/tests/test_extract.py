@@ -2,6 +2,7 @@
 the user's edits kept across runs, and nothing left behind when a schema, document or project goes."""
 
 import json
+from contextlib import closing
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,6 +10,7 @@ from test_app import block, seed
 
 from app import main as api
 from app import state
+from app.features.extract.repo import ExtractionRepo
 from app.features.extract.rules import BadSchema, check_schema, places
 from app.pipeline.jobqueue import STREAM
 
@@ -67,7 +69,7 @@ def test_a_run_is_queued_on_the_gpu_worker_and_saved_with_its_sources(library, w
         "places": [{"page": 1, "box": [0, 0.5, 1, 0.55]}],  # a block without lines: all of it
     }
     assert done["result"]["store"] is None and done["result"]["items"] == []
-    assert done["model"] == "fake" and done["finished"]
+    assert done["finished"] and not {"model", "stats"} & set(done)  # which model ran is the server's business
 
 
 def test_the_worker_gets_the_documents_rows_of_text_and_the_schema(library, worker, monkeypatch):
@@ -105,7 +107,8 @@ def test_edits_survive_a_rerun_and_an_old_runs_result_is_dropped(library, worker
         state.pipe.results.consume()
         (now,) = c.get(f"/pdfs/{pdf}/extractions").json()
         assert unplaced(now["edits"]) == {"store": value} and now["result"]["total"]["text"] == "Total $14.71"
-        assert now["model"] == "fake"
+        with closing(library.connect()) as con:
+            assert ExtractionRepo(con).get(first["id"])["model"] == "fake"
 
         reverted = c.patch(f"/extractions/{first['id']}/edits", json={"path": "store", "value": None}).json()
         assert reverted["edits"] == {}
@@ -317,3 +320,19 @@ def test_places_never_guess_a_part_of_a_block_the_parser_didnt_box():
         {"page": 2, "box": [0.0, 0.5, 0.3, 0.51]},
         {"page": 2, "box": [0, 0.7, 1, 0.8]},
     ]
+
+
+def test_every_example_schema_can_be_used_as_it_is(library):
+    with TestClient(api.app) as c:
+        project = c.post("/projects", json={"name": "P"}).json()["id"]
+        examples = c.get("/schema-examples").json()
+        assert [e["name"] for e in examples] == ["Receipt", "Utility bill", "W-2", "Brokerage statement"]
+        for e in examples:
+            assert c.post(f"/projects/{project}/schemas", json=e).json()["json"] == e["json"]
+
+
+def test_the_api_doesnt_explain_itself_to_visitors(library):
+    with TestClient(api.app) as c:
+        assert [c.get(p).status_code for p in ("/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect")] == [
+            404
+        ] * 4

@@ -74,7 +74,7 @@ export default function App({ user, onSignedOut }: Props) {
   const pageNo = useCurrentPage(readerRef, reading.doc)
   const ask = useAsk(projectId)
   const { pages, refresh: refreshPages } = usePages()
-  const extract = useExtract(projectKnown ? projectId : undefined, open?.id, notices, refreshPages)
+  const extract = useExtract(projectKnown ? projectId : undefined, open, notices, refreshPages)
   // The extracted value shown on the page; `n` counts showings, so showing one again flares it again.
   const [shownValue, setShownValue] = useState<{ path: string; places: Place[]; blocks: Place[]; n: number }>()
   useResetOnChange(`${openKey}/${extract.schema?.id}`, () => setShownValue(undefined))

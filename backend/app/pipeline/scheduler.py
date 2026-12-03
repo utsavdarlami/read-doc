@@ -175,7 +175,7 @@ class Scheduler:
             log.warning("can't enqueue extraction %s yet (%s); the reconciler will retry", extraction_id, e)
             return
         if not ok:
-            self.fail_extraction(extraction_id, run, f"failed {MAX_ATTEMPTS} times (the worker crashed or timed out)")
+            self.fail_extraction(extraction_id, run, f"it stopped or took too long {MAX_ATTEMPTS} times")
 
     def position(self, extraction_id: str, run: int) -> dict:
         """Where the run is: {"running": bool, "ahead": jobs before it in the queue}, or {} if Redis can't say."""
@@ -230,7 +230,7 @@ class Scheduler:
         start = pdf["done"] + 1
         end = min(start + CHUNK - 1, pdf["pages"])
         if not self._enqueue(chunk_job(pdf["id"], start), SEGMENT_CHUNK, (pdf["id"], start, end)):
-            self.fail(pdf["id"], f"pages {start}–{end} failed {MAX_ATTEMPTS} times (the worker crashed or timed out)")
+            self.fail(pdf["id"], f"pages {start}–{end} stopped or took too long {MAX_ATTEMPTS} times")
 
     def _index(self, pdf_id: str) -> None:
         with closing(self.library.connect()) as con, con:

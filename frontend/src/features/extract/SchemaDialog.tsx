@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import type { ExtractSchema, JsonSchema } from '../../lib/api'
+import type { ExtractSchema, JsonSchema, SchemaExample } from '../../lib/api'
 import { Modal } from '../../components/Dialogs'
 import { useAction } from '../../hooks/useAction'
 import { CloseIcon, PlusIcon } from '../../components/icons'
@@ -8,6 +8,9 @@ import { KINDS, blankField, fromSchema, problem, toSchema, type Field, type Kind
 type Props = {
   /** The schema to edit; a new one when absent. */
   schema?: ExtractSchema
+  /** What a new one can start from, and which of them it starts from now. */
+  examples: SchemaExample[]
+  example?: SchemaExample
   /** Whether "Save and run" is offered: the document is parsed. */
   canRun: boolean
   onSave: (name: string, json: JsonSchema, run: boolean) => Promise<void>
@@ -21,15 +24,29 @@ const COLUMN_KINDS = KINDS.filter(k => k.kind !== 'list' && k.kind !== 'table')
  * Write a schema: a name and its fields, each with a type and a description (the model reads it). "Edit as JSON"
  * shows the same schema as JSON Schema, for pasting one from elsewhere; invalid JSON stays in that view and says why.
  */
-export function SchemaDialog({ schema, canRun, onSave, onClose }: Props) {
-  const [name, setName] = useState(schema?.name ?? '')
-  const [fields, setFields] = useState<Field[]>(() => (schema ? fromSchema(schema.json) : [blankField()]))
+export function SchemaDialog({ schema, examples, example, canRun, onSave, onClose }: Props) {
+  const start = schema ?? example
+  const [from, setFrom] = useState(example?.name ?? '') // the example's name; '': a blank schema
+  const [name, setName] = useState(start?.name ?? '')
+  const [fields, setFields] = useState<Field[]>(() => (start ? fromSchema(start.json) : [blankField()]))
   const [view, setView] = useState<'fields' | 'json'>('fields')
   const [text, setText] = useState('')
   const [jsonError, setJsonError] = useState<string>()
   const [serverError, setServerError] = useState<string>()
   const { busy, run } = useAction(onClose)
   const nameId = useId()
+  const fromId = useId()
+
+  /** Starts over from an example, or from nothing. */
+  function startFrom(exampleName: string) {
+    const e = examples.find(x => x.name === exampleName)
+    setFrom(exampleName)
+    setName(e?.name ?? '')
+    setFields(e ? fromSchema(e.json) : [blankField()])
+    setView('fields')
+    setJsonError(undefined)
+    setServerError(undefined)
+  }
 
   /** The schema as it stands, or why it can't be saved. */
   function current(): { json?: JsonSchema; error?: string } {
@@ -99,6 +116,21 @@ export function SchemaDialog({ schema, canRun, onSave, onClose }: Props) {
       }
     >
       <div className="schemaForm">
+        {!schema && examples.length > 0 && (
+          <div className="field">
+            <label htmlFor={fromId}>Start from</label>
+            <div className="select">
+              <select id={fromId} value={from} onChange={e => startFrom(e.target.value)}>
+                <option value="">A blank schema</option>
+                {examples.map(e => (
+                  <option key={e.name} value={e.name}>
+                    {e.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
         <div className="field">
           <label htmlFor={nameId}>Name</label>
           <input

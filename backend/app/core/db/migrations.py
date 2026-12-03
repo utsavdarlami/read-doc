@@ -133,6 +133,15 @@ def add_sample_project(con: sqlite3.Connection) -> None:
             con.execute("ALTER TABLE samples ADD COLUMN project TEXT NOT NULL DEFAULT 'Samples'")
 
 
+def add_sample_schemas(con: sqlite3.Connection) -> None:
+    """Gives samples and documents the columns for a schema that fits, if they were made before those existed."""
+    with con:
+        if "example" not in _columns(con, "samples"):
+            con.execute("ALTER TABLE samples ADD COLUMN example TEXT")
+        if "schema_id" not in _columns(con, "pdfs"):
+            con.execute("ALTER TABLE pdfs ADD COLUMN schema_id TEXT")
+
+
 # Tables rebuilt by random_ids, in an order where each one's references are already filled.
 REBUILT = ("projects", "pdfs", "blocks", "annotations", "chunks", "sessions", "asks", "schemas", "extractions")
 

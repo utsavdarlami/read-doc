@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Extraction, ExtractSchema, FieldValue, NewValue, Pdf, Prop } from '../../lib/api'
+import { listSchemaExamples } from '../../lib/api'
+import type { Extraction, ExtractSchema, FieldValue, NewValue, Pdf, Prop, SchemaExample } from '../../lib/api'
 import { agoPhrase, plural } from '../../lib/format'
+import { useList } from '../../hooks/useList'
 import { CloseIcon, CopyIcon, FieldsIcon, PencilIcon, RetryIcon } from '../../components/icons'
 import { ConfirmDialog } from '../../components/Dialogs'
 import { Menu } from '../../components/Menu'
@@ -37,8 +39,10 @@ type Edit = (path: string, value: NewValue | null) => Promise<void>
  */
 export function ExtractPanel({ x, doc, pagesLeft, segmenting, oldTables, onOpen, shown, onCopied, onClose }: Props) {
   const [dialog, setDialog] = useState<
-    { kind: 'edit'; schema?: ExtractSchema } | { kind: 'delete'; schema: ExtractSchema }
+    { kind: 'edit'; schema?: ExtractSchema; example?: SchemaExample } | { kind: 'delete'; schema: ExtractSchema }
   >()
+  const list = useList(listSchemaExamples)
+  const examples = Array.isArray(list.items) ? list.items : [] // without them, a schema starts blank
   const { schema, extraction } = x
   const queued = extraction?.status === 'queued'
   const canRun = !segmenting && !doc.error
@@ -97,7 +101,7 @@ export function ExtractPanel({ x, doc, pagesLeft, segmenting, oldTables, onOpen,
         ) : x.schemasState === 'loading' ? (
           <FieldsSkeleton />
         ) : !schema ? (
-          <Empty onNew={() => setDialog({ kind: 'edit' })} />
+          <Empty examples={examples} onNew={example => setDialog({ kind: 'edit', example })} />
         ) : (
           <>
             <Notes
@@ -143,6 +147,8 @@ export function ExtractPanel({ x, doc, pagesLeft, segmenting, oldTables, onOpen,
       {dialog?.kind === 'edit' && (
         <SchemaDialog
           schema={dialog.schema}
+          examples={examples}
+          example={dialog.example}
           canRun={canRun}
           onSave={(name, json, run) => save(name, json, run, dialog.schema?.id)}
           onClose={() => setDialog(undefined)}
@@ -153,7 +159,7 @@ export function ExtractPanel({ x, doc, pagesLeft, segmenting, oldTables, onOpen,
           title={`Delete “${dialog.schema.name}”?`}
           confirmLabel="Delete schema"
           busyLabel="Deleting…"
-          failure="Couldn't delete the schema. Check that the backend is running, then try again."
+          failure="Couldn't delete the schema. Check your connection, then try again."
           onConfirm={() => x.deleteSchema(dialog.schema.id)}
           onClose={() => setDialog(undefined)}
         >
@@ -452,7 +458,7 @@ function ValueEditor({
       await onSave(v)
       onClose()
     } catch {
-      setError("Couldn't save. Check that the backend is running, then try again.")
+      setError("Couldn't save. Check your connection, then try again.")
       setBusy(false)
     }
   }
@@ -501,7 +507,7 @@ function ValueEditor({
   )
 }
 
-function Empty({ onNew }: { onNew: () => void }) {
+function Empty({ examples, onNew }: { examples: SchemaExample[]; onNew: (example?: SchemaExample) => void }) {
   return (
     <div className="notesEmpty">
       <span className="emptyIcon">
@@ -512,9 +518,21 @@ function Empty({ onNew }: { onNew: () => void }) {
         A schema lists the values to pull out of documents like this one: totals, dates, line items. Every value links
         to where it was found.
       </p>
-      <button className="pill primary emptyAction" onClick={onNew}>
+      <button className="pill primary emptyAction" onClick={() => onNew()}>
         New schema
       </button>
+      {examples.length > 0 && (
+        <>
+          <p className="examplesLead">Or start from an example:</p>
+          <div className="examples">
+            {examples.map(e => (
+              <button key={e.name} className="pill sm" onClick={() => onNew(e)}>
+                {e.name}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   )
 }

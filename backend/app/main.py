@@ -53,7 +53,9 @@ async def lifespan(_: FastAPI):
     state.pipe.stop()
 
 
-app = FastAPI(title="Document Reader API", lifespan=lifespan)
+# The API's own documentation says how the server works inside, so it's only there when asked for (docs/development.md).
+docs = {} if os.environ.get("API_DOCS") == "1" else {"openapi_url": None, "docs_url": None, "redoc_url": None}
+app = FastAPI(title="Document Reader API", lifespan=lifespan, **docs)
 app.add_middleware(BodyLimit)  # first, so innermost: its 413 goes out through the handlers below, CORS headers included
 
 

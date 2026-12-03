@@ -37,6 +37,7 @@ class Library:
             migrations.add_guest_until(con)
             migrations.add_storage_limit(con)  # after guest_until: guests get less
             migrations.add_sample_project(con)
+            migrations.add_sample_schemas(con)
             stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
             migrations.random_ids(con, self.pdf_path, self.dir / f"library.before-random-ids-{stamp}.db")
         finally:

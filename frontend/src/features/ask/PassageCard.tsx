@@ -85,9 +85,7 @@ const MIN_BAR = 6 // percent, so a low score still shows a sliver
 /** The reranker's score (0..1) as a number and a short bar; the embedding's cosine too, on hover. */
 function Relevance({ value, cosine }: { value: number; cosine: number | null }) {
   const label = value >= STRONG ? 'Strong match' : value >= POSSIBLE ? 'Possible match' : 'Weak match'
-  const title =
-    `${label}: relevance ${value.toFixed(3)} (reranker)` +
-    (cosine !== null ? `, similarity ${cosine.toFixed(3)} (embedding)` : '')
+  const title = `${label}: relevance ${value.toFixed(3)}` + (cosine !== null ? `, similarity ${cosine.toFixed(3)}` : '')
   return (
     <span className={'relevance' + (value < POSSIBLE ? ' weak' : '')} title={title}>
       <span className="relevanceBar" aria-hidden="true">

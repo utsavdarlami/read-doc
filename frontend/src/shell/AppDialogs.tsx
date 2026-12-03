@@ -22,7 +22,7 @@ export type DialogActions = {
   deleteChat: (chat: Session) => Promise<void>
 }
 
-const backendHint = 'Check that the backend is running, then try again.'
+const tryHint = 'Check your connection, then try again.'
 
 /**
  * The app's dialogs: naming, renaming and deleting projects, documents and chats. `documentsInOpenProject` is the
@@ -51,7 +51,7 @@ export function AppDialogs({
           description="A project groups the documents you work on together."
           submitLabel="Create project"
           busyLabel="Creating…"
-          failure={`Couldn't create the project. ${backendHint}`}
+          failure={`Couldn't create the project. ${tryHint}`}
           onSubmit={actions.createProject}
           onClose={onClose}
         />
@@ -65,7 +65,7 @@ export function AppDialogs({
           initial={project.name}
           submitLabel="Rename"
           busyLabel="Renaming…"
-          failure={`Couldn't rename the project. ${backendHint}`}
+          failure={`Couldn't rename the project. ${tryHint}`}
           onSubmit={name => actions.renameProject(project, name)}
           onClose={onClose}
         />
@@ -79,7 +79,7 @@ export function AppDialogs({
           title={`Delete “${project.name}”?`}
           confirmLabel="Delete project"
           busyLabel="Deleting…"
-          failure={`Couldn't delete the project. ${backendHint}`}
+          failure={`Couldn't delete the project. ${tryHint}`}
           onConfirm={() => actions.deleteProject(project)}
           onClose={onClose}
         >
@@ -103,7 +103,7 @@ export function AppDialogs({
           initial={documentName(pdf.name)}
           submitLabel="Rename"
           busyLabel="Renaming…"
-          failure={`Couldn't rename the document. ${backendHint}`}
+          failure={`Couldn't rename the document. ${tryHint}`}
           onSubmit={name => actions.renamePdf(pdf, name)}
           onClose={onClose}
         />
@@ -116,7 +116,7 @@ export function AppDialogs({
           title={`Re-parse “${documentName(pdf.name)}”?`}
           confirmLabel="Re-parse"
           busyLabel="Starting…"
-          failure={serverSays(`Couldn't start re-parsing the document. ${backendHint}`)}
+          failure={serverSays(`Couldn't start re-parsing the document. ${tryHint}`)}
           onConfirm={() => actions.reparsePdf(pdf)}
           onClose={onClose}
           danger={false}
@@ -141,7 +141,7 @@ export function AppDialogs({
           title={`Delete “${documentName(pdf.name)}”?`}
           confirmLabel="Delete document"
           busyLabel="Deleting…"
-          failure={`Couldn't delete the document. ${backendHint}`}
+          failure={`Couldn't delete the document. ${tryHint}`}
           onConfirm={() => actions.deletePdf(pdf)}
           onClose={onClose}
         >
@@ -158,7 +158,7 @@ export function AppDialogs({
           initial={chat.title}
           submitLabel="Rename"
           busyLabel="Renaming…"
-          failure={`Couldn't rename the chat. ${backendHint}`}
+          failure={`Couldn't rename the chat. ${tryHint}`}
           onSubmit={title => actions.renameChat(chat, title)}
           onClose={onClose}
         />
@@ -172,7 +172,7 @@ export function AppDialogs({
           title={`Delete “${chat.title}”?`}
           confirmLabel="Delete chat"
           busyLabel="Deleting…"
-          failure={`Couldn't delete the chat. ${backendHint}`}
+          failure={`Couldn't delete the chat. ${tryHint}`}
           onConfirm={() => actions.deleteChat(chat)}
           onClose={onClose}
         >

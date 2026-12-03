@@ -148,6 +148,30 @@ def test_samples_go_in_the_projects_they_were_set_for(ana, sample, worker):
     assert library(guest("gem")) == {}
 
 
+def test_samples_come_with_the_example_schema_that_fits(ana, sample, worker):
+    project = new_project(ana)
+    others = [upload(ana, project, n).json()["id"] for n in (3, 4, 5)]
+    worker.drain()
+    cli.samples("Bills", [f"{sample}=receipt", f"{others[0]}=w2", f"{others[1]}=receipt", others[2]])
+    gus, gil = guest("gus"), guest("gil")
+    (bills,) = gus.get("/projects").json()
+    schemas = {s["id"]: s for s in gus.get(f"/projects/{bills['id']}/schemas").json()}
+    assert [s["name"] for s in schemas.values()] == ["Receipt", "W-2"]  # once each, and none of Ana's own
+    docs = documents(gus)
+    assert [schemas[d["schema_id"]]["name"] if d["schema_id"] else None for d in docs] == [
+        "Receipt",
+        "W-2",
+        "Receipt",
+        None,
+    ]
+    assert not {d["schema_id"] for d in documents(gil)} & set(schemas)  # each guest has their own
+    assert gus.post(f"/pdfs/{docs[0]['id']}/extractions", json={"schema_id": docs[0]["schema_id"]}).status_code == 200
+    assert gus.delete(f"/schemas/{docs[0]['schema_id']}").status_code == 204
+    assert [bool(d["schema_id"]) for d in documents(gus)] == [False, True, False, False]
+    with pytest.raises(SystemExit, match="no example schema tax"):
+        cli.samples("Bills", [f"{sample}=tax"])
+
+
 def test_a_copy_and_its_sample_dont_depend_on_each_other(ana, sample):
     gus, gil = guest("gus"), guest("gil")
     (mine,), (theirs,) = documents(gus), documents(gil)

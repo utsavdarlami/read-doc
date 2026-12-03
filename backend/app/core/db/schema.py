@@ -60,11 +60,13 @@ CREATE TABLE IF NOT EXISTS pdfs (
   pages INTEGER NOT NULL,
   done INTEGER NOT NULL DEFAULT 0,  -- segmented pages 1..done
   error TEXT,
-  created TEXT  -- when it was uploaded, UTC
+  created TEXT,  -- when it was uploaded, UTC
+  schema_id TEXT  -- the schema Extract shows for it at first: a guest's sample has one that fits; NULL: the project's last
 );
 CREATE TABLE IF NOT EXISTS samples (  -- documents every new guest gets a copy of: only those put here by hand (accounts/cli.py)
   pdf_id TEXT PRIMARY KEY REFERENCES pdfs(id),
-  project TEXT NOT NULL DEFAULT 'Samples'  -- the name of the guest's project its copy goes in
+  project TEXT NOT NULL DEFAULT 'Samples',  -- the name of the guest's project its copy goes in
+  example TEXT  -- the example schema that fits it (features/extract/examples), which the project then has; NULL: none
 );
 CREATE TABLE IF NOT EXISTS blocks (
   id TEXT PRIMARY KEY,  -- "pdf:page:index", index = reading order within the page

@@ -22,7 +22,7 @@ export function useNotice() {
     info: (text: string, action?: NoticeAction) => setNotice({ kind: 'info', text, action }),
     /** Shows an error; a lost connection gets a hint, and `action` offers a way to fix it. */
     fail: (text: string, e: unknown, action?: NoticeAction) =>
-      setNotice({ kind: 'error', text: unreachable(e) ? `${text} Check that the backend is running.` : text, action }),
+      setNotice({ kind: 'error', text: unreachable(e) ? `${text} Check your connection.` : text, action }),
   }
 }
 

@@ -28,15 +28,15 @@ class PdfRepo:
         )
         return self.get(pdf_id)
 
-    def copy(self, pdf_id: str, project_id: str) -> str:
+    def copy(self, pdf_id: str, project_id: str, schema_id: str | None = None) -> str:
         """A copy of a parsed document in another project, with its blocks and search chunks, so nothing has to be parsed
-        or embedded again. Not its notes, questions or extracted values. Returns the copy's id; its file is the caller's
-        to make."""
+        or embedded again. Not its notes, questions or extracted values. `schema_id`: the schema Extract shows
+        for it at first. Returns the copy's id; its file is the caller's to make."""
         new = new_id()
-        ids = {"old": pdf_id, "new": new, "project": project_id}
+        ids = {"old": pdf_id, "new": new, "project": project_id, "schema": schema_id}
         self.con.execute(
-            "INSERT INTO pdfs (id, project_id, name, pages, done, created)"
-            " SELECT :new, :project, name, pages, done, CURRENT_TIMESTAMP FROM pdfs WHERE id = :old",
+            "INSERT INTO pdfs (id, project_id, name, pages, done, created, schema_id)"
+            " SELECT :new, :project, name, pages, done, CURRENT_TIMESTAMP, :schema FROM pdfs WHERE id = :old",
             ids,
         )
         self.con.execute(  # a block's id starts with its document's: "pdf:page:index"

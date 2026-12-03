@@ -105,7 +105,7 @@ def test_a_chunk_that_keeps_crashing_the_worker_gives_up(library, worker):
             worker.run_jobs()
             state.pipe.scheduler.reconcile()
         pdf, _ = pdf_state(library, pdf_id)
-        assert f"failed {scheduler.MAX_ATTEMPTS} times" in pdf["error"]
+        assert f"took too long {scheduler.MAX_ATTEMPTS} times" in pdf["error"]
         assert len(worker.calls) == scheduler.MAX_ATTEMPTS
 
         worker.convert = fake_blocks  # Retry after fixing it: a fresh set of attempts

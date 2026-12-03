@@ -73,7 +73,7 @@ export function Titlebar({ library, place, go, ask, extract, notes, blocks, them
           <button
             className={'pill' + (blocks.on ? ' on' : '')}
             onClick={blocks.toggle}
-            title="Show docling layout blocks (turn off to select text)"
+            title="Show the parts found on each page (turn off to select text)"
           >
             Blocks
           </button>

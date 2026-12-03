@@ -52,7 +52,7 @@ export function SignIn({ state, onRetry, onSignedIn, admin }: Props) {
         {state === 'offline' ? (
           <>
             <h1>Can't reach the server</h1>
-            <p className="signInLead">Document Reader keeps your library on its backend. Check that it's running.</p>
+            <p className="signInLead">Check your connection, or try again in a moment.</p>
             <button className="pill primary signInSubmit" onClick={onRetry} autoFocus>
               Try again
             </button>

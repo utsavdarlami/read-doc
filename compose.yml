@@ -42,7 +42,7 @@ services:
     volumes:
       - ./backend/data:/data    # the library: library.db + pdfs/ (the GPU worker reads pdfs/). No models in here.
     ports:
-      - "127.0.0.1:8000:8000"   # local only: for the MCP server and /docs; the app goes through web
+      - "127.0.0.1:8000:8000"   # local only: for the MCP server; the app goes through web
 
   # RQ's queues, workers and jobs (incl. failed, with tracebacks): http://localhost:9181. Not the stream pr:results;
   # RQ doesn't know about it. The Docker Hub image is from 2020, so build one pinned to our rq.

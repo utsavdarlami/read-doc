@@ -11,6 +11,7 @@ from app.access import Me, get_extraction, get_pdf, get_project, get_schema
 from app.core.http import Con
 from app.features.accounts.activity import EXTRACTION
 from app.features.documents.repo import BlockRepo
+from app.features.extract.examples import EXAMPLES
 from app.features.extract.repo import ExtractionRepo, SchemaRepo
 from app.features.extract.rules import BadSchema, check_schema, places
 
@@ -76,10 +77,16 @@ def _valid(body: SchemaBody) -> tuple[str, dict]:
         raise HTTPException(422, str(e)) from e
 
 
+def _public(extraction: dict) -> dict:
+    """Without what is only for whoever runs the server: which model ran, and its timings."""
+    return {k: v for k, v in extraction.items() if k not in ("model", "stats")}
+
+
 def _live(con, extraction: dict) -> dict:
     """The extraction as the panel takes it: every value with its `places` on the page, and where a queued run is now
     (running, or how many jobs are ahead of it) when Redis knows."""
     _place(con, extraction)
+    extraction = _public(extraction)
     if extraction["status"] != "queued":
         return extraction
     return {**extraction, **state.pipe.position(extraction["id"], extraction["run"])}
@@ -104,6 +111,12 @@ def _place(con, extraction: dict) -> None:
     blocks = BlockRepo(con).with_lines(ids)
     for v in values:
         v["places"] = places(v, blocks)
+
+
+@router.get("/schema-examples")
+def schema_examples(_: Me):
+    """Schemas to start from, {name, json}: for the usual kinds of documents."""
+    return list(EXAMPLES.values())
 
 
 @router.get("/projects/{project_id}/schemas")
@@ -184,4 +197,4 @@ def edit_value(extraction_id: str, body: Edit, con: Con, user: Me):
 def schema_extractions(schema_id: str, con: Con, user: Me):
     """Every document's extraction with this schema: the project table (docs/extract-ui.md, phase 2)."""
     get_schema(con, user, schema_id)
-    return ExtractionRepo(con).for_schema(schema_id)
+    return [_public(e) for e in ExtractionRepo(con).for_schema(schema_id)]

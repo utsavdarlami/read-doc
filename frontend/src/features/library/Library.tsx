@@ -144,7 +144,7 @@ export function Library({
                   <span
                     className="meter"
                     role="progressbar"
-                    aria-label="Pages segmented"
+                    aria-label="Pages processed"
                     aria-valuemin={0}
                     aria-valuemax={p.pages}
                     aria-valuenow={p.done}

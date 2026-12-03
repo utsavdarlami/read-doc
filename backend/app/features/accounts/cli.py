@@ -4,7 +4,8 @@
     python -m app.features.accounts.cli password NAME            # sets a new one, and signs them out everywhere
     python -m app.features.accounts.cli list
     python -m app.features.accounts.cli samples                  # the documents new guests get copies of
-    python -m app.features.accounts.cli samples PROJECT ID ...   # sets the ones in that project of theirs
+    python -m app.features.accounts.cli samples PROJECT ID ...   # sets the ones in that project of theirs; ID=receipt: with
+                                                                 # an example schema for Extract (features/extract/examples)
 
 With Docker: `docker compose exec backend python -m app.features.accounts.cli ...`. The first admin also takes every project that
 has no owner yet, i.e. a library from before accounts existed. Everyone else is best added on the admin site.
@@ -22,6 +23,7 @@ from app.features.accounts.repo import TokenRepo, UserRepo
 from app.features.accounts.routes import EMAIL_RE, NAME_RE
 from app.features.accounts.security import PASSWORD_MAX, PASSWORD_MIN, hash_password
 from app.features.documents.repo import PdfRepo
+from app.features.extract.examples import EXAMPLES
 
 
 def read_password() -> str:
@@ -72,11 +74,14 @@ def show() -> None:
             print(f"{u['name']}\t{u['email']}\t{role}\t{u['projects']} projects, {u['documents']} documents")
 
 
-def samples(project: str | None, pdf_ids: list[str]) -> None:
-    """Make exactly these documents the samples in `project`; none takes it away. Without a project, only show them all.
+def samples(project: str | None, docs: list[str]) -> None:
+    """Make exactly these documents (an id, or id=example schema) the samples in `project`; none takes it away. Without a project, only show them all.
     Anyone who becomes a guest can read them, so look at each one first."""
+    chosen = [(pdf_id, example or None) for pdf_id, _, example in (d.partition("=") for d in docs)]
     with closing(state.library.connect()) as con:
-        for pdf_id in pdf_ids:
+        for pdf_id, example in chosen:
+            if example and example not in EXAMPLES:
+                sys.exit(f"There is no example schema {example}; there are {', '.join(EXAMPLES)}.")
             pdf = PdfRepo(con).get(pdf_id)
             if pdf is None:
                 sys.exit(f"There is no document {pdf_id}.")
@@ -84,9 +89,11 @@ def samples(project: str | None, pdf_ids: list[str]) -> None:
                 sys.exit(f"{pdf['name']} isn't parsed yet.")
         if project:
             with con:
-                GuestRepo(con).set_samples(project, pdf_ids)
+                GuestRepo(con).set_samples(project, chosen)
         for pdf in GuestRepo(con).samples():
-            print(f"{pdf['sample_project']}\t{pdf['id']}\t{pdf['name']}\t{pdf['pages']} pages")
+            print(
+                f"{pdf['sample_project']}\t{pdf['id']}\t{pdf['name']}\t{pdf['pages']} pages\t{pdf['example'] or 'no schema'}"
+            )
 
 
 def main() -> None:

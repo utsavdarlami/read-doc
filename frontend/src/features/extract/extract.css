@@ -40,6 +40,16 @@
 .notesEmpty .emptyAction {
   margin-top: 16px;
 }
+.notesEmpty .examplesLead {
+  margin-top: 24px;
+}
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+}
 
 /* Fields: a label over each value. */
 .xFields {

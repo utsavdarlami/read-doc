@@ -3,7 +3,8 @@ library of their own, which starts with copies of the sample documents, and is d
 GUEST_DAYS. What they may use is in app/limits.py.
 
 A document is a sample only once someone with access to the server makes it one (cli.py, `samples`), and guests get a copy
-of the document alone: never its notes, questions or extracted values, nor anything else of the person it belongs to."""
+of the document alone: never its notes, questions or extracted values, nor anything else of the person it belongs to. The
+schemas beside it are the built-in examples (features/extract/examples), not anyone's own."""
 
 import logging
 import os
@@ -24,6 +25,8 @@ from app.features.accounts.repo import UserRepo
 from app.features.accounts.routes import NAME_RE, Password, remove_user, start_session
 from app.features.accounts.security import hash_password
 from app.features.documents.repo import PdfRepo
+from app.features.extract.examples import EXAMPLES
+from app.features.extract.repo import SchemaRepo
 from app.features.projects.repo import ProjectRepo
 
 log = logging.getLogger(__name__)
@@ -57,19 +60,20 @@ class GuestRepo:
 
     def samples(self) -> list[dict]:
         """The sample documents that are ready to copy: parsed, and indexed for search. `sample_project` is the name of the
-        project each goes in."""
+        project each goes in, `example` the key of the example schema that fits it, if any."""
         rows = self.con.execute(
-            "SELECT d.*, s.project AS sample_project FROM samples s JOIN pdfs d ON d.id = s.pdf_id WHERE d.done >= d.pages AND d.error IS NULL"
+            "SELECT d.*, s.project AS sample_project, s.example FROM samples s JOIN pdfs d ON d.id = s.pdf_id WHERE d.done >= d.pages AND d.error IS NULL"
             " AND EXISTS (SELECT 1 FROM chunks c WHERE c.pdf_id = d.id) ORDER BY s.rowid"
         )
         return [dict(r) for r in rows]
 
-    def set_samples(self, project: str, pdf_ids: list[str]) -> None:
-        """Make these the samples in `project`, in this order, in place of the ones it had. One that was in another project
+    def set_samples(self, project: str, samples: list[tuple[str, str | None]]) -> None:
+        """Make these (document id, example schema's key or None) the samples in `project`, in this order, in place of the ones it had. One that was in another project
         moves here."""
         self.con.execute("DELETE FROM samples WHERE project = ?", (project,))
         self.con.executemany(
-            "INSERT OR REPLACE INTO samples (pdf_id, project) VALUES (?, ?)", [(i, project) for i in pdf_ids]
+            "INSERT OR REPLACE INTO samples (pdf_id, project, example) VALUES (?, ?, ?)",
+            [(pdf_id, project, example) for pdf_id, example in samples],
         )
 
 
@@ -77,11 +81,17 @@ def _copy_samples(con: sqlite3.Connection, user_id: str, files: list[Path]) -> N
     """Start the guest's library with their own copies of the samples. The new files are added to `files`, for the caller
     to remove if the transaction fails."""
     projects: dict[str, str] = {}  # name -> id
+    schemas: dict[tuple[str, str], str] = {}  # (project's name, example) -> the id of the project's own copy
     for pdf in GuestRepo(con).samples():
         name = pdf["sample_project"]
         if name not in projects:
             projects[name] = ProjectRepo(con).create(user_id, name)["id"]
-        files.append(state.library.pdf_path(PdfRepo(con).copy(pdf["id"], projects[name])))
+        key = (name, pdf["example"])
+        if pdf["example"] in EXAMPLES and key not in schemas:
+            example = EXAMPLES[pdf["example"]]
+            schemas[key] = SchemaRepo(con).create(projects[name], example["name"], example["json"])["id"]
+        copy = PdfRepo(con).copy(pdf["id"], projects[name], schemas.get(key))
+        files.append(state.library.pdf_path(copy))
         _same_file(state.library.pdf_path(pdf["id"]), files[-1])
 
 

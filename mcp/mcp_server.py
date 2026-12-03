@@ -73,8 +73,8 @@ server = MCPServer(
     middleware=[pass_on_token],
     log_level="WARNING",
     instructions=(
-        "Read and search the user's document library (research papers, financial documents and other PDFs, segmented into blocks by "
-        "docling). Every block has a stable id 'doc:page:index'; cite the ids of the blocks you rely on, e.g. "
+        "Read and search the user's document library (research papers, financial documents and other PDFs, split into blocks). "
+        "Every block has a stable id 'doc:page:index'; cite the ids of the blocks you rely on, e.g. "
         "[k3x9p2qa7m:3:2], so the user can jump to them. Start with list_documents, use search to find passages by "
         "meaning or keyword (reranked, with a relevance score), similar for passages that say what given blocks "
         "say, outline and read to go through a document, get_blocks for exact text around a citation, notes for "
@@ -206,7 +206,7 @@ def list_documents(project_id: str | None = None) -> str:
 
 @server.tool(annotations=READ_ONLY)
 def outline(doc_id: str) -> str:
-    """The document's title and section headings in reading order, each with its block id and page. docling's
+    """The document's title and section headings in reading order, each with its block id and page. The
     headings are unfiltered: author names or stray lines sometimes appear among them."""
     pdf, blocks = doc_and_blocks(doc_id)
     heads = [f"p{b['page']} [{b['id']}] {b['text'].strip()}" for b in blocks if b["label"] in HEADINGS]
@@ -279,7 +279,7 @@ def caveats(res: dict) -> list[str]:
             "thing in other words were missed. Try again shortly, or search with the exact terms.)"
         )
     elif not res.get("reranked", True):
-        out.append("(Not reranked: the reranker didn't answer in time, so the order is rougher and has no scores.)")
+        out.append("(Ranking took too long, so the order is rougher and has no scores.)")
     if res.get("weak"):
         out.append(
             f"({res['weak']} weaker match(es) scored below {res['min_relevance']} and were left out; rephrase or "

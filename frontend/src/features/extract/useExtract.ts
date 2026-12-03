@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import * as api from '../../lib/api'
-import type { Extraction, ExtractSchema, JsonSchema, NewValue } from '../../lib/api'
+import type { Extraction, ExtractSchema, JsonSchema, NewValue, Pdf } from '../../lib/api'
 import { store, stored } from '../../lib/storage'
 import { serverSays } from '../../hooks/useAction'
 import { useLatest } from '../../hooks/useLatest'
@@ -10,7 +10,8 @@ import { tryAgain, type Notices } from '../../hooks/useNotice'
 const POLL_MS = 1500 // how often a queued run is checked on
 type Loading = 'loading' | 'ok' | 'failed'
 
-// The schema picked for a document, remembered per browser; a document never extracted gets the project's last one.
+// The schema picked for a document, remembered per browser; a document never extracted gets the one it came
+// with (a guest's samples), or the project's last one.
 const docKey = (pdfId: string) => `extractSchema:doc:${pdfId}`
 const projectKey = (projectId: string) => `extractSchema:project:${projectId}`
 
@@ -19,12 +20,8 @@ const projectKey = (projectId: string) => `extractSchema:project:${projectId}`
  * schema picked. Runs only when asked (run()); a queued run is polled until it's done or failed. Requests for another
  * project or document are dropped when it changes. `onRun`: a run started or was refused, so the pages left may differ.
  */
-export function useExtract(
-  projectId: string | undefined,
-  pdfId: string | undefined,
-  notices: Notices,
-  onRun: () => void,
-) {
+export function useExtract(projectId: string | undefined, doc: Pdf | undefined, notices: Notices, onRun: () => void) {
+  const pdfId = doc?.id
   const [schemas, setSchemas] = useState<ExtractSchema[]>([])
   const [schemasState, setSchemasState] = useState<Loading>('loading')
   const [schemasAttempt, setSchemasAttempt] = useState(0)
@@ -101,9 +98,12 @@ export function useExtract(
     }
   }, [pdfId, queued, extractions])
 
-  // The schema shown: the one picked, else the one this document was extracted with last, else the project's last.
+  // The schema shown: the one picked, else the one picked for this document before, else the one it came with, else the
+  // project's last.
   const remembered =
-    (pdfId !== undefined && stored(docKey(pdfId))) || (projectId !== undefined && stored(projectKey(projectId)))
+    (pdfId !== undefined && stored(docKey(pdfId))) ||
+    doc?.schema_id ||
+    (projectId !== undefined && stored(projectKey(projectId)))
   const schema =
     schemas.find(s => s.id === picked) ??
     schemas.find(s => s.id === remembered) ??
