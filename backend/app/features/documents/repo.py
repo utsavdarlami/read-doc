@@ -69,6 +69,20 @@ class PdfRepo:
         )
         return [dict(r) for r in rows]
 
+    def owners(self) -> list[tuple[str, str]]:
+        """(user id, document id) for every document."""
+        rows = self.con.execute("SELECT p.user_id, d.id FROM pdfs d JOIN projects p ON p.id = d.project_id")
+        return [tuple(r) for r in rows]
+
+    def suspended(self, pdf_id: str) -> bool:
+        """Whether the document's owner is suspended: nothing is done for it until they're back."""
+        row = self.con.execute(
+            "SELECT 1 FROM pdfs d JOIN projects p ON p.id = d.project_id JOIN users u ON u.id = p.user_id"
+            " WHERE d.id = ? AND u.suspended IS NOT NULL",
+            (pdf_id,),
+        ).fetchone()
+        return row is not None
+
     def set_done(self, pdf_id: str, done: int) -> None:
         self.con.execute("UPDATE pdfs SET done = ? WHERE id = ?", (done, pdf_id))
 

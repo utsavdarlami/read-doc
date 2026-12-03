@@ -48,6 +48,9 @@ class Pipeline:
     def reparse(self, pdf_id: str) -> None:
         self.scheduler.reparse(pdf_id)
 
+    def pause(self, user_id: str) -> None:
+        self.scheduler.pause(user_id)
+
     def extract(self, extraction_id: str) -> None:
         self.scheduler.extract(extraction_id)
 

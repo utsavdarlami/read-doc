@@ -12,7 +12,7 @@ SESSION, API = "session", "api"
 SESSION_DAYS = 30  # a sign-in lasts this long after its last use
 TOUCH_EVERY = timedelta(hours=1)  # `used` and a session's expiry are written at most this often, not on every request
 
-PUBLIC = "u.id, u.name, u.email, u.admin, u.created"  # a user as the API gives it: never the password hash
+PUBLIC = "u.id, u.name, u.email, u.admin, u.created, u.suspended"  # a user as the API gives it: never the password hash
 
 
 def _now() -> datetime:
@@ -32,9 +32,9 @@ class UserRepo:
         self.con = con
 
     def list(self) -> list[dict]:
-        """Everyone, oldest first, with how many projects and documents each has."""
+        """Everyone, oldest first, with how many projects and documents each has, and when they were last here."""
         rows = self.con.execute(
-            f"SELECT {PUBLIC},"
+            f"SELECT {PUBLIC}, u.seen,"
             " (SELECT COUNT(*) FROM projects p WHERE p.user_id = u.id) AS projects,"
             " (SELECT COUNT(*) FROM pdfs d JOIN projects p ON p.id = d.project_id WHERE p.user_id = u.id) AS documents"
             " FROM users u ORDER BY u.created, u.rowid"
@@ -76,8 +76,17 @@ class UserRepo:
     def set_password(self, user_id: str, password_hash: str) -> None:
         self.con.execute("UPDATE users SET password = ? WHERE id = ?", (password_hash, user_id))
 
+    def set_suspended(self, user_id: str, suspended: bool) -> None:
+        self.con.execute(
+            "UPDATE users SET suspended = CASE WHEN ? THEN COALESCE(suspended, datetime('now')) END WHERE id = ?",
+            (suspended, user_id),
+        )
+
     def delete(self, user_id: str) -> None:
-        """Delete the user and their sessions and tokens; delete their projects first (the foreign key refuses)."""
+        """Delete the user, their sessions and tokens, and the record of their visits and usage; delete their projects
+        first (the foreign key refuses)."""
+        self.con.execute("DELETE FROM visits WHERE user_id = ?", (user_id,))
+        self.con.execute("DELETE FROM usage WHERE user_id = ?", (user_id,))
         self.con.execute("DELETE FROM tokens WHERE user_id = ?", (user_id,))
         self.con.execute("DELETE FROM users WHERE id = ?", (user_id,))
 
@@ -143,6 +152,10 @@ class TokenRepo:
     def end_sessions(self, user_id: str, keep: str | None = None) -> None:
         """Sign the user out everywhere, except the session `keep` (the one changing the password)."""
         self.con.execute("DELETE FROM tokens WHERE user_id = ? AND kind = ? AND id IS NOT ?", (user_id, SESSION, keep))
+
+    def end_all(self, user_id: str) -> None:
+        """Sign the user out everywhere and revoke their access tokens."""
+        self.con.execute("DELETE FROM tokens WHERE user_id = ?", (user_id,))
 
     def prune(self) -> None:
         """Drop expired sessions."""

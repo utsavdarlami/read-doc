@@ -94,6 +94,23 @@ class Scheduler:
             log.warning("can't reset jobs for pdf %s (%s); the reconciler will retry", pdf_id, e)
         self.submit(pdf_id)
 
+    def pause(self, user_id: str) -> None:
+        """Take a suspended user's waiting jobs out of the queue. One that is running finishes (at most CHUNK pages or
+        one extraction). `_submit` and `extract` enqueue nothing more for them; once they're back, the reconciler
+        does."""
+        with closing(self.library.connect()) as con:
+            mine = {pdf_id for owner, pdf_id in PdfRepo(con).owners() if owner == user_id}
+            jobs = [chunk_job(i, PdfRepo(con).get(i)["done"] + 1) for i in mine] + [index_job(i) for i in mine]
+            jobs += [extract_job(e["id"], e["run"]) for e in ExtractionRepo(con).queued() if e["pdf_id"] in mine]
+        try:
+            with self._lock:
+                for job_id in jobs:
+                    job = fetch_job(self.r, job_id)
+                    if job is not None and job.get_status() == JobStatus.QUEUED:
+                        self.forget(job_id)
+        except redis.RedisError as e:
+            log.warning("can't take user %s's jobs out of the queue (%s)", user_id, e)
+
     def reconcile(self) -> None:
         """Re-enqueue every PDF that is unfinished or unindexed with nothing in flight: after a restart, a worker
         crash, lost Redis data, or a change of embedding model."""
@@ -119,7 +136,7 @@ class Scheduler:
         retries."""
         with closing(self.library.connect()) as con:
             extraction = ExtractionRepo(con).get(extraction_id)
-            if extraction is None or extraction["status"] != "queued":
+            if extraction is None or extraction["status"] != "queued" or PdfRepo(con).suspended(extraction["pdf_id"]):
                 return
             schema = SchemaRepo(con).get(extraction["schema_id"])
             payload = rows_payload(rows(BlockRepo(con).list(extraction["pdf_id"], lines=True)))
@@ -175,7 +192,8 @@ class Scheduler:
         with closing(self.library.connect()) as con:
             pdf = PdfRepo(con).get(pdf_id)
             active = PdfRepo(con).up_next(pdf_id, ACTIVE_MAX)
-        if pdf is None:
+            suspended = PdfRepo(con).suspended(pdf_id)
+        if pdf is None or suspended:
             return
         if pdf["done"] >= pdf["pages"] and not pdf["error"]:
             self._index(pdf_id)

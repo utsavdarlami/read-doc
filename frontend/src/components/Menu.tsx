@@ -13,7 +13,7 @@ type Props = {
   title?: string
 }
 
-const MENU_HEIGHT = 96 // roughly two items; used to decide whether to open upwards
+const ITEM_HEIGHT = 36 // roughly; used to decide whether to open upwards
 
 /**
  * A "more actions" button with a dropdown menu. Fixed-positioned from the trigger's rect so it isn't clipped by
@@ -34,7 +34,7 @@ export function Menu({
   function toggle() {
     if (open) return setPos(undefined)
     const r = trigger.current!.getBoundingClientRect()
-    const up = r.bottom + MENU_HEIGHT + 8 > window.innerHeight
+    const up = r.bottom + items.length * ITEM_HEIGHT + 20 > window.innerHeight
     setPos({
       right: window.innerWidth - r.right,
       ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }),

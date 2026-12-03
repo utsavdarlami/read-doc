@@ -40,6 +40,9 @@ client: httpx.Client = httpx.Client(base_url=API, timeout=60)
 # HTTP: the Authorization header of the request being served, set by `pass_on_token`. Tools run in a worker thread,
 # which gets a copy of the context, so each call sees its own caller's.
 caller_auth: ContextVar[str | None] = ContextVar("caller_auth", default=None)
+# HTTP: where that request came from (X-Forwarded-For, from the proxy in front), so the backend sees the caller's address
+# and not this server's.
+caller_from: ContextVar[str | None] = ContextVar("caller_from", default=None)
 BLOCK_ID = re.compile(r"^([a-z0-9]+):\d+:\d+$")  # "k3x9p2qa7m:5:3": document, page, place on the page
 NO_TOKEN = (
     "Not signed in to Document Reader. Make an access token in the app (Settings > Access tokens) and give it to "
@@ -53,14 +56,16 @@ HEADINGS = {"title", "section_header"}
 
 
 async def pass_on_token(ctx, call_next):
-    """Keeps the caller's Authorization header for the tools to send on (HTTP only; stdio has no headers)."""
+    """Keeps the caller's Authorization header and address for the tools to send on (HTTP only; stdio has neither)."""
     request = getattr(ctx, "request", None)
     headers = getattr(request, "headers", None)
     reset = caller_auth.set(headers.get("authorization") if headers is not None else None)
+    reset_from = caller_from.set(headers.get("x-forwarded-for") if headers is not None else None)
     try:
         return await call_next(ctx)
     finally:
         caller_auth.reset(reset)
+        caller_from.reset(reset_from)
 
 
 server = MCPServer(
@@ -99,6 +104,8 @@ def call(method: str, path: str, params: dict | None = None, body: dict | None =
     headers = auth_header()
     if not headers:
         raise ToolError(NO_TOKEN)
+    if forwarded := caller_from.get():
+        headers = {**headers, "X-Forwarded-For": forwarded}
     try:
         res = client.request(
             method,

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from app import limits, state
 from app.access import Me, get_extraction, get_pdf, get_project, get_schema
 from app.core.http import Con
+from app.features.accounts.activity import EXTRACTION, UsageRepo
 from app.features.documents.repo import BlockRepo
 from app.features.extract.repo import ExtractionRepo, SchemaRepo
 from app.features.extract.rules import BadSchema, check_schema, places
@@ -159,6 +160,7 @@ def run_extraction(pdf_id: str, body: Run, con: Con, user: Me):
         if schema["project_id"] != pdf["project_id"]:
             raise HTTPException(422, "the schema belongs to another project")
         extraction = ExtractionRepo(con).start(pdf_id, schema)
+        UsageRepo(con).add(user["id"], EXTRACTION, pdf)
     state.pipe.extract(extraction["id"])  # if Redis is down, the reconciler enqueues it later
     return _live(con, get_extraction(con, user, extraction["id"]))
 

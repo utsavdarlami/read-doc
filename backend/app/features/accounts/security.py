@@ -9,7 +9,7 @@ import hmac
 import secrets
 import threading
 import time
-from collections import defaultdict, deque
+from collections import deque
 
 PASSWORD_MIN = 10  # characters
 PASSWORD_MAX = 200
@@ -52,18 +52,21 @@ def digest(secret: str) -> str:
 
 
 class Throttle:
-    """Refuses a key (a user name) after `limit` failures within `window` seconds, until the oldest of them ages out.
+    """Refuses a key (a name, an address, or both) after `limit` failures within `window` seconds, until the oldest of them ages out.
     In memory: the backend runs as one process, and a restart forgetting the count is harmless."""
 
     def __init__(self, limit: int = 10, window: float = 15 * 60):
         self.limit, self.window = limit, window
-        self._failures: dict[str, deque[float]] = defaultdict(deque)
+        self._failures: dict[str, deque[float]] = {}
         self._lock = threading.Lock()
 
     def _recent(self, key: str, now: float) -> deque[float]:
-        times = self._failures[key]
+        """Its failures within the window. A key without any is forgotten, so made-up names don't pile up."""
+        times = self._failures.get(key) or deque()
         while times and times[0] <= now - self.window:
             times.popleft()
+        if not times:
+            self._failures.pop(key, None)
         return times
 
     def retry_after(self, key: str) -> int:
@@ -77,7 +80,9 @@ class Throttle:
 
     def failed(self, key: str) -> None:
         with self._lock:
-            self._recent(key, time.monotonic()).append(time.monotonic())
+            times = self._recent(key, time.monotonic())
+            times.append(time.monotonic())
+            self._failures[key] = times
 
     def clear(self, key: str) -> None:
         with self._lock:

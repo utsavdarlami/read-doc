@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse
 from app import limits, state
 from app.access import Me, get_pdf, get_project
 from app.core.http import Con, Named, clean_name
+from app.features.accounts.activity import PARSE, REPARSE, UsageRepo
 from app.features.documents.convert import NotADocument, as_pdf
 from app.features.documents.repo import BlockRepo, PdfRepo
 
@@ -45,6 +46,7 @@ def upload_pdf(project_id: str, con: Con, user: Me, file: UploadFile = File(...)
     with con:  # commit before enqueueing: the database is the truth, the queue only a trigger
         get_project(con, user, project_id)
         pdf = PdfRepo(con).create(project_id, file.filename or "untitled.pdf", pages)
+        UsageRepo(con).add(user["id"], PARSE, pdf)
         state.library.pdf_path(pdf["id"]).write_bytes(data)  # inside the transaction: a failed write leaves no row
     state.pipe.submit(pdf["id"])  # if Redis is down, the reconciler enqueues it later
     return pdf
@@ -92,6 +94,7 @@ def reparse(pdf_id: str, con: Con, user: Me):
     limits.parses.use(user)
     with con:  # commit before enqueueing: the database is the truth, the queue only a trigger
         PdfRepo(con).restart(pdf_id)
+        UsageRepo(con).add(user["id"], REPARSE, pdf)
     state.pipe.reparse(pdf_id)
     return {**pdf, "done": 0, "error": None}
 

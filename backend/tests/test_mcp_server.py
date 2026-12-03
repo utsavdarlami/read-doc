@@ -195,11 +195,13 @@ def test_calls_carry_the_callers_token(lib, monkeypatch):
     tools.list_documents()
     assert seen[-1] == {"Authorization": "Bearer drt_test"}
     reset = tools.caller_auth.set("Bearer drt_theirs")
+    reset_from = tools.caller_from.set("8.8.4.4")
     try:
         tools.list_documents()
     finally:
         tools.caller_auth.reset(reset)
-    assert seen[-1] == {"Authorization": "Bearer drt_theirs"}
+        tools.caller_from.reset(reset_from)
+    assert seen[-1] == {"Authorization": "Bearer drt_theirs", "X-Forwarded-For": "8.8.4.4"}
     monkeypatch.setattr(tools, "TOKEN", "")
     with pytest.raises(ToolError, match="access token"):
         tools.list_documents()

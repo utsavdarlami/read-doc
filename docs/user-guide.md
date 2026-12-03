@@ -8,8 +8,12 @@ Everyone has an account and their own library: their projects, documents, notes,
 else can see or reach, even with a link. There's no sign-up page: an admin adds people in **Settings → People**.
 
 **Settings** (the round button with your initial, top right) has your account, **Change password**, **Sign out**, and
-your **access tokens** for Claude. Admins also see **People**, where they add someone, set a forgotten password, or
-remove someone along with their whole library. A sign-in lasts 30 days from when you last used it.
+your **access tokens** for Claude. A sign-in lasts 30 days from when you last used it.
+
+Admins also see **People**, where they add someone, set a forgotten password, sign someone out everywhere, suspend them
+(they can't use the app, but their library is kept) or remove them along with their whole library. Admins see when each
+person was last here, how many pages they had processed, how much space they use, and the IP addresses they used in the
+last 30 days. The app never shows admins anyone else's documents, notes or questions.
 
 ## Adding documents
 

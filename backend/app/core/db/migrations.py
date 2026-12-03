@@ -91,6 +91,14 @@ def add_block_lines(con: sqlite3.Connection) -> None:
             con.execute("ALTER TABLE blocks ADD COLUMN lines TEXT")
 
 
+def add_user_status(con: sqlite3.Connection) -> None:
+    """Gives users `suspended` and `seen` if they were made before those existed."""
+    with con:
+        for column in ("suspended", "seen"):  # fixed names, never user input
+            if column not in _columns(con, "users"):
+                con.execute(f"ALTER TABLE users ADD COLUMN {column} TEXT")
+
+
 # Tables rebuilt by random_ids, in an order where each one's references are already filled.
 REBUILT = ("projects", "pdfs", "blocks", "annotations", "chunks", "sessions", "asks", "schemas", "extractions")
 

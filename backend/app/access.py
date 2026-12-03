@@ -7,7 +7,8 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
 
-from app.core.http import COOKIE, SAFE_METHODS, Con, check_origin, found
+from app.core.http import COOKIE, SAFE_METHODS, Con, check_origin, client_ip, found
+from app.features.accounts.activity import VisitRepo
 from app.features.accounts.repo import API, SESSION, TokenRepo
 from app.features.annotations.repo import AnnotationRepo
 from app.features.ask.repo import AskRepo, SessionRepo
@@ -18,7 +19,15 @@ from app.features.projects.repo import ProjectRepo
 
 def current_user(request: Request, con: Con) -> dict:
     """Who is asking: an access token (`Authorization: Bearer drt_...`, for agents and scripts) or the sign-in
-    cookie (the app). 401 if neither is valid."""
+    cookie (the app). 401 if neither is valid, or the account is suspended."""
+    user = _signed_in(request, con)
+    if user["suspended"]:
+        raise HTTPException(401, "this account is suspended")
+    VisitRepo(con).note(user["id"], client_ip(request))
+    return user
+
+
+def _signed_in(request: Request, con: sqlite3.Connection) -> dict:
     header = request.headers.get("authorization", "")
     if header[:7].lower() == "bearer ":
         user = TokenRepo(con).user_for(header[7:].strip(), API)

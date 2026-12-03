@@ -95,9 +95,12 @@ A crash answers "Something went wrong on the server (ref …)"; the reference fi
 ## Accounts from the command line
 
 - **The first admin** is made on the server: `python -m app.features.accounts.cli add <name> <email> --admin` (in Docker: `docker compose exec backend python -m app.features.accounts.cli ...`). It asks for the password, or reads one line from stdin. A library from before accounts goes to this first admin. `python -m app.features.accounts.cli password <name>` sets a new password if an admin is locked out; `list` shows everyone.
-- **Signing in** sets a cookie (HttpOnly, SameSite=Lax, Secure over HTTPS) that lasts 30 days from its last use. Ten wrong passwords for one name within 15 minutes lock that name for the rest of them. Changes sent from another site's page are refused.
+- **Signing in** sets a cookie (HttpOnly, SameSite=Lax, Secure over HTTPS) that lasts 30 days from its last use. Within 15 minutes, ten wrong passwords for one name from one address lock that name for that address only; 30 from one address lock the address, and 100 for one name lock the name. Changes sent from another site's page are refused.
 - **Access tokens** (`drt_...`, sent as `Authorization: Bearer`) are for agents and scripts; they act as their user until revoked.
 - Passwords are hashed with scrypt; of sessions and tokens only a SHA-256 is stored.
+- **Suspending** someone (Settings → People) refuses their sessions and access tokens from the next request on and takes their waiting jobs out of the queue; nothing is deleted. **Sign out everywhere** ends their sessions and revokes their tokens.
+- **What is recorded about people** (`accounts/activity.py`): when they were last here, the addresses they used in the last 30 days (older ones are deleted; IPv6 is cut to its /64), and the pages they had processed (table `usage`). Not what they read or ask. The access log has no visitor addresses.
+- **A visitor's address** is the last one in `X-Forwarded-For` outside our own network (`core/http.py`, `client_ip`), so one they make up is ignored. From this PC, its network or the tailnet it is `local`: `tailscale serve --tcp` passes no address on.
 - `/status` (the pipeline) is for admins only, as it names everyone's documents.
 
 ## Opening the dev server from another device
@@ -164,7 +167,7 @@ backend/app/              one folder per feature, each with its routes (routes.p
                          same-site check, 404s), db/ (schema, migrations, Library)
   features/
     accounts/            sign-in, your account, access tokens, people (admins); security.py (scrypt, secrets,
-                         the sign-in throttle); cli.py: `python -m app.features.accounts.cli add|password|list`
+                         the sign-in throttles); activity.py (visits, pages processed); cli.py: `python -m app.features.accounts.cli add|password|list`
     projects/            projects, and deleting one with its files
     documents/           uploads (convert.py: images become one-page PDFs), the PDF, its blocks, re-parse
     annotations/         highlights and notes
@@ -195,7 +198,7 @@ Style: `uvx ruff check --fix && uvx ruff format` for Python (settings in `ruff.t
 `npm run lint` in `frontend/` (Prettier, oxlint). The UI follows [`ui_design_guide.md`](../ui_design_guide.md); Python follows
 [`code_writing_tips.md`](../code_writing_tips.md).
 
-Main API routes: `POST /auth/login`, `POST /auth/logout`, `GET /me`, `PUT /me/password`, `GET/POST /me/tokens`, `DELETE /me/tokens/{id}`, `GET/POST /users`, `PUT /users/{id}/password`, `DELETE /users/{id}` (admins), `GET/POST /projects`, `GET/POST /projects/{id}/pdfs`, `GET /projects/{id}/search?q=` (or `POST` with the question in the body), `GET /projects/{id}/sessions` (Ask chats), `GET /sessions/{id}/asks`, `PATCH/DELETE /sessions/{id}`, `POST /projects/{id}/asks` (ask and save), `POST /asks/{id}/rerun`, `GET /pdfs/{id}/blocks`, `GET /pdfs/{id}/file`, `GET/POST /pdfs/{id}/annotations`, `PATCH/DELETE /annotations/{id}`. Interactive docs are at http://localhost:8000/docs while the backend runs.
+Main API routes: `POST /auth/login`, `POST /auth/logout`, `GET /me`, `PUT /me/password`, `GET/POST /me/tokens`, `DELETE /me/tokens/{id}`, `GET/POST /users`, `PUT /users/{id}/password`, `PUT /users/{id}/suspended`, `POST /users/{id}/sign-out`, `DELETE /users/{id}` (admins), `GET/POST /projects`, `GET/POST /projects/{id}/pdfs`, `GET /projects/{id}/search?q=` (or `POST` with the question in the body), `GET /projects/{id}/sessions` (Ask chats), `GET /sessions/{id}/asks`, `PATCH/DELETE /sessions/{id}`, `POST /projects/{id}/asks` (ask and save), `POST /asks/{id}/rerun`, `GET /pdfs/{id}/blocks`, `GET /pdfs/{id}/file`, `GET/POST /pdfs/{id}/annotations`, `PATCH/DELETE /annotations/{id}`. Interactive docs are at http://localhost:8000/docs while the backend runs.
 
 Run the tests with `cd backend && uv run pytest` and `cd worker && uv run pytest` (Redis is faked; nothing needs to be running).
 

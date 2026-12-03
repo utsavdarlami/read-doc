@@ -31,6 +31,19 @@ export const agoPhrase = (t: string) => {
   return /^\d/.test(a) ? `${a} ago` : a
 }
 
+/** "1 page", "1,200 pages". */
+export const plural = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`
+
+/** A server time as a date: "Dec 3, 2026". */
+export const longDate = (t: string) => serverTime(t).toLocaleDateString(undefined, { dateStyle: 'medium' })
+
+/** A size in the unit it reads best in: "0 MB", "0.4 MB", "282 MB", "1.3 GB". */
+export function fileSize(bytes: number) {
+  const mb = bytes / 1024 ** 2
+  const [n, unit] = mb < 1000 ? [mb, 'MB'] : [mb / 1024, 'GB']
+  return `${n.toLocaleString(undefined, { maximumFractionDigits: n < 10 ? 1 : 0 })} ${unit}`
+}
+
 /** A document's name without its file extension. */
 export const documentName = (name: string) => name.replace(/\.(pdf|png|jpe?g|webp)$/i, '')
 

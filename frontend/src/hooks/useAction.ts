@@ -22,9 +22,9 @@ export function useAction(onClose: () => void) {
   return { busy, error, run }
 }
 
-/** The server's reason for a refusal (409, 422, 429: it is written for people), or `fallback`. */
+/** The server's reason for a refusal (403, 409, 422, 429: it is written for people), or `fallback`. */
 export const serverSays = (fallback: string) => (e: unknown) =>
-  e instanceof ApiError && [401, 409, 422, 429].includes(e.status) ? sentence(e.message) : fallback
+  e instanceof ApiError && [401, 403, 409, 422, 429].includes(e.status) ? sentence(e.message) : fallback
 
 const sentence = (s: string) => {
   const t = s.charAt(0).toUpperCase() + s.slice(1)
