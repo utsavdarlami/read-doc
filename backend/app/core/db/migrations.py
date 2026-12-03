@@ -108,6 +108,20 @@ def add_page_limit(con: sqlite3.Connection) -> None:
             con.execute("UPDATE users SET page_limit = ? WHERE admin = 0", (PAGES_MONTH,))
 
 
+def add_guest_until(con: sqlite3.Connection) -> None:
+    """Gives users a `guest_until` column if they were made before guests existed; none of them is one."""
+    with con:
+        if "guest_until" not in _columns(con, "users"):
+            con.execute("ALTER TABLE users ADD COLUMN guest_until TEXT")
+
+
+def add_sample_project(con: sqlite3.Connection) -> None:
+    """Gives samples a `project` column if they were made when all went in one project."""
+    with con:
+        if "project" not in _columns(con, "samples"):
+            con.execute("ALTER TABLE samples ADD COLUMN project TEXT NOT NULL DEFAULT 'Samples'")
+
+
 # Tables rebuilt by random_ids, in an order where each one's references are already filled.
 REBUILT = ("projects", "pdfs", "blocks", "annotations", "chunks", "sessions", "asks", "schemas", "extractions")
 

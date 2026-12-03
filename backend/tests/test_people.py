@@ -132,6 +132,8 @@ def test_the_server_is_managed_only_through_the_admin_site(people):  # noqa: F81
         ("POST", f"/users/{b}/reset-pages"),
         ("POST", f"/users/{b}/sign-out"),
         ("DELETE", f"/users/{b}"),
+        ("GET", "/guests"),
+        ("PUT", "/guests"),
         ("GET", "/status"),
     ):
         assert ana.request(method, path).status_code == 404, path

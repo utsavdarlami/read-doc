@@ -5,7 +5,7 @@ How to do things in the app. For what it is and how it works, see the [README](.
 ## Signing in
 
 Everyone has an account and their own library: their projects, documents, notes, chats and extractions, which nobody
-else can see or reach, even with a link. There's no sign-up page: whoever runs the server adds people.
+else can see or reach, even with a link. Whoever runs the server adds people, and can let visitors in as guests (below).
 
 **Settings** (the round button with your initial, top right) has your account, **Change password**, **Sign out**, and
 your **access tokens** for Claude. A sign-in lasts 30 days from when you last used it.
@@ -24,6 +24,11 @@ on the pages as they're found. If processing stops partway, **Retry** picks up w
 document's menu processes it again from the start.
 
 A document can have up to 200 pages and 50 MB. Two of yours are read at a time; the rest wait their turn.
+
+**Guests.** When whoever runs the server lets visitors in, the sign-in page has **Continue as guest**: pick a name and a
+password, and you have a library of your own, with copies of the sample documents to try. It lasts 7 days, then the account
+and everything in it are deleted. Guests can have 20 pages of documents processed in all, and have no access tokens. No other
+visitor can see your library.
 
 You have **50 pages a month**, unless whoever runs the server gave you another number. Adding a document, re-parsing it
 and extracting from it each use its number of pages; reading, searching, asking and notes are free, and so is trying again

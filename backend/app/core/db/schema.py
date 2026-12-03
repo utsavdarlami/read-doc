@@ -13,7 +13,12 @@ CREATE TABLE IF NOT EXISTS users (
   created TEXT NOT NULL,  -- UTC
   suspended TEXT,  -- since when they may not use the app, UTC; NULL: they may. Their library is kept
   seen TEXT,  -- last here, UTC, to five minutes
-  page_limit INTEGER  -- pages they may have processed a month (app/limits.py); NULL: no limit
+  page_limit INTEGER,  -- pages they may have processed a month (app/limits.py); NULL: no limit
+  guest_until TEXT  -- a guest's account and library are deleted then, UTC (accounts/guests.py); NULL: not a guest
+);
+CREATE TABLE IF NOT EXISTS settings (  -- what an admin turns on and off: guests_open
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS visits (  -- where each user was here from in the last 30 days (accounts/activity.py)
   user_id TEXT NOT NULL REFERENCES users(id),
@@ -55,6 +60,10 @@ CREATE TABLE IF NOT EXISTS pdfs (
   done INTEGER NOT NULL DEFAULT 0,  -- segmented pages 1..done
   error TEXT,
   created TEXT  -- when it was uploaded, UTC
+);
+CREATE TABLE IF NOT EXISTS samples (  -- documents every new guest gets a copy of: only those put here by hand (accounts/cli.py)
+  pdf_id TEXT PRIMARY KEY REFERENCES pdfs(id),
+  project TEXT NOT NULL DEFAULT 'Samples'  -- the name of the guest's project its copy goes in
 );
 CREATE TABLE IF NOT EXISTS blocks (
   id TEXT PRIMARY KEY,  -- "pdf:page:index", index = reading order within the page

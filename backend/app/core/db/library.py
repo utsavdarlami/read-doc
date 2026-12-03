@@ -33,6 +33,8 @@ class Library:
             migrations.add_block_lines(con)
             migrations.add_user_status(con)
             migrations.add_page_limit(con)
+            migrations.add_guest_until(con)
+            migrations.add_sample_project(con)
             stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
             migrations.random_ids(con, self.pdf_path, self.dir / f"library.before-random-ids-{stamp}.db")
         finally:

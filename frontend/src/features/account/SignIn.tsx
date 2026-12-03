@@ -1,8 +1,9 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { BrandMark } from '../../components/icons'
 import { serverSays, useAction } from '../../hooks/useAction'
 import { useTheme } from '../../hooks/useTheme'
-import { signIn, type User } from '../../lib/api'
+import { getGuestOffer, signIn, type GuestOffer, type User } from '../../lib/api'
+import { GuestForm } from './GuestForm'
 
 type Props = {
   /** checking: asking the server who this is; offline: it can't be reached; ended: a session just ran out. */
@@ -13,7 +14,7 @@ type Props = {
   admin?: { signIn: typeof signIn }
 }
 
-/** The sign-in screen. There is no sign-up: whoever runs the server adds people (src/admin). */
+/** The sign-in screen. Whoever runs the server adds people (src/admin), and can let visitors in as guests. */
 export function SignIn({ state, onRetry, onSignedIn, admin }: Props) {
   useTheme() // the chosen theme, before the app (which owns the toggle) is up
   const [login, setLogin] = useState('')
@@ -22,6 +23,21 @@ export function SignIn({ state, onRetry, onSignedIn, admin }: Props) {
   const loginId = useId()
   const passwordId = useId()
   const errorId = useId()
+  const [offer, setOffer] = useState<GuestOffer>() // until it's known, and if it can't be asked, there's no guest button
+  const [asGuest, setAsGuest] = useState(false)
+
+  const asks = !admin && (state === 'out' || state === 'ended')
+  useEffect(() => {
+    if (!asks) return
+    let live = true
+    getGuestOffer().then(
+      o => live && setOffer(o),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [asks])
 
   if (state === 'checking') return <main className="signIn" aria-busy="true" />
 
@@ -40,6 +56,8 @@ export function SignIn({ state, onRetry, onSignedIn, admin }: Props) {
               Try again
             </button>
           </>
+        ) : asGuest && offer ? (
+          <GuestForm offer={offer} onSignedIn={onSignedIn} onBack={() => setAsGuest(false)} />
         ) : (
           <form
             onSubmit={e => {
@@ -95,7 +113,16 @@ export function SignIn({ state, onRetry, onSignedIn, admin }: Props) {
             <button type="submit" className="pill primary signInSubmit" disabled={busy || !login.trim() || !password}>
               {busy ? 'Signing in…' : 'Sign in'}
             </button>
-            {!admin && <p className="signInHint">No account yet? Ask whoever runs this server to add you.</p>}
+            {offer?.open ? (
+              <>
+                <p className="signInOr">No account?</p>
+                <button type="button" className="pill signInOther" onClick={() => setAsGuest(true)}>
+                  Continue as guest
+                </button>
+              </>
+            ) : (
+              offer && <p className="signInHint">No account yet? Ask whoever runs this server to add you.</p>
+            )}
           </form>
         )}
       </div>

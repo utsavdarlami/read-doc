@@ -350,6 +350,7 @@ export default function App({ user, onSignedOut }: Props) {
           onRetryDocuments={docs.reload}
           uploads={uploads.uploads}
           pages={pages}
+          guestUntil={user.guest_until}
           openId={openId}
           onPickProject={id => go({ projectId: id })}
           onNewProject={() => setDialog({ kind: 'newProject' })}

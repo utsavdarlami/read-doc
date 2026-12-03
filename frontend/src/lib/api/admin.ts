@@ -26,6 +26,19 @@ export type Person = User & {
 export const signInAdmin = (login: string, password: string) =>
   manage<User>('/auth/login', json('POST', { login, password }))
 
+/** Whether visitors can make themselves guest accounts, and how much guests use, each with its limit. */
+export type Guests = {
+  open: boolean
+  days: number
+  guests: number
+  guests_max: number
+  pages_today: number
+  pages_day: number
+  samples: string[]
+}
+export const getGuests = () => manage<Guests>('/guests')
+export const setGuestsOpen = (open: boolean) => manage<Guests>('/guests', json('PUT', { open }))
+
 /** Everyone who can sign in, oldest first. */
 export const listPeople = () => manage<Person[]>('/users')
 export const addPerson = (p: { name: string; email: string; password: string; admin: boolean }) =>

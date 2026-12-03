@@ -13,22 +13,20 @@ import { connectCommands } from './connect'
 
 type Props = { user: User; pages?: MonthPages; notices: Pick<Notices, 'info'>; onSignOut: () => void }
 
-type Dialog = { kind: 'password' } | { kind: 'newToken' } | { kind: 'revoke'; token: Token }
+type Dialog = { kind: 'newToken' } | { kind: 'revoke'; token: Token }
 
 export function Settings({ user, pages, notices, onSignOut }: Props) {
   const { info } = notices
-  const tokens = useList(api.listTokens)
-  const [dialog, setDialog] = useState<Dialog>()
-  const close = () => setDialog(undefined)
+  const [changing, setChanging] = useState(false) // the password
 
-  const commands = connectCommands()
+  const guest = user.guest_until !== null
 
   return (
     <main className="home settings">
       <div className="homeInner settingsInner">
         <header className="homeHero">
           <h1>Settings</h1>
-          <p>Your account, and access for Claude and other agents.</p>
+          <p>{guest ? 'Your guest account.' : 'Your account, and access for Claude and other agents.'}</p>
         </header>
 
         <section className="setSection" aria-labelledby="set-account">
@@ -42,10 +40,23 @@ export function Settings({ user, pages, notices, onSignOut }: Props) {
               <dt>Name</dt>
               <dd>{user.name}</dd>
             </div>
-            <div>
-              <dt>Email</dt>
-              <dd>{user.email}</dd>
-            </div>
+            {user.guest_until ? (
+              <div>
+                <dt>Guest until</dt>
+                <dd className="num">
+                  {longDate(user.guest_until)}
+                  <span className="factNote">
+                    Your account is deleted then, with your documents, notes and chats. Until then, your name and
+                    password sign you in from anywhere.
+                  </span>
+                </dd>
+              </div>
+            ) : (
+              <div>
+                <dt>Email</dt>
+                <dd>{user.email}</dd>
+              </div>
+            )}
             <div>
               <dt>Joined</dt>
               <dd className="num">{longDate(user.created)}</dd>
@@ -56,7 +67,7 @@ export function Settings({ user, pages, notices, onSignOut }: Props) {
                 <dd className="num">
                   {pages.limit === null
                     ? `${plural(pages.used, 'page')} processed this month, no limit`
-                    : `${pagesLeft(pages)!.toLocaleString()} of ${pages.limit.toLocaleString()} left until ${monthStart(pages.resets)}`}
+                    : `${pagesLeft(pages)!.toLocaleString()} of ${pages.limit.toLocaleString()} left${pages.resets ? ` until ${monthStart(pages.resets)}` : ''}`}
                   <span className="factNote">
                     Adding, re-parsing and extracting from a document use its number of pages. Reading and searching are
                     free.
@@ -66,7 +77,7 @@ export function Settings({ user, pages, notices, onSignOut }: Props) {
             )}
           </dl>
           <div className="setActions">
-            <button className="pill" onClick={() => setDialog({ kind: 'password' })}>
+            <button className="pill" onClick={() => setChanging(true)}>
               Change password
             </button>
             <button className="pill" onClick={onSignOut}>
@@ -75,45 +86,61 @@ export function Settings({ user, pages, notices, onSignOut }: Props) {
           </div>
         </section>
 
-        <section className="setSection" aria-labelledby="set-tokens">
-          <div className="setHead">
-            <div>
-              <h2 id="set-tokens">Access tokens</h2>
-              <p>
-                Let Claude read, search and annotate your library through MCP. Each token acts as you; revoke one and
-                whatever uses it stops at once.
-              </p>
-            </div>
-            <button className="pill" onClick={() => setDialog({ kind: 'newToken' })}>
-              New token
-            </button>
-          </div>
-          <TokenList
-            tokens={tokens.items}
-            onRetry={tokens.reload}
-            onNew={() => setDialog({ kind: 'newToken' })}
-            onRevoke={token => setDialog({ kind: 'revoke', token })}
-          />
-          <div className="setGuide">
-            <h3>Connect Claude Code</h3>
-            <p>Make a token, then run this with it in place of the placeholder:</p>
-            <CopyField label="the command" text={commands.http} wrap />
-            <p>
-              The same address, <code>{commands.url}</code>, works for the Claude Agent SDK and any MCP client that can
-              send an <code>Authorization: Bearer</code> header. Claude cites passages by block ids such as{' '}
-              <code>k3x9p2qa7m:5:3</code>; each opens at <code>/projects/…/documents/k3x9p2qa7m#k3x9p2qa7m:5:3</code>.
-            </p>
-            <p>
-              It can list, read and search your documents, find similar passages, read your notes and Ask chats, and
-              highlight or annotate blocks. It sees only your library.
-            </p>
-          </div>
-        </section>
+        {!guest && <Tokens info={info} />}
       </div>
 
-      {dialog?.kind === 'password' && (
-        <ChangePasswordDialog onDone={() => info('Password changed. Other sessions are signed out.')} onClose={close} />
+      {changing && (
+        <ChangePasswordDialog
+          onDone={() => info('Password changed. Other sessions are signed out.')}
+          onClose={() => setChanging(false)}
+        />
       )}
+    </main>
+  )
+}
+
+/** Access tokens, and how to connect Claude with one. Not for guests. */
+function Tokens({ info }: Pick<Notices, 'info'>) {
+  const tokens = useList(api.listTokens)
+  const [dialog, setDialog] = useState<Dialog>()
+  const close = () => setDialog(undefined)
+  const commands = connectCommands()
+  return (
+    <>
+      <section className="setSection" aria-labelledby="set-tokens">
+        <div className="setHead">
+          <div>
+            <h2 id="set-tokens">Access tokens</h2>
+            <p>
+              Let Claude read, search and annotate your library through MCP. Each token acts as you; revoke one and
+              whatever uses it stops at once.
+            </p>
+          </div>
+          <button className="pill" onClick={() => setDialog({ kind: 'newToken' })}>
+            New token
+          </button>
+        </div>
+        <TokenList
+          tokens={tokens.items}
+          onRetry={tokens.reload}
+          onNew={() => setDialog({ kind: 'newToken' })}
+          onRevoke={token => setDialog({ kind: 'revoke', token })}
+        />
+        <div className="setGuide">
+          <h3>Connect Claude Code</h3>
+          <p>Make a token, then run this with it in place of the placeholder:</p>
+          <CopyField label="the command" text={commands.http} wrap />
+          <p>
+            The same address, <code>{commands.url}</code>, works for the Claude Agent SDK and any MCP client that can
+            send an <code>Authorization: Bearer</code> header. Claude cites passages by block ids such as{' '}
+            <code>k3x9p2qa7m:5:3</code>; each opens at <code>/projects/…/documents/k3x9p2qa7m#k3x9p2qa7m:5:3</code>.
+          </p>
+          <p>
+            It can list, read and search your documents, find similar passages, read your notes and Ask chats, and
+            highlight or annotate blocks. It sees only your library.
+          </p>
+        </div>
+      </section>
       {dialog?.kind === 'newToken' && (
         <NewTokenDialog onMade={t => tokens.setItems(ts => [t, ...ts])} onClose={close} />
       )}
@@ -133,7 +160,7 @@ export function Settings({ user, pages, notices, onSignOut }: Props) {
           Whatever uses it can't reach your library any more. This can't be undone.
         </ConfirmDialog>
       )}
-    </main>
+    </>
   )
 }
 

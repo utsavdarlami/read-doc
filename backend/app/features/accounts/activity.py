@@ -10,6 +10,13 @@ PARSE, REPARSE, EXTRACTION = "parse", "reparse", "extraction"
 RESET = "reset"  # not work: takes back what the user had used, when an admin gives them their pages again
 
 
+# The rows that count towards a user's limit: this calendar month's (UTC), or for a guest, who is here for days, all of them.
+COUNTED = (
+    "(created >= datetime('now', 'start of month')"
+    " OR EXISTS (SELECT 1 FROM users g WHERE g.id = usage.user_id AND g.guest_until IS NOT NULL))"
+)
+
+
 class VisitRepo:
     def __init__(self, con: sqlite3.Connection):
         self.con = con
@@ -43,7 +50,7 @@ class VisitRepo:
 
 
 class UsageRepo:
-    """Work asked of the GPU, in pages, counted by calendar month (UTC). Kept when the document is deleted."""
+    """Work asked of the GPU, in pages. Kept when the document is deleted. What counts towards a limit: COUNTED."""
 
     def __init__(self, con: sqlite3.Connection):
         self.con = con
@@ -54,26 +61,31 @@ class UsageRepo:
             (user_id, kind, pdf["pages"], pdf["id"]),
         )
 
-    def this_month(self, user_id: str) -> int:
-        """How many pages the user had processed this month."""
+    def used(self, user_id: str) -> int:
+        """How many pages count towards the user's limit."""
         return self.con.execute(
-            "SELECT COALESCE(SUM(pages), 0) FROM usage WHERE user_id = ? AND created >= datetime('now', 'start of month')",
-            (user_id,),
+            f"SELECT COALESCE(SUM(pages), 0) FROM usage WHERE user_id = ? AND {COUNTED}", (user_id,)
+        ).fetchone()[0]
+
+    def guests_today(self) -> int:
+        """How many pages all guests together had processed today (UTC), resets or not."""
+        return self.con.execute(
+            "SELECT COALESCE(SUM(pages), 0) FROM usage WHERE created >= datetime('now', 'start of day') AND kind != ?"
+            " AND user_id IN (SELECT id FROM users WHERE guest_until IS NOT NULL)",
+            (RESET,),
         ).fetchone()[0]
 
     def reset(self, user_id: str) -> None:
-        """Start the user's month again from zero: a row that cancels out the others, which stay as the record. One
+        """Start the user's count again from zero: a row that cancels out the others, which stay as the record. One
         statement, so work counted at the same moment is either cancelled too or still counts."""
         self.con.execute(
             "INSERT INTO usage (user_id, kind, pages, pdf_id, created)"
             " SELECT ?1, ?2, -SUM(pages), '', datetime('now') FROM usage"
-            " WHERE user_id = ?1 AND created >= datetime('now', 'start of month') HAVING SUM(pages) > 0",
+            f" WHERE user_id = ?1 AND {COUNTED} HAVING SUM(pages) > 0",
             (user_id, RESET),
         )
 
     def by_user(self) -> dict[str, int]:
-        """`this_month` for everyone who had any."""
-        rows = self.con.execute(
-            "SELECT user_id, SUM(pages) FROM usage WHERE created >= datetime('now', 'start of month') GROUP BY user_id"
-        )
+        """`used` for everyone who had any."""
+        rows = self.con.execute(f"SELECT user_id, SUM(pages) FROM usage WHERE {COUNTED} GROUP BY user_id")
         return dict(tuple(r) for r in rows)

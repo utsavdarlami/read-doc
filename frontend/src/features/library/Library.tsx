@@ -19,6 +19,8 @@ type Props = {
   uploads: Upload[]
   /** This month's pages, once known. */
   pages?: MonthPages
+  /** When a guest's library is deleted; null for everyone else. */
+  guestUntil: string | null
   openId?: string
   isHome: boolean
   onHome: () => void
@@ -82,6 +84,7 @@ export function Library({
   onRetryDocuments,
   uploads,
   pages,
+  guestUntil,
   openId,
   isHome,
   onHome,
@@ -287,7 +290,7 @@ export function Library({
           })}
         </ul>
       </div>
-      <PagesLeft pages={pages} />
+      <PagesLeft pages={pages} guestUntil={guestUntil} />
     </aside>
   )
 }

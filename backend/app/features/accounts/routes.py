@@ -1,7 +1,8 @@
 """Accounts: signing in and out, your own account and access tokens, and the people who can sign in (`/users`: only for
 admins, and only through the admin site; access.py, `admin_user`).
 
-There is no sign-up: an admin adds people. The first admin is made on the server (cli.py).
+An admin adds people; the first admin is made on the server (cli.py). Visitors can make themselves a guest account while
+an admin lets them (guests.py).
 """
 
 import re
@@ -15,7 +16,7 @@ from app import limits, state
 from app.access import Admin, Me
 from app.core.http import ADMIN_HEADER, COOKIE, LOCAL, Con, check_origin, client_ip, found
 from app.features.accounts.activity import UsageRepo, VisitRepo
-from app.features.accounts.repo import API, SESSION, SESSION_DAYS, TokenRepo, UserRepo
+from app.features.accounts.repo import API, SESSION, SESSION_DAYS, TokenRepo, UserRepo, ended
 from app.features.accounts.security import PASSWORD_MAX, PASSWORD_MIN, Throttle, check_password, hash_password
 from app.features.documents.repo import PdfRepo
 from app.features.projects.repo import ProjectRepo
@@ -75,9 +76,25 @@ def _secure(request: Request) -> bool:
     return request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
 
 
+def start_session(con: sqlite3.Connection, request: Request, response: Response, user: dict) -> None:
+    """Sign the user in: a new session, in a cookie (HttpOnly, 30 days from the last use)."""
+    with con:
+        TokenRepo(con).prune()
+        _, secret = TokenRepo(con).create(user["id"], SESSION)
+    response.set_cookie(
+        COOKIE,
+        secret,
+        max_age=SESSION_DAYS * 24 * 3600,
+        httponly=True,
+        samesite="lax",
+        secure=_secure(request),
+        path="/",
+    )
+
+
 @router.post("/auth/login")
 def login(body: Login, request: Request, response: Response, con: Con):
-    """Sign in with a name or email and a password. Sets the session cookie (HttpOnly, 30 days from the last use)."""
+    """Sign in with a name or email and a password. Sets the session cookie."""
     check_origin(request)
     name, ip = body.login.strip().lower(), client_ip(request)
     keys = [(throttle, f"{name} {ip}"), (throttle_name, name)]
@@ -92,22 +109,13 @@ def login(body: Login, request: Request, response: Response, con: Con):
         raise HTTPException(401, "That name or password isn't right.")
     if user["suspended"]:  # said only to someone who knows the password
         raise HTTPException(403, "This account is suspended. Ask the person who runs this server.")
+    if ended(user):
+        raise HTTPException(403, "This guest account has ended.")
     if ADMIN_HEADER in request.headers and not user["admin"]:
         raise HTTPException(403, "This account can't manage the server.")
     for t, key in keys[:2]:  # not the address's: signing in to one account mustn't reset guessing at others
         t.clear(key)
-    with con:
-        TokenRepo(con).prune()
-        _, secret = TokenRepo(con).create(user["id"], SESSION)
-    response.set_cookie(
-        COOKIE,
-        secret,
-        max_age=SESSION_DAYS * 24 * 3600,
-        httponly=True,
-        samesite="lax",
-        secure=_secure(request),
-        path="/",
-    )
+    start_session(con, request, response, user)
     return user
 
 
@@ -127,15 +135,16 @@ def _public(user: dict) -> dict:
 
 @router.get("/me")
 def me(user: Me):
-    """Who is signed in: {id, name, email, admin, created}."""
+    """Who is signed in: {id, name, email, admin, created, guest_until, ...}. `guest_until` is null unless they're a guest."""
     return _public(user)
 
 
 @router.get("/me/pages")
 def my_pages(con: Con, user: Me):
-    """The pages you had processed this month: {used, limit, resets}. `limit` is null if you have none."""
-    ends = f"{limits.month_end():%Y-%m-%d %H:%M:%S}"
-    return {"used": UsageRepo(con).this_month(user["id"]), "limit": user["page_limit"], "resets": ends}
+    """The pages you had processed this month, or as a guest in all: {used, limit, resets}. `limit` is null if you have
+    none, `resets` if you're a guest: theirs don't start again."""
+    resets = None if user["guest_until"] else f"{limits.month_end():%Y-%m-%d %H:%M:%S}"
+    return {"used": UsageRepo(con).used(user["id"]), "limit": user["page_limit"], "resets": resets}
 
 
 @router.put("/me/password", status_code=204)
@@ -159,6 +168,8 @@ def list_tokens(con: Con, user: Me):
 @router.post("/me/tokens")
 def create_token(body: NewToken, con: Con, user: Me):
     """A new access token: {id, name, created, used, secret}. The secret is shown this once."""
+    if user["guest_until"]:
+        raise HTTPException(403, "Guest accounts can't have access tokens.")
     name = " ".join(body.name.split())
     if not name:
         raise HTTPException(422, "name is required")
@@ -194,6 +205,14 @@ def _someone_else(con: sqlite3.Connection, user_id: str, admin: dict, what: str)
     if user_id == admin["id"]:
         raise HTTPException(409, f"You can't {what} yourself.")
     return found(UserRepo(con).get(user_id), "user")
+
+
+def remove_user(con: sqlite3.Connection, user_id: str) -> None:
+    """The user and everything of theirs, files included."""
+    with con:
+        pdf_ids = delete_projects(con, ProjectRepo(con).ids(user_id))
+        UserRepo(con).delete(user_id)
+    remove_files(pdf_ids)
 
 
 @router.get("/users")
@@ -269,9 +288,6 @@ def sign_out_user(user_id: str, con: Con, admin: Admin):
 @router.delete("/users/{user_id}", status_code=204)
 def delete_user(user_id: str, con: Con, admin: Admin):
     """Remove someone with their whole library: projects, documents, notes, chats and access tokens."""
-    with con:
-        _someone_else(con, user_id, admin, "remove")
-        pdf_ids = delete_projects(con, ProjectRepo(con).ids(user_id))
-        UserRepo(con).delete(user_id)
-    remove_files(pdf_ids)
+    _someone_else(con, user_id, admin, "remove")
+    remove_user(con, user_id)
     return Response(status_code=204)

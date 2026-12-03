@@ -1,5 +1,5 @@
 import type { Person, Visit } from '../lib/api/admin'
-import { serverTime } from '../lib/format'
+import { plural, serverTime } from '../lib/format'
 
 const WEEK = 7 * 86400 * 1000 // in ms
 
@@ -12,3 +12,7 @@ export const hereThisWeek = (users: Person[]) =>
 
 /** Whether they have no pages left this month. */
 export const overLimit = (p: Person) => p.page_limit !== null && p.pages >= p.page_limit
+
+/** What a limit gives them: "50 pages a month", or for a guest "20 pages in all". */
+export const allowance = (p: Person, limit: number) =>
+  `${plural(limit, 'page')} ${p.guest_until ? 'in all' : 'a month'}`

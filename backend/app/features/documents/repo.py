@@ -28,6 +28,31 @@ class PdfRepo:
         )
         return self.get(pdf_id)
 
+    def copy(self, pdf_id: str, project_id: str) -> str:
+        """A copy of a parsed document in another project, with its blocks and search chunks, so nothing has to be parsed
+        or embedded again. Not its notes, questions or extracted values. Returns the copy's id; its file is the caller's
+        to make."""
+        new = new_id()
+        ids = {"old": pdf_id, "new": new, "project": project_id}
+        self.con.execute(
+            "INSERT INTO pdfs (id, project_id, name, pages, done, created)"
+            " SELECT :new, :project, name, pages, done, CURRENT_TIMESTAMP FROM pdfs WHERE id = :old",
+            ids,
+        )
+        self.con.execute(  # a block's id starts with its document's: "pdf:page:index"
+            "INSERT INTO blocks (id, pdf_id, page, label, text, box, cells, lines)"
+            " SELECT :new || substr(id, instr(id, ':')), :new, page, label, text, box, cells, lines"
+            " FROM blocks WHERE pdf_id = :old ORDER BY page, rowid",
+            ids,
+        )
+        self.con.execute(
+            "INSERT INTO chunks (pdf_id, page, top, block_ids, text, hash, model, vec)"
+            """ SELECT :new, page, top, replace(block_ids, '"' || :old || ':', '"' || :new || ':'), text, hash, model, vec"""
+            " FROM chunks WHERE pdf_id = :old ORDER BY id",
+            ids,
+        )
+        return new
+
     def ids(self, project_id: str) -> list[str]:
         return [r[0] for r in self.con.execute("SELECT id FROM pdfs WHERE project_id = ?", (project_id,))]
 
@@ -45,6 +70,7 @@ class PdfRepo:
         )  # left empty
         self.con.execute("DELETE FROM annotations WHERE pdf_id = ?", (pdf_id,))
         self.con.execute("DELETE FROM blocks WHERE pdf_id = ?", (pdf_id,))
+        self.con.execute("DELETE FROM samples WHERE pdf_id = ?", (pdf_id,))  # guests keep the copies they have
         self.con.execute("DELETE FROM pdfs WHERE id = ?", (pdf_id,))
 
     def unfinished(self) -> list[int]:

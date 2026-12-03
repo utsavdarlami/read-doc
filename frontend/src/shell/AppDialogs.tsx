@@ -26,7 +26,7 @@ const backendHint = 'Check that the backend is running, then try again.'
 
 /**
  * The app's dialogs: naming, renaming and deleting projects, documents and chats. `documentsInOpenProject` is the
- * current count for the open project (its project row may be older). `pagesLeft`: this month, for someone with a limit.
+ * current count for the open project (its project row may be older). `pagesLeft`: for someone with a limit.
  */
 export function AppDialogs({
   dialog,
@@ -128,7 +128,7 @@ export function AppDialogs({
           </p>
           {pagesLeft !== undefined && (
             <p>
-              It uses {plural(pdf.pages, 'page')} of the {pagesLeft.toLocaleString()} you have left this month.
+              It uses {plural(pdf.pages, 'page')} of the {pagesLeft.toLocaleString()} you have left.
             </p>
           )}
         </ConfirmDialog>

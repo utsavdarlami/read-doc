@@ -4,25 +4,24 @@ import { useState } from 'react'
 import { Modal } from '../components/Dialogs'
 import { Buttons, Field, Problem } from '../components/Form'
 import { serverSays, useAction } from '../hooks/useAction'
-import { PASSWORD_MIN } from '../lib/api'
+import { NAME_PATTERN, PASSWORD_MIN } from '../lib/api'
 import * as admin from '../lib/api/admin'
 import type { Person } from '../lib/api/admin'
 import { agoPhrase, fileSize, longDate, plural } from '../lib/format'
 import { placeOf } from './visits'
 
 const PAGE_LIMIT_MAX = 1_000_000 // keep in step with the backend's features/accounts/routes.py
-const NAME_PATTERN = '[A-Za-z0-9][A-Za-z0-9._\\-]{1,39}' // keep in step with the backend's features/accounts/routes.py
 
 /** One user: their account, how much they use the server, and where from. */
 const VISITS_SHOWN = 8 // the latest; someone on the move collects many
 
 export function PersonDialog({ person: p, onClose }: { person: Person; onClose: () => void }) {
   const facts: [string, string][] = [
-    ['Email', p.email],
+    p.guest_until ? ['Guest until', longDate(p.guest_until)] : ['Email', p.email],
     ['Joined', longDate(p.created)],
     ['Last here', p.seen ? agoPhrase(p.seen) : 'Not yet'],
     [
-      'This month',
+      p.guest_until ? 'Pages' : 'This month',
       p.page_limit === null
         ? `${plural(p.pages, 'page')}, no limit`
         : `${p.pages.toLocaleString()} of ${plural(p.page_limit, 'page')}`,
@@ -158,7 +157,7 @@ export function PageLimitDialog({
   return (
     <Modal
       title={`${person.name}'s page limit`}
-      description={`Adding, re-parsing and extracting from a document use its number of pages. They've used ${person.pages.toLocaleString()} this month, which counts towards the new limit.`}
+      description={`Adding, re-parsing and extracting from a document use its number of pages. They've used ${person.pages.toLocaleString()}${person.guest_until ? '' : ' this month'}, which counts towards the new limit.`}
       onClose={onClose}
       busy={busy}
       onSubmit={() => {
@@ -172,7 +171,7 @@ export function PageLimitDialog({
     >
       <div className="formStack">
         <Field
-          label="Pages a month"
+          label={person.guest_until ? 'Pages in all' : 'Pages a month'}
           type="number"
           inputMode="numeric"
           min={0}

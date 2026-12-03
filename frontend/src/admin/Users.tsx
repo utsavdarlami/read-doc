@@ -7,17 +7,22 @@ import { useList } from '../hooks/useList'
 import type { Notices } from '../hooks/useNotice'
 import * as admin from '../lib/api/admin'
 import type { Person } from '../lib/api/admin'
-import { agoPhrase, fileSize, plural } from '../lib/format'
+import { agoPhrase, fileSize, longDate, plural } from '../lib/format'
+import { GuestsPanel } from './Guests'
 import { AddPersonDialog, PageLimitDialog, PersonDialog, SetPasswordDialog } from './UserDialogs'
-import { hereThisWeek, overLimit, placeOf } from './visits'
+import { allowance, hereThisWeek, overLimit, placeOf } from './visits'
 
 type Props = { me: string } & Pick<Notices, 'info' | 'fail'>
 
 type PersonDialogKind = 'details' | 'pageLimit' | 'resetPages' | 'setPassword' | 'signOut' | 'suspend' | 'remove'
+/** One item in a list, so it loads, fails and retries as the users do. */
+const loadGuests = () => admin.getGuests().then(g => [g])
+
 type Dialog = { kind: 'addPerson' } | { kind: PersonDialogKind; person: Person }
 
 export function Users({ me, info, fail }: Props) {
   const users = useList(admin.listPeople)
+  const guests = useList(loadGuests)
   const [dialog, setDialog] = useState<Dialog>()
   const close = () => setDialog(undefined)
 
@@ -37,7 +42,13 @@ export function Users({ me, info, fail }: Props) {
             <p>Who can sign in, how much they use this server, and where from. Never what they read.</p>
           </div>
           <div className="adminActions">
-            <button className="pill" onClick={users.reload}>
+            <button
+              className="pill"
+              onClick={() => {
+                users.reload()
+                guests.reload()
+              }}
+            >
               Refresh
             </button>
             <button className="pill primary" onClick={() => setDialog({ kind: 'addPerson' })}>
@@ -46,6 +57,13 @@ export function Users({ me, info, fail }: Props) {
           </div>
         </header>
 
+        {guests.items === 'failed' ? (
+          <Failed what="the guests" onRetry={guests.reload} />
+        ) : (
+          guests.items && (
+            <GuestsPanel guests={guests.items[0]} onChanged={g => guests.setItems(() => [g])} info={info} fail={fail} />
+          )
+        )}
         {users.items === undefined ? (
           <Skeleton />
         ) : users.items === 'failed' ? (
@@ -82,7 +100,7 @@ export function Users({ me, info, fail }: Props) {
             info(
               limit === null
                 ? `${dialog.person.name} has no page limit.`
-                : `${dialog.person.name} gets ${plural(limit, 'page')} a month.`,
+                : `${dialog.person.name} gets ${allowance(dialog.person, limit)}.`,
             )
           }}
           onClose={close}
@@ -102,8 +120,8 @@ export function Users({ me, info, fail }: Props) {
             info(`${dialog.person.name} has all ${plural(dialog.person.page_limit ?? 0, 'page')} again.`)
           }}
         >
-          They've used {dialog.person.pages.toLocaleString()} of {plural(dialog.person.page_limit ?? 0, 'page')} this
-          month. This sets it back to 0. Their limit stays the same.
+          They've used {dialog.person.pages.toLocaleString()} of {plural(dialog.person.page_limit ?? 0, 'page')}
+          {dialog.person.guest_until ? '' : ' this month'}. This sets it back to 0. Their limit stays the same.
         </ConfirmDialog>
       )}
       {dialog?.kind === 'setPassword' && (
@@ -250,9 +268,10 @@ function UserTable(props: {
                   </button>
                   {p.id === me && <span className="tag">You</span>}
                   {p.admin && <span className="tag">Admin</span>}
+                  {p.guest_until && <span className="tag">Guest</span>}
                   {p.suspended && <span className="tag warn">Suspended</span>}
                 </span>
-                <span className="setRowMeta">{p.email}</span>
+                <span className="setRowMeta">{p.guest_until ? `Until ${longDate(p.guest_until)}` : p.email}</span>
               </td>
               <td>{p.seen ? agoPhrase(p.seen) : 'Never'}</td>
               <td>
