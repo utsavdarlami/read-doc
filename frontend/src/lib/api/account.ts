@@ -17,6 +17,8 @@ export type GuestOffer = { open: boolean; days: number; pages: number; samples: 
  * next month starts, UTC, and null for a guest, whose pages don't come back.
  */
 export type MonthPages = { used: number; limit: number | null; resets: string | null }
+/** The bytes your files take, and how many they may; `limit` is null when you have none. */
+export type Storage = { used: number; limit: number | null }
 /** An access token for agents and scripts. `used` is the last use, to the hour, or null. */
 export type Token = { id: string; name: string; created: string; used: string | null }
 
@@ -40,6 +42,7 @@ export const changePassword = (current: string, next: string) =>
 export const deleteAccount = (password: string) => call<void>('/me/delete', json('POST', { password }))
 
 export const getPages = () => call<MonthPages>('/me/pages')
+export const getStorage = () => call<Storage>('/me/storage')
 
 export const listTokens = () => call<Token[]>('/me/tokens')
 /** The new token with its `secret`, which is never shown again. */

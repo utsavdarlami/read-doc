@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS users (
   suspended TEXT,  -- since when they may not use the app, UTC; NULL: they may. Their library is kept
   seen TEXT,  -- last here, UTC, to five minutes
   page_limit INTEGER,  -- pages they may have processed a month (app/limits.py); NULL: no limit
+  storage_limit INTEGER,  -- MB their files may take (app/limits.py); NULL: no limit
   guest_until TEXT  -- a guest's account and library are deleted then, UTC (accounts/guests.py); NULL: not a guest
 );
 CREATE TABLE IF NOT EXISTS settings (  -- what an admin turns on and off: guests_open

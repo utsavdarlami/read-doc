@@ -95,6 +95,13 @@ class PdfRepo:
         )
         return [dict(r) for r in rows]
 
+    def owned_by(self, user_id: str) -> list[str]:
+        """Ids of all the user's documents."""
+        rows = self.con.execute(
+            "SELECT d.id FROM pdfs d JOIN projects p ON p.id = d.project_id WHERE p.user_id = ?", (user_id,)
+        )
+        return [r[0] for r in rows]
+
     def owners(self) -> list[tuple[str, str]]:
         """(user id, document id) for every document."""
         rows = self.con.execute("SELECT p.user_id, d.id FROM pdfs d JOIN projects p ON p.id = d.project_id")

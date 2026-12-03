@@ -9,12 +9,20 @@ import * as admin from '../lib/api/admin'
 import type { Person } from '../lib/api/admin'
 import { agoPhrase, fileSize, longDate, plural } from '../lib/format'
 import { GuestsPanel } from './Guests'
-import { AddPersonDialog, PageLimitDialog, PersonDialog, SetPasswordDialog } from './UserDialogs'
-import { allowance, hereThisWeek, overLimit, placeOf } from './visits'
+import { AddPersonDialog, PageLimitDialog, PersonDialog, SetPasswordDialog, StorageLimitDialog } from './UserDialogs'
+import { allowance, full, hereThisWeek, MB, overLimit, placeOf } from './visits'
 
 type Props = { me: string } & Pick<Notices, 'info' | 'fail'>
 
-type PersonDialogKind = 'details' | 'pageLimit' | 'resetPages' | 'setPassword' | 'signOut' | 'suspend' | 'remove'
+type PersonDialogKind =
+  | 'details'
+  | 'pageLimit'
+  | 'storageLimit'
+  | 'resetPages'
+  | 'setPassword'
+  | 'signOut'
+  | 'suspend'
+  | 'remove'
 /** One item in a list, so it loads, fails and retries as the users do. */
 const loadGuests = () => admin.getGuests().then(g => [g])
 
@@ -101,6 +109,20 @@ export function Users({ me, info, fail }: Props) {
               limit === null
                 ? `${dialog.person.name} has no page limit.`
                 : `${dialog.person.name} gets ${allowance(dialog.person, limit)}.`,
+            )
+          }}
+          onClose={close}
+        />
+      )}
+      {dialog?.kind === 'storageLimit' && (
+        <StorageLimitDialog
+          person={dialog.person}
+          onDone={mb => {
+            users.setItems(ps => ps.map(p => (p.id === dialog.person.id ? { ...p, storage_limit: mb } : p)))
+            info(
+              mb === null
+                ? `${dialog.person.name} has no storage limit.`
+                : `${dialog.person.name} can store ${fileSize(mb * MB)}.`,
             )
           }}
           onClose={close}
@@ -285,13 +307,20 @@ function UserTable(props: {
                   {p.page_limit === null ? 'no limit' : `of ${p.page_limit.toLocaleString()}`}
                 </span>
               </td>
-              <td className="number">{fileSize(p.bytes)}</td>
+              <td className="number">
+                <span className={full(p) ? 'usedUp' : undefined}>{fileSize(p.bytes)}</span>
+                <span className="ofLimit">
+                  {' '}
+                  {p.storage_limit === null ? 'no limit' : `of ${fileSize(p.storage_limit * MB)}`}
+                </span>
+              </td>
               <td>
                 <Menu
                   label={`Actions for ${p.name}`}
                   items={[
                     { label: 'Details…', onSelect: () => onOpen('details', p) },
                     { label: 'Page limit…', onSelect: () => onOpen('pageLimit', p) },
+                    { label: 'Storage limit…', onSelect: () => onOpen('storageLimit', p) },
                     ...(p.page_limit === null
                       ? []
                       : [{ label: 'Reset pages…', onSelect: () => onOpen('resetPages', p) }]),

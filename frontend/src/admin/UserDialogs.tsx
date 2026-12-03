@@ -8,9 +8,11 @@ import { NAME_PATTERN, PASSWORD_MIN } from '../lib/api'
 import * as admin from '../lib/api/admin'
 import type { Person } from '../lib/api/admin'
 import { agoPhrase, fileSize, longDate, plural } from '../lib/format'
-import { placeOf } from './visits'
+import { MB, placeOf } from './visits'
 
-const PAGE_LIMIT_MAX = 1_000_000 // keep in step with the backend's features/accounts/routes.py
+// Keep both in step with the backend's features/accounts/routes.py.
+const PAGE_LIMIT_MAX = 1_000_000
+const STORAGE_LIMIT_MAX = 10_000_000 // MB
 
 /** One user: their account, how much they use the server, and where from. */
 const VISITS_SHOWN = 8 // the latest; someone on the move collects many
@@ -26,7 +28,13 @@ export function PersonDialog({ person: p, onClose }: { person: Person; onClose: 
         ? `${plural(p.pages, 'page')}, no limit`
         : `${p.pages.toLocaleString()} of ${plural(p.page_limit, 'page')}`,
     ],
-    ['Library', `${plural(p.projects, 'project')}, ${plural(p.documents, 'document')}, ${fileSize(p.bytes)}`],
+    ['Library', `${plural(p.projects, 'project')}, ${plural(p.documents, 'document')}`],
+    [
+      'Storage',
+      p.storage_limit === null
+        ? `${fileSize(p.bytes)}, no limit`
+        : `${fileSize(p.bytes)} of ${fileSize(p.storage_limit * MB)}`,
+    ],
   ]
   if (p.suspended) facts.push(['Suspended', `Since ${longDate(p.suspended)}`])
   const more = p.visits.length - VISITS_SHOWN
@@ -139,31 +147,67 @@ export function AddPersonDialog({ onAdded, onClose }: { onAdded: (p: Person) => 
   )
 }
 
+type LimitProps = { person: Person; onDone: (limit: number | null) => void; onClose: () => void }
+
 /** How many pages someone may have processed a month. */
-export function PageLimitDialog({
-  person,
-  onDone,
-  onClose,
-}: {
-  person: Person
+export function PageLimitDialog({ person, ...rest }: LimitProps) {
+  return (
+    <LimitDialog
+      title={`${person.name}'s page limit`}
+      description={`Adding, re-parsing and extracting from a document use its number of pages. They've used ${person.pages.toLocaleString()}${person.guest_until ? '' : ' this month'}, which counts towards the new limit.`}
+      label={person.guest_until ? 'Pages in all' : 'Pages a month'}
+      current={person.page_limit}
+      max={PAGE_LIMIT_MAX}
+      save={limit => admin.setPageLimit(person.id, limit)}
+      {...rest}
+    />
+  )
+}
+
+/** How much space someone's files may take. */
+export function StorageLimitDialog({ person, ...rest }: LimitProps) {
+  return (
+    <LimitDialog
+      title={`${person.name}'s storage limit`}
+      description={`How much space their documents may take. They use ${fileSize(person.bytes)} now. With a limit below that, nothing is deleted, but they can't add more.`}
+      label="Storage in MB"
+      hint="1 GB is 1024 MB."
+      current={person.storage_limit}
+      max={STORAGE_LIMIT_MAX}
+      save={mb => admin.setStorageLimit(person.id, mb)}
+      {...rest}
+    />
+  )
+}
+
+/** A whole number, or no limit. */
+function LimitDialog(props: {
+  title: string
+  description: string
+  label: string
+  hint?: string
+  current: number | null
+  max: number
+  save: (limit: number | null) => Promise<void>
   onDone: (limit: number | null) => void
   onClose: () => void
 }) {
-  const [limited, setLimited] = useState(person.page_limit !== null)
-  const [value, setValue] = useState(person.page_limit === null ? '' : String(person.page_limit))
+  const { title, description, label, hint, current, max, save, onDone, onClose } = props
+  const [limited, setLimited] = useState(current !== null)
+  const [value, setValue] = useState(current === null ? '' : String(current))
   const { busy, error, run } = useAction(onClose)
   const limit = limited ? Number(value) : null
-  const ready = !limited || (/^\d+$/.test(value) && Number(value) <= PAGE_LIMIT_MAX)
+  const ready = !limited || (/^\d+$/.test(value) && Number(value) <= max)
   return (
     <Modal
-      title={`${person.name}'s page limit`}
-      description={`Adding, re-parsing and extracting from a document use its number of pages. They've used ${person.pages.toLocaleString()}${person.guest_until ? '' : ' this month'}, which counts towards the new limit.`}
+      title={title}
+      description={description}
       onClose={onClose}
       busy={busy}
       onSubmit={() => {
         if (ready && !busy)
           run(async () => {
-            await admin.setPageLimit(person.id, limit)
+            await save(limit)
             onDone(limit)
           }, serverSays("Couldn't change the limit."))
       }}
@@ -171,11 +215,12 @@ export function PageLimitDialog({
     >
       <div className="formStack">
         <Field
-          label={person.guest_until ? 'Pages in all' : 'Pages a month'}
+          label={label}
+          hint={hint}
           type="number"
           inputMode="numeric"
           min={0}
-          max={PAGE_LIMIT_MAX}
+          max={max}
           step={1}
           value={limited ? value : ''}
           placeholder={limited ? undefined : 'No limit'}

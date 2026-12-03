@@ -38,6 +38,9 @@ and extracting from it each use its number of pages; reading, searching, asking 
 after a failure. The foot of the sidebar shows what's left and when it resets (the first of the month, UTC). Deleting a
 document doesn't give its pages back. Something that needs more than you have left is refused, and uses nothing.
 
+Your documents can take **1 GB** in all (a guest's 100 MB), unless whoever runs the server gave you another number.
+Settings shows how much you use. Deleting documents makes room again.
+
 ## Reading
 
 Every page is split into labelled blocks (title, heading, paragraph, figure, table, equation, reference…), each

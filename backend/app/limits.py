@@ -2,6 +2,7 @@
 pages of it they get a month. The app shows these messages as they are. `frontend/src/lib/files.ts` has its own copy of
 UPLOAD_MB, to refuse a file before sending it."""
 
+import math
 import sqlite3
 import threading
 import time
@@ -16,6 +17,8 @@ MB = 1024 * 1024
 UPLOAD_MB = 50  # one file
 PAGES_MAX = 200  # one document
 PAGES_MONTH = 50  # processed for one user in a calendar month, unless an admin sets another limit for them
+STORAGE_MB = 1024  # all of one user's files, unless an admin sets another limit for them
+GUEST_STORAGE_MB = 100  # all of one guest's, the samples included
 GUEST_DAYS = 7  # a guest's account and library are deleted after this (accounts/guests.py)
 GUEST_PAGES = 20  # processed for one guest, in all
 GUESTS_PAGES_DAY = 300  # processed for all guests together in a day (UTC)
@@ -95,6 +98,25 @@ def spend(con: sqlite3.Connection, user: dict, kind: str, pdf: dict) -> None:
         ends = month_end()
         raise HTTPException(
             429, f"{has}." if guest else f"{has} this month. You get {limit} again on {ends:%B} {ends.day}."
+        )
+
+
+def _mb(size: int, up: bool) -> str:
+    """A size in MB to one decimal, rounded up or down: what's needed never reads as what's left."""
+    return f"{(math.ceil if up else math.floor)(size / MB * 10) / 10:g} MB"
+
+
+def make_room(user: dict, used: int, size: int) -> None:
+    """429 if a file of `size` bytes doesn't fit in the user's storage, of which `used` bytes are taken. Work out `used`
+    inside the transaction that adds the document, after its first write, for the same reason as in `spend`."""
+    if user["storage_limit"] is None:
+        return
+    left = max(user["storage_limit"] * MB - used, 0)
+    if size > left:
+        raise HTTPException(
+            429,
+            f"This needs {_mb(size, up=True)} and you have {_mb(left, up=False)} of your {user['storage_limit']} MB of"
+            " storage left. Delete documents to make room.",
         )
 
 

@@ -1,11 +1,11 @@
 // Settings, at /settings: your account, and your access tokens with how to connect Claude. Managing the people who can
 // sign in is the admin site's (src/admin), not the app's.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ConfirmDialog } from '../../components/Dialogs'
 import { Failed, Skeleton } from '../../components/ListStates'
 import * as api from '../../lib/api'
 import type { MonthPages, Token, User } from '../../lib/api'
-import { agoPhrase, longDate, monthStart, pagesLeft, plural } from '../../lib/format'
+import { agoPhrase, fileSize, longDate, monthStart, pagesLeft, plural } from '../../lib/format'
 import { useList } from '../../hooks/useList'
 import type { Notices } from '../../hooks/useNotice'
 import { ChangePasswordDialog, CopyField, DeleteAccountDialog, NewTokenDialog } from './AccountDialogs'
@@ -25,6 +25,11 @@ export function Settings({ user, pages, notices, onSignOut, onDeleted }: Props) 
   const { info } = notices
   const [changing, setChanging] = useState(false) // the password
   const [deleting, setDeleting] = useState(false) // the account
+
+  const [storage, setStorage] = useState<api.Storage>() // the row is left out until it's known
+  useEffect(() => {
+    api.getStorage().then(setStorage, () => {})
+  }, [])
 
   const guest = user.guest_until !== null
 
@@ -79,6 +84,19 @@ export function Settings({ user, pages, notices, onSignOut, onDeleted }: Props) 
                     Adding, re-parsing and extracting from a document use its number of pages. Reading and searching are
                     free.
                   </span>
+                </dd>
+              </div>
+            )}
+            {storage && (
+              <div>
+                <dt>Storage</dt>
+                <dd className="num">
+                  {storage.limit === null
+                    ? `${fileSize(storage.used)} used, no limit`
+                    : `${fileSize(storage.used)} of ${fileSize(storage.limit)} used`}
+                  {storage.limit !== null && (
+                    <span className="factNote">Deleting documents makes room for new ones.</span>
+                  )}
                 </dd>
               </div>
             )}

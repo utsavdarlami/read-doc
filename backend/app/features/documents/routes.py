@@ -27,7 +27,8 @@ def list_pdfs(project_id: str, con: Con, user: Me):
 @router.post("/projects/{project_id}/pdfs")
 def upload_pdf(project_id: str, con: Con, user: Me, file: UploadFile = File(...)):
     """Store the PDF (or image, as a PDF) and queue it for segmenting. Poll GET /pdfs/{id}/blocks for progress.
-    413 for a file or document over the limits (app/limits.py), 429 for too many, or more pages than you have left."""
+    413 for a file or document over the limits (app/limits.py), 429 for too many, or more
+    pages or storage than you have left."""
     get_project(con, user, project_id)
     if file.size > limits.UPLOAD_MB * limits.MB:
         raise HTTPException(413, limits.TOO_BIG)
@@ -46,6 +47,7 @@ def upload_pdf(project_id: str, con: Con, user: Me, file: UploadFile = File(...)
     with con:  # commit before enqueueing: the database is the truth, the queue only a trigger
         get_project(con, user, project_id)
         pdf = PdfRepo(con).create(project_id, file.filename or "untitled.pdf", pages)
+        limits.make_room(user, state.library.size(PdfRepo(con).owned_by(user["id"])), len(data))
         limits.spend(con, user, PARSE, pdf)
         state.library.pdf_path(pdf["id"]).write_bytes(data)  # inside the transaction: a failed write leaves no row
     state.pipe.submit(pdf["id"])  # if Redis is down, the reconciler enqueues it later

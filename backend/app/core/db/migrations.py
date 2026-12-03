@@ -12,7 +12,7 @@ from pathlib import Path
 
 from app.core.db.schema import SCHEMA
 from app.core.ids import new_id
-from app.limits import PAGES_MONTH
+from app.limits import GUEST_STORAGE_MB, PAGES_MONTH, STORAGE_MB
 
 log = logging.getLogger(__name__)
 
@@ -113,6 +113,17 @@ def add_guest_until(con: sqlite3.Connection) -> None:
     with con:
         if "guest_until" not in _columns(con, "users"):
             con.execute("ALTER TABLE users ADD COLUMN guest_until TEXT")
+
+
+def add_storage_limit(con: sqlite3.Connection) -> None:
+    """Gives users made before `storage_limit` existed what new ones get: admins no limit, guests less than the others."""
+    with con:
+        if "storage_limit" not in _columns(con, "users"):
+            con.execute("ALTER TABLE users ADD COLUMN storage_limit INTEGER")
+            con.execute(
+                "UPDATE users SET storage_limit = CASE WHEN guest_until IS NULL THEN ? ELSE ? END WHERE admin = 0",
+                (STORAGE_MB, GUEST_STORAGE_MB),
+            )
 
 
 def add_sample_project(con: sqlite3.Connection) -> None:

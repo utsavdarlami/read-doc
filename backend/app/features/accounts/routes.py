@@ -71,6 +71,10 @@ class SetSuspended(BaseModel):
     suspended: bool
 
 
+class SetStorageLimit(BaseModel):
+    mb: Annotated[int, Field(ge=0, le=10_000_000)] | None  # null: no limit
+
+
 class SetPageLimit(BaseModel):
     limit: Annotated[int, Field(ge=0, le=1_000_000)] | None  # null: no limit
 
@@ -151,6 +155,14 @@ def my_pages(con: Con, user: Me):
     return {"used": UsageRepo(con).used(user["id"]), "limit": user["page_limit"], "resets": resets}
 
 
+@router.get("/me/storage")
+def my_storage(con: Con, user: Me):
+    """The bytes your documents' files take, and how many they may: {used, limit}. `limit` is null if you have none."""
+    mb = user["storage_limit"]
+    used = state.library.size(PdfRepo(con).owned_by(user["id"]))
+    return {"used": used, "limit": None if mb is None else mb * limits.MB}
+
+
 @router.put("/me/password", status_code=204)
 def change_password(body: NewPassword, con: Con, user: Me):
     """Change your password. Signs you out everywhere else; access tokens keep working."""
@@ -215,8 +227,7 @@ def revoke_token(token_id: str, con: Con, user: Me):
 def _people(con: sqlite3.Connection) -> list[dict]:
     visits, pages, sizes = VisitRepo(con).by_user(), UsageRepo(con).by_user(), {}
     for user_id, pdf_id in PdfRepo(con).owners():
-        path = state.library.pdf_path(pdf_id)
-        sizes[user_id] = sizes.get(user_id, 0) + (path.stat().st_size if path.exists() else 0)
+        sizes[user_id] = sizes.get(user_id, 0) + state.library.size([pdf_id])
     return [
         u | {"pages": pages.get(u["id"], 0), "bytes": sizes.get(u["id"], 0), "visits": visits.get(u["id"], [])}
         for u in UserRepo(con).list()
@@ -240,8 +251,9 @@ def remove_user(con: sqlite3.Connection, user_id: str) -> None:
 
 @router.get("/users")
 def list_users(con: Con, _: Admin):
-    """Everyone who can sign in, with how many `projects` and `documents` each has and the `bytes` those take, when they
-    were last `seen`, the `pages` they had processed this month and their `page_limit` (null: none), and their `visits`
+    """Everyone who can sign in, with how many `projects` and `documents` each has, the `bytes` those take and their
+    `storage_limit` in MB (null: none), when they were last `seen`, the `pages` they had processed this month and their
+    `page_limit` (null: none), and their `visits`
     in the last 30 days ({ip, first, last}; ip is 'local' from this server's own network)."""
     return _people(con)
 
@@ -287,6 +299,15 @@ def set_page_limit(user_id: str, body: SetPageLimit, con: Con, _: Admin):
     with con:
         found(UserRepo(con).get(user_id), "user")
         UserRepo(con).set_page_limit(user_id, body.limit)
+    return Response(status_code=204)
+
+
+@router.put("/users/{user_id}/storage-limit", status_code=204)
+def set_storage_limit(user_id: str, body: SetStorageLimit, con: Con, _: Admin):
+    """How many MB someone's files may take. Below what they have now, nothing is deleted: they just can't add more."""
+    with con:
+        found(UserRepo(con).get(user_id), "user")
+        UserRepo(con).set_storage_limit(user_id, body.mb)
     return Response(status_code=204)
 
 
