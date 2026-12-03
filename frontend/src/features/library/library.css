@@ -318,6 +318,28 @@
     animation: none;
   }
 }
+/* The pages left this month, at the foot of the sidebar. */
+.pagesLeft {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 18px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.pagesLeft .meter {
+  height: 3px;
+  margin: 2px 0;
+}
+.pagesLeft.none > span:first-child {
+  color: var(--error);
+}
+.pagesReset {
+  font-size: 12px;
+  color: var(--muted);
+}
 /* Documents under a project read as a lighter level than the project itself. */
 .projectNav .pdfList .rowMain {
   padding: 6px 10px;

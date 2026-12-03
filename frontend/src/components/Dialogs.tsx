@@ -189,7 +189,8 @@ type ConfirmDialogProps = {
   children: React.ReactNode
   confirmLabel: string
   busyLabel: string
-  failure: string
+  /** What to say when it fails, or a function of the error (see useAction). */
+  failure: string | ((e: unknown) => string)
   onConfirm: () => Promise<void>
   onClose: () => void
   /** Delete-like (the default): red. False for an action that redoes work but loses nothing. */

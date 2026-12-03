@@ -4,7 +4,7 @@ processed. Never what they read or asked. Addresses are kept for 30 days."""
 import sqlite3
 
 NOTE_EVERY = "-5 minutes"  # a visit is written at most this often, not on every request
-KEEP = "-30 days"  # addresses; also the period pages are counted over
+KEEP = "-30 days"  # addresses
 
 PARSE, REPARSE, EXTRACTION = "parse", "reparse", "extraction"
 
@@ -42,7 +42,7 @@ class VisitRepo:
 
 
 class UsageRepo:
-    """Work asked of the GPU, in pages. Kept when the document is deleted."""
+    """Work asked of the GPU, in pages, counted by calendar month (UTC). Kept when the document is deleted."""
 
     def __init__(self, con: sqlite3.Connection):
         self.con = con
@@ -53,9 +53,16 @@ class UsageRepo:
             (user_id, kind, pdf["pages"], pdf["id"]),
         )
 
-    def pages_by_user(self) -> dict[str, int]:
-        """How many pages each user had processed in the last 30 days."""
+    def this_month(self, user_id: str) -> int:
+        """How many pages the user had processed this month."""
+        return self.con.execute(
+            "SELECT COALESCE(SUM(pages), 0) FROM usage WHERE user_id = ? AND created >= datetime('now', 'start of month')",
+            (user_id,),
+        ).fetchone()[0]
+
+    def by_user(self) -> dict[str, int]:
+        """`this_month` for everyone who had any."""
         rows = self.con.execute(
-            "SELECT user_id, SUM(pages) FROM usage WHERE created > datetime('now', ?) GROUP BY user_id", (KEEP,)
+            "SELECT user_id, SUM(pages) FROM usage WHERE created >= datetime('now', 'start of month') GROUP BY user_id"
         )
         return dict(tuple(r) for r in rows)

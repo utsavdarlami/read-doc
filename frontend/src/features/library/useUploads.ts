@@ -18,9 +18,13 @@ function failure(e: unknown): { error: string; retryable: boolean } {
 
 /**
  * Files on their way to the server, each shown in the sidebar until stored; a failed one stays with its error.
- * `onStored` gets each document once the server has it.
+ * `onStored` gets each document once the server has it; `onRefused` runs when a limit kept one out.
  */
-export function useUploads(onStored: (pdf: Pdf, projectId: string) => void, info: (text: string) => void) {
+export function useUploads(
+  onStored: (pdf: Pdf, projectId: string) => void,
+  onRefused: () => void,
+  info: (text: string) => void,
+) {
   const [uploads, setUploads] = useState<Upload[]>([])
 
   /** Uploads `files` into the project; files that aren't documents are skipped, with a notice. */
@@ -48,6 +52,7 @@ export function useUploads(onStored: (pdf: Pdf, projectId: string) => void, info
     } catch (e) {
       const failed = failure(e)
       setUploads(us => us.map(x => (x.key === u.key ? { ...x, ...failed } : x)))
+      if (e instanceof ApiError && e.status === 429) onRefused()
     }
   }
 

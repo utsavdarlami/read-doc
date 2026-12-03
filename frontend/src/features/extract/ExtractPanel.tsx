@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Extraction, ExtractSchema, FieldValue, NewValue, Pdf, Prop } from '../../lib/api'
-import { agoPhrase } from '../../lib/format'
+import { agoPhrase, plural } from '../../lib/format'
 import { CloseIcon, CopyIcon, FieldsIcon, PencilIcon, RetryIcon } from '../../components/icons'
 import { ConfirmDialog } from '../../components/Dialogs'
 import { Menu } from '../../components/Menu'
@@ -11,11 +11,12 @@ import type { ExtractState } from './useExtract'
 type Props = {
   x: ExtractState
   doc: Pdf
+  /** This month, for someone with a limit. */
+  pagesLeft?: number
   /** The document is still being parsed: nothing can run yet. */
   segmenting: boolean
   /** It has tables parsed before tables kept their cells: re-parsing would help. */
   oldTables: boolean
-  /** Show these blocks in the document, selected. */
   /** Show a value in the document (`path` names it: "total", "items.2.price"). */
   onOpen: (path: string, value: FieldValue) => void
   /** The value shown in the document, if any. */
@@ -34,13 +35,15 @@ type Edit = (path: string, value: NewValue | null) => Promise<void>
  * in the document; values the model was less sure of say Check. Any value can be corrected: typed, or picked in the
  * page (the selection bar's "Use as"). See docs/extract-ui.md.
  */
-export function ExtractPanel({ x, doc, segmenting, oldTables, onOpen, shown, onCopied, onClose }: Props) {
+export function ExtractPanel({ x, doc, pagesLeft, segmenting, oldTables, onOpen, shown, onCopied, onClose }: Props) {
   const [dialog, setDialog] = useState<
     { kind: 'edit'; schema?: ExtractSchema } | { kind: 'delete'; schema: ExtractSchema }
   >()
   const { schema, extraction } = x
   const queued = extraction?.status === 'queued'
   const canRun = !segmenting && !doc.error
+  // What a run takes of this month's pages, for someone with a limit. Trying again after a failure is free.
+  const cost = pagesLeft === undefined || queued || extraction?.status === 'failed' ? undefined : doc.pages
 
   async function save(name: string, json: ExtractSchema['json'], run: boolean, id?: string) {
     const s = await x.saveSchema(id, name, json)
@@ -117,6 +120,7 @@ export function ExtractPanel({ x, doc, segmenting, oldTables, onOpen, shown, onC
 
       {schema && (
         <footer className="extractFoot">
+          {cost !== undefined && <span className="extractCost">Uses {plural(cost, 'page')}</span>}
           {extraction?.result && (
             <button
               className="pill"

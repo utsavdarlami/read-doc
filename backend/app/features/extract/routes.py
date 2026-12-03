@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from app import limits, state
 from app.access import Me, get_extraction, get_pdf, get_project, get_schema
 from app.core.http import Con
-from app.features.accounts.activity import EXTRACTION, UsageRepo
+from app.features.accounts.activity import EXTRACTION
 from app.features.documents.repo import BlockRepo
 from app.features.extract.repo import ExtractionRepo, SchemaRepo
 from app.features.extract.rules import BadSchema, check_schema, places
@@ -148,7 +148,7 @@ def list_extractions(pdf_id: str, con: Con, user: Me):
 @router.post("/pdfs/{pdf_id}/extractions")
 def run_extraction(pdf_id: str, body: Run, con: Con, user: Me):
     """Run the schema on the document, now (queued on the GPU worker). Earlier values stay until the new ones
-    arrive; the user's edits stay for good."""
+    arrive; the user's edits stay for good. Costs the document's pages, unless the last run failed."""
     pdf = get_pdf(con, user, pdf_id)
     if pdf["error"]:
         raise HTTPException(409, "the document failed to parse; retry parsing first")
@@ -159,8 +159,12 @@ def run_extraction(pdf_id: str, body: Run, con: Con, user: Me):
         schema = get_schema(con, user, body.schema_id)
         if schema["project_id"] != pdf["project_id"]:
             raise HTTPException(422, "the schema belongs to another project")
+        failed = any(
+            e["schema_id"] == schema["id"] and e["status"] == "failed" for e in ExtractionRepo(con).for_pdf(pdf_id)
+        )
         extraction = ExtractionRepo(con).start(pdf_id, schema)
-        UsageRepo(con).add(user["id"], EXTRACTION, pdf)
+        if not failed:  # trying again after a failure is free, as it is for parsing
+            limits.spend(con, user, EXTRACTION, pdf)
     state.pipe.extract(extraction["id"])  # if Redis is down, the reconciler enqueues it later
     return _live(con, get_extraction(con, user, extraction["id"]))
 

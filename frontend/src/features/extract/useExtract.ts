@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import * as api from '../../lib/api'
 import type { Extraction, ExtractSchema, JsonSchema, NewValue } from '../../lib/api'
 import { store, stored } from '../../lib/storage'
+import { serverSays } from '../../hooks/useAction'
 import { useLatest } from '../../hooks/useLatest'
 import { useResetOnChange } from '../../hooks/useResetOnChange'
 import { tryAgain, type Notices } from '../../hooks/useNotice'
@@ -16,9 +17,14 @@ const projectKey = (projectId: string) => `extractSchema:project:${projectId}`
 /**
  * Extraction for the open document: the project's schemas, the document's extractions (one per schema), and the
  * schema picked. Runs only when asked (run()); a queued run is polled until it's done or failed. Requests for another
- * project or document are dropped when it changes.
+ * project or document are dropped when it changes. `onRun`: a run started or was refused, so the pages left may differ.
  */
-export function useExtract(projectId: string | undefined, pdfId: string | undefined, notices: Notices) {
+export function useExtract(
+  projectId: string | undefined,
+  pdfId: string | undefined,
+  notices: Notices,
+  onRun: () => void,
+) {
   const [schemas, setSchemas] = useState<ExtractSchema[]>([])
   const [schemasState, setSchemasState] = useState<Loading>('loading')
   const [schemasAttempt, setSchemasAttempt] = useState(0)
@@ -123,9 +129,10 @@ export function useExtract(projectId: string | undefined, pdfId: string | undefi
       const x = await api.runExtraction(forPdf, schemaId)
       if (at.current.pdfId === forPdf) replace(x)
     } catch (e) {
-      notify.current.fail("Couldn't start the extraction.", e)
+      notify.current.fail(serverSays("Couldn't start the extraction.")(e), e)
     } finally {
       setStarting(false)
+      onRun()
     }
   }
 

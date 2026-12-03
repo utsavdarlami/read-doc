@@ -8,12 +8,12 @@ import type { Notices } from '../hooks/useNotice'
 import * as admin from '../lib/api/admin'
 import type { Person } from '../lib/api/admin'
 import { agoPhrase, fileSize, plural } from '../lib/format'
-import { AddPersonDialog, PersonDialog, SetPasswordDialog } from './UserDialogs'
-import { hereThisWeek, placeOf } from './visits'
+import { AddPersonDialog, PageLimitDialog, PersonDialog, SetPasswordDialog } from './UserDialogs'
+import { hereThisWeek, overLimit, placeOf } from './visits'
 
 type Props = { me: string } & Pick<Notices, 'info' | 'fail'>
 
-type PersonDialogKind = 'details' | 'setPassword' | 'signOut' | 'suspend' | 'remove'
+type PersonDialogKind = 'details' | 'pageLimit' | 'setPassword' | 'signOut' | 'suspend' | 'remove'
 type Dialog = { kind: 'addPerson' } | { kind: PersonDialogKind; person: Person }
 
 export function Users({ me, info, fail }: Props) {
@@ -67,7 +67,23 @@ export function Users({ me, info, fail }: Props) {
         <AddPersonDialog
           onAdded={p => {
             users.setItems(ps => [...ps, p])
-            info(`Added ${p.name}.`)
+            info(
+              `Added ${p.name}, ${p.page_limit === null ? 'with no page limit' : `with ${plural(p.page_limit, 'page')} a month`}.`,
+            )
+          }}
+          onClose={close}
+        />
+      )}
+      {dialog?.kind === 'pageLimit' && (
+        <PageLimitDialog
+          person={dialog.person}
+          onDone={limit => {
+            users.setItems(ps => ps.map(p => (p.id === dialog.person.id ? { ...p, page_limit: limit } : p)))
+            info(
+              limit === null
+                ? `${dialog.person.name} has no page limit.`
+                : `${dialog.person.name} gets ${plural(limit, 'page')} a month.`,
+            )
           }}
           onClose={close}
         />
@@ -135,7 +151,7 @@ function Totals({ users }: { users: Person[] }) {
   const tiles = [
     ['Users', users.length.toLocaleString()],
     ['Here this week', hereThisWeek(users).toLocaleString()],
-    ['Pages in 30 days', sum(p => p.pages).toLocaleString()],
+    ['Pages this month', sum(p => p.pages).toLocaleString()],
     ['Storage', fileSize(sum(p => p.bytes))],
   ]
   return (
@@ -155,7 +171,7 @@ const COLUMNS: { key: SortKey | 'from'; label: string; number?: boolean }[] = [
   { key: 'name', label: 'User' },
   { key: 'seen', label: 'Last here' },
   { key: 'from', label: 'From' },
-  { key: 'pages', label: 'Pages in 30 days', number: true },
+  { key: 'pages', label: 'Pages this month', number: true },
   { key: 'bytes', label: 'Storage', number: true },
 ]
 
@@ -225,13 +241,20 @@ function UserTable(props: {
                 {p.visits.length ? placeOf(p.visits[0]) : '–'}
                 {p.visits.length > 1 && <span className="moreVisits"> +{p.visits.length - 1}</span>}
               </td>
-              <td className="number">{p.pages.toLocaleString()}</td>
+              <td className="number">
+                <span className={overLimit(p) ? 'usedUp' : undefined}>{p.pages.toLocaleString()}</span>
+                <span className="ofLimit">
+                  {' '}
+                  {p.page_limit === null ? 'no limit' : `of ${p.page_limit.toLocaleString()}`}
+                </span>
+              </td>
               <td className="number">{fileSize(p.bytes)}</td>
               <td>
                 <Menu
                   label={`Actions for ${p.name}`}
                   items={[
                     { label: 'Details…', onSelect: () => onOpen('details', p) },
+                    { label: 'Page limit…', onSelect: () => onOpen('pageLimit', p) },
                     ...(p.id === me
                       ? []
                       : [

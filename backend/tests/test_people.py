@@ -128,6 +128,7 @@ def test_the_server_is_managed_only_through_the_admin_site(people):  # noqa: F81
         ("POST", "/users"),
         ("PUT", f"/users/{b}/password"),
         ("PUT", f"/users/{b}/suspended"),
+        ("PUT", f"/users/{b}/page-limit"),
         ("POST", f"/users/{b}/sign-out"),
         ("DELETE", f"/users/{b}"),
         ("GET", "/status"),

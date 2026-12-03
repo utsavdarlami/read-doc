@@ -4,18 +4,18 @@ import { useState } from 'react'
 import { ConfirmDialog } from '../../components/Dialogs'
 import { Failed, Skeleton } from '../../components/ListStates'
 import * as api from '../../lib/api'
-import type { Token, User } from '../../lib/api'
-import { agoPhrase, longDate } from '../../lib/format'
+import type { MonthPages, Token, User } from '../../lib/api'
+import { agoPhrase, longDate, monthStart, pagesLeft, plural } from '../../lib/format'
 import { useList } from '../../hooks/useList'
 import type { Notices } from '../../hooks/useNotice'
 import { ChangePasswordDialog, CopyField, NewTokenDialog } from './AccountDialogs'
 import { connectCommands } from './connect'
 
-type Props = { user: User; notices: Pick<Notices, 'info'>; onSignOut: () => void }
+type Props = { user: User; pages?: MonthPages; notices: Pick<Notices, 'info'>; onSignOut: () => void }
 
 type Dialog = { kind: 'password' } | { kind: 'newToken' } | { kind: 'revoke'; token: Token }
 
-export function Settings({ user, notices, onSignOut }: Props) {
+export function Settings({ user, pages, notices, onSignOut }: Props) {
   const { info } = notices
   const tokens = useList(api.listTokens)
   const [dialog, setDialog] = useState<Dialog>()
@@ -50,6 +50,20 @@ export function Settings({ user, notices, onSignOut }: Props) {
               <dt>Joined</dt>
               <dd className="num">{longDate(user.created)}</dd>
             </div>
+            {pages && (
+              <div>
+                <dt>Pages</dt>
+                <dd className="num">
+                  {pages.limit === null
+                    ? `${plural(pages.used, 'page')} processed this month, no limit`
+                    : `${pagesLeft(pages)!.toLocaleString()} of ${pages.limit.toLocaleString()} left until ${monthStart(pages.resets)}`}
+                  <span className="factNote">
+                    Adding, re-parsing and extracting from a document use its number of pages. Reading and searching are
+                    free.
+                  </span>
+                </dd>
+              </div>
+            )}
           </dl>
           <div className="setActions">
             <button className="pill" onClick={() => setDialog({ kind: 'password' })}>

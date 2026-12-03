@@ -1,16 +1,21 @@
-"""What one user may ask of the server: how big an upload can be, and how often they can start work on the GPU. The app
-shows these messages as they are. `frontend/src/lib/files.ts` has its own copy of UPLOAD_MB, to refuse a file before
-sending it."""
+"""What one user may ask of the server: how big an upload can be, how often they can start work on the GPU, and how many
+pages of it they get a month. The app shows these messages as they are. `frontend/src/lib/files.ts` has its own copy of
+UPLOAD_MB, to refuse a file before sending it."""
 
+import sqlite3
 import threading
 import time
 from collections import defaultdict, deque
+from datetime import UTC, datetime
 
 from fastapi import HTTPException
+
+from app.features.accounts.activity import UsageRepo
 
 MB = 1024 * 1024
 UPLOAD_MB = 50  # one file
 PAGES_MAX = 200  # one document
+PAGES_MONTH = 50  # processed for one user in a calendar month, unless an admin sets another limit for them
 UNFINISHED_MAX = 20  # documents one user can have waiting or being parsed
 ACTIVE_MAX = 2  # of those, how many are parsed at a time (pipeline/scheduler.py); the rest wait their turn
 
@@ -48,6 +53,31 @@ parses = RateLimit(60, HOUR, "documents parsed in the last hour")  # uploads, re
 renames = RateLimit(60, HOUR, "renames in the last hour")  # each one embeds the document again
 extractions = RateLimit(60, HOUR, "extractions in the last hour")
 searches = RateLimit(30, 60, "searches in the last minute")  # reranking one takes the GPU ~1.3 s
+
+
+def month_end() -> datetime:
+    """When the pages start again from zero: the first of next month, UTC."""
+    now = datetime.now(UTC)
+    return datetime(now.year + now.month // 12, now.month % 12 + 1, 1, tzinfo=UTC)
+
+
+def spend(con: sqlite3.Connection, user: dict, kind: str, pdf: dict) -> None:
+    """Count the document's pages towards the user's month, or 429 if they don't have that many left. Call it inside the
+    transaction that starts the work, so a refusal undoes both. It writes before it adds up: SQLite lets one writer in at
+    a time, so two requests at once can't both take the last pages."""
+    UsageRepo(con).add(user["id"], kind, pdf)
+    limit = user["page_limit"]
+    if limit is None:
+        return
+    left = limit - (UsageRepo(con).this_month(user["id"]) - pdf["pages"])
+    if pdf["pages"] > left:
+        need = "1 page" if pdf["pages"] == 1 else f"{pdf['pages']} pages"
+        ends = month_end()
+        raise HTTPException(
+            429,
+            f"This needs {need} and you have {max(left, 0)} of your {limit} left this month."
+            f" You get {limit} again on {ends:%B} {ends.day}.",
+        )
 
 
 class BodyLimit:

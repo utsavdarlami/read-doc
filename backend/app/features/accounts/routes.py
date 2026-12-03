@@ -11,7 +11,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from app import state
+from app import limits, state
 from app.access import Admin, Me
 from app.core.http import ADMIN_HEADER, COOKIE, LOCAL, Con, check_origin, client_ip, found
 from app.features.accounts.activity import UsageRepo, VisitRepo
@@ -64,6 +64,10 @@ class SetPassword(BaseModel):
 
 class SetSuspended(BaseModel):
     suspended: bool
+
+
+class SetPageLimit(BaseModel):
+    limit: Annotated[int, Field(ge=0, le=1_000_000)] | None  # null: no limit
 
 
 def _secure(request: Request) -> bool:
@@ -127,6 +131,13 @@ def me(user: Me):
     return _public(user)
 
 
+@router.get("/me/pages")
+def my_pages(con: Con, user: Me):
+    """The pages you had processed this month: {used, limit, resets}. `limit` is null if you have none."""
+    ends = f"{limits.month_end():%Y-%m-%d %H:%M:%S}"
+    return {"used": UsageRepo(con).this_month(user["id"]), "limit": user["page_limit"], "resets": ends}
+
+
 @router.put("/me/password", status_code=204)
 def change_password(body: NewPassword, con: Con, user: Me):
     """Change your password. Signs you out everywhere else; access tokens keep working."""
@@ -168,7 +179,7 @@ def revoke_token(token_id: str, con: Con, user: Me):
 
 
 def _people(con: sqlite3.Connection) -> list[dict]:
-    visits, pages, sizes = VisitRepo(con).by_user(), UsageRepo(con).pages_by_user(), {}
+    visits, pages, sizes = VisitRepo(con).by_user(), UsageRepo(con).by_user(), {}
     for user_id, pdf_id in PdfRepo(con).owners():
         path = state.library.pdf_path(pdf_id)
         sizes[user_id] = sizes.get(user_id, 0) + (path.stat().st_size if path.exists() else 0)
@@ -188,8 +199,8 @@ def _someone_else(con: sqlite3.Connection, user_id: str, admin: dict, what: str)
 @router.get("/users")
 def list_users(con: Con, _: Admin):
     """Everyone who can sign in, with how many `projects` and `documents` each has and the `bytes` those take, when they
-    were last `seen`, the `pages` they had processed in the last 30 days, and their `visits` in that time
-    ({ip, first, last}; ip is 'local' from this server's own network)."""
+    were last `seen`, the `pages` they had processed this month and their `page_limit` (null: none), and their `visits`
+    in the last 30 days ({ip, first, last}; ip is 'local' from this server's own network)."""
     return _people(con)
 
 
@@ -225,6 +236,15 @@ def suspend_user(user_id: str, body: SetSuspended, con: Con, admin: Admin):
         UserRepo(con).set_suspended(user_id, body.suspended)
     if body.suspended:
         state.pipe.pause(user_id)  # afterwards the reconciler picks their documents up again
+    return Response(status_code=204)
+
+
+@router.put("/users/{user_id}/page-limit", status_code=204)
+def set_page_limit(user_id: str, body: SetPageLimit, con: Con, _: Admin):
+    """How many pages someone may have processed a month, from now on and including this month."""
+    with con:
+        found(UserRepo(con).get(user_id), "user")
+        UserRepo(con).set_page_limit(user_id, body.limit)
     return Response(status_code=204)
 
 

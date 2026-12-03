@@ -7,12 +7,14 @@ from datetime import UTC, datetime, timedelta
 
 from app.core.ids import new_id
 from app.features.accounts.security import SESSION_PREFIX, TOKEN_PREFIX, digest, new_secret
+from app.limits import PAGES_MONTH
 
 SESSION, API = "session", "api"
 SESSION_DAYS = 30  # a sign-in lasts this long after its last use
 TOUCH_EVERY = timedelta(hours=1)  # `used` and a session's expiry are written at most this often, not on every request
 
-PUBLIC = "u.id, u.name, u.email, u.admin, u.created, u.suspended"  # a user as the API gives it: never the password hash
+# A user as the API gives it: never the password hash.
+PUBLIC = "u.id, u.name, u.email, u.admin, u.created, u.suspended, u.page_limit"
 
 
 def _now() -> datetime:
@@ -63,11 +65,11 @@ class UserRepo:
         return None if row is None else ("name" if row["by_name"] else "email")
 
     def create(self, name: str, email: str, password_hash: str, admin: bool = False) -> dict:
-        """Add someone. An admin also takes any projects that have no owner: a library from before accounts."""
+        """Add someone. An admin has no page limit, and takes any projects that have no owner: a library from before accounts."""
         user_id = new_id()
         self.con.execute(
-            "INSERT INTO users (id, name, email, password, admin, created) VALUES (?, ?, ?, ?, ?, ?)",
-            (user_id, name, email, password_hash, int(admin), _text(_now())),
+            "INSERT INTO users (id, name, email, password, admin, created, page_limit) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (user_id, name, email, password_hash, int(admin), _text(_now()), None if admin else PAGES_MONTH),
         )
         if admin:
             self.con.execute("UPDATE projects SET user_id = ? WHERE user_id IS NULL", (user_id,))
@@ -81,6 +83,9 @@ class UserRepo:
             "UPDATE users SET suspended = CASE WHEN ? THEN COALESCE(suspended, datetime('now')) END WHERE id = ?",
             (suspended, user_id),
         )
+
+    def set_page_limit(self, user_id: str, limit: int | None) -> None:
+        self.con.execute("UPDATE users SET page_limit = ? WHERE id = ?", (limit, user_id))
 
     def delete(self, user_id: str) -> None:
         """Delete the user, their sessions and tokens, and the record of their visits and usage; delete their projects
