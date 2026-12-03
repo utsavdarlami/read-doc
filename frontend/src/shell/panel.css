@@ -47,3 +47,56 @@
   line-height: 1.6;
   color: var(--muted);
 }
+/* The panel's left edge, to drag. Mostly over the panel's own padding: the paper's scrollbar is on the other side. */
+.panelResizer {
+  position: absolute;
+  z-index: 7; /* above the panel where it covers the paper */
+  top: 0;
+  bottom: 0;
+  right: calc(var(--notes-w) - 8px);
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+/* A short grip shows that it moves; the whole edge lights up when it's about to. */
+.panelResizer::before,
+.panelResizer::after {
+  content: '';
+  position: absolute;
+  left: 1px;
+  width: 3px;
+  border-radius: 2px;
+  transition:
+    background 0.12s,
+    opacity 0.12s;
+}
+.panelResizer::before {
+  top: calc(50% - 16px);
+  height: 32px;
+  background: var(--muted);
+  opacity: 0.45;
+}
+.panelResizer::after {
+  inset-block: 0;
+  background: var(--primary);
+  opacity: 0;
+}
+.panelResizer:hover::after {
+  opacity: 0.25;
+}
+.panelResizer:active::after,
+.panelResizer:focus-visible::after {
+  opacity: 0.6;
+}
+@media (pointer: coarse) {
+  .panelResizer {
+    right: calc(var(--notes-w) - 12px);
+    width: 24px;
+  }
+  .panelResizer::before,
+  .panelResizer::after {
+    left: 11px;
+  }
+}

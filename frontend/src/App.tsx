@@ -36,6 +36,7 @@ import { useSelection } from './features/reader/useSelection'
 import { AppDialogs, type Dialog, type DialogActions } from './shell/AppDialogs'
 import { DropOverlay } from './shell/DropOverlay'
 import { FloatingBar } from './shell/FloatingBar'
+import { PanelResizer } from './shell/PanelResizer'
 import { Titlebar } from './shell/Titlebar'
 import { useFileDrop } from './shell/useFileDrop'
 
@@ -111,6 +112,7 @@ export default function App({ user, onSignedOut }: Props) {
   const extractShown = extractOpen && projectKnown && !!open
   const askShown = askOpen && projectKnown && !extractShown
   const notesShown = !!reading.doc && notesOpen && !askShown && !extractShown
+  const panelShown = notesShown || askShown || extractShown
   const showNotes = () => {
     setNotesOpen(true)
     setAskOpen(false)
@@ -338,12 +340,7 @@ export default function App({ user, onSignedOut }: Props) {
   const pick = (kind: 'renameProject' | 'deleteProject') => (project: Project) => setDialog({ kind, project })
 
   return (
-    <div
-      className={
-        'app' + (notesShown || askShown || extractShown ? ' withNotes' : '') + (libraryOpen ? '' : ' noLibrary')
-      }
-      {...drop.handlers}
-    >
+    <div className={'app' + (panelShown ? ' withNotes' : '') + (libraryOpen ? '' : ' noLibrary')} {...drop.handlers}>
       {libraryOpen && (
         <Library
           isHome={isHome}
@@ -436,6 +433,7 @@ export default function App({ user, onSignedOut }: Props) {
                 />
               )}
             </Reader>
+            {panelShown && <PanelResizer />}
             {askShown && projectId !== undefined && (
               <AskPanel
                 projectId={projectId}
