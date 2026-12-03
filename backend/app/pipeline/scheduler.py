@@ -9,7 +9,6 @@ import time
 from contextlib import closing
 
 import redis
-from rq import Queue
 from rq.job import JobStatus
 
 from app.core.db import Library
@@ -20,7 +19,7 @@ from app.features.extract.rules import rows_payload
 from app.features.search import retrieval
 from app.features.search.repo import ChunkRepo
 from app.limits import ACTIVE_MAX
-from app.pipeline.jobqueue import DAY, EMBED_TEXTS, EXTRACT, GPU_QUEUE, SEGMENT_CHUNK, delete_job, fetch_job
+from app.pipeline.jobqueue import DAY, EMBED_TEXTS, EXTRACT, GPU_QUEUE, SEGMENT_CHUNK, delete_job, fetch_job, open_queue
 
 log = logging.getLogger(__name__)
 
@@ -55,7 +54,7 @@ def attempts_key(job_id: str) -> str:
 class Scheduler:
     def __init__(self, library: Library, r: redis.Redis):
         self.library, self.r = library, r
-        self.queue = Queue(GPU_QUEUE, connection=r)
+        self.queue = open_queue(GPU_QUEUE, r)
         self._lock = threading.Lock()  # the results consumer and the reconciler both submit
 
     def submit(self, pdf_id: str) -> None:

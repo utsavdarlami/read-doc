@@ -8,6 +8,7 @@ Runs in fp32: on the GTX 1660 (no tensor cores) fp16 was 3x slower with the same
 RERANK_DEVICE overrides. Benchmark and the choice over Qwen3-Reranker: NOTES.md, "Retrieval: findings and decisions".
 """
 
+import base64
 import logging
 import os
 import threading
@@ -61,6 +62,6 @@ def score(query: str, passages: list[str]) -> np.ndarray:
     return np.concatenate(out) if out else np.zeros(0, np.float32)
 
 
-def rerank(query: str, passages: list[str]) -> bytes:
-    """The job: one float32 score per passage, in order, as bytes."""
-    return np.ascontiguousarray(score(query, passages), dtype=np.float32).tobytes()
+def rerank(query: str, passages: list[str]) -> str:
+    """The job: one float32 score per passage, in order, as base64, since a job's result is JSON."""
+    return base64.b64encode(np.asarray(score(query, passages), dtype=np.float32).tobytes()).decode()

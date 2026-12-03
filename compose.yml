@@ -62,7 +62,7 @@ services:
       - sh
       - -c
       - >-
-        exec rq-dashboard -b 0.0.0.0 -p 9181 -u "redis://:$$(python -c 'import os,urllib.parse as u;
+        exec rq-dashboard --json -b 0.0.0.0 -p 9181 -u "redis://:$$(python -c 'import os,urllib.parse as u;
         print(u.quote(os.environ["REDIS_PASSWORD"], safe=""))')@redis:6379/0"
     ports:
       - "127.0.0.1:9181:9181"   # loopback only: it can delete and requeue jobs, and has no login

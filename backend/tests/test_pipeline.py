@@ -2,6 +2,7 @@
 working without the query worker."""
 
 import json
+import pickle
 import threading
 from contextlib import closing
 
@@ -9,7 +10,7 @@ import pytest
 import redis as redis_lib
 from conftest import EMBEDDED, InlinePipeline, fake_blocks
 from fastapi.testclient import TestClient
-from rq import Queue
+from rq.exceptions import DeserializationError
 from rq.job import Job
 from test_app import blank_pdf, block, owner_id, seed
 
@@ -234,7 +235,7 @@ def test_search_uses_the_query_worker_and_falls_back_to_keywords(library, redis,
     monkeypatch.setattr(InlinePipeline, "embed_query", pipeline.Pipeline.embed_query)  # the real request/reply
     monkeypatch.setattr(jobqueue, "QUERY_WAIT", 1)
     p, a = seed(library, "Vis", "A.pdf", [block("P:1:0", "text", "Participants arranged layouts.")])
-    query_queue = Queue(jobqueue.QUERY_QUEUE, connection=redis)
+    query_queue = jobqueue.open_queue(jobqueue.QUERY_QUEUE, redis)
     with TestClient(api.app) as c:
         # No query worker running: after QUERY_WAIT the search answers by keyword, and says so.
         res = c.get(f"/projects/{p}/search", params={"q": "participants"}).json()
@@ -260,7 +261,7 @@ def test_search_reranks_through_the_rerank_worker_or_keeps_its_order(library, re
     monkeypatch.setattr(jobqueue, "RERANK_WAIT", 1)
     p, _ = seed(library, "Vis", "A.pdf", [block("P:1:0", "text", "Participants arranged layouts.")])
     seed(library, "Vis", "B.pdf", [block("P:1:0", "text", "Participants rated tablets.")])
-    rerank_queue = Queue(jobqueue.RERANK_QUEUE, connection=redis)
+    rerank_queue = jobqueue.open_queue(jobqueue.RERANK_QUEUE, redis)
     with TestClient(api.app) as c:
         # No rerank worker: after RERANK_WAIT the search answers in its own order, and says so.
         res = c.get(f"/projects/{p}/search", params={"q": "participants rated"}).json()
@@ -279,3 +280,20 @@ def test_search_reranks_through_the_rerank_worker_or_keeps_its_order(library, re
         assert out["reranked"] is True
         assert [r["relevance"] for r in out["results"]] == [1.0, 0.5]  # fake_rerank: share of the query's words
         assert out["results"][0]["text"] == "Participants rated tablets."
+
+
+def test_a_result_from_a_hijacked_worker_cant_run_code_here(redis, tmp_path):
+    """A pickle runs code when it is read, so jobs and results are JSON: one put in Redis is refused, never loaded."""
+    mark = tmp_path / "ran"
+
+    class Evil:
+        def __reduce__(self):
+            return (mark.touch, ())
+
+    q = jobqueue.open_queue(jobqueue.QUERY_QUEUE, redis)
+    job = q.enqueue("worker.search.embedder.embed_query", "q")
+    redis.hset(job.key, "data", pickle.dumps(Evil()))
+    redis.hset(job.key, "meta", pickle.dumps(Evil()))
+    with pytest.raises(DeserializationError):
+        _ = jobqueue.fetch_job(redis, job.id).args
+    assert not mark.exists()

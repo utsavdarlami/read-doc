@@ -6,6 +6,7 @@ The one seam: `pipeline.create` returns an InlinePipeline, which runs no backgro
 workers and the consumer with FakeWorker.drain()) and embeds search queries at once.
 """
 
+import base64
 import json
 import sys
 import types
@@ -15,7 +16,8 @@ from contextlib import closing
 import fakeredis
 import numpy as np
 import pytest
-from rq import Queue, SimpleWorker, get_current_job
+from rq import SimpleWorker, get_current_job
+from rq.serializers import JSONSerializer
 
 from app import main, pipeline, state
 from app.access import current_user
@@ -114,8 +116,8 @@ class FakeWorker:
         embedder = sys.modules["worker.search.embedder"] = types.ModuleType("worker.search.embedder")
         embedder.embed_texts = self.embed_texts
         reranker = sys.modules["worker.search.reranker"] = types.ModuleType("worker.search.reranker")
-        reranker.rerank = lambda q, passages: fake_rerank(q, passages).tobytes()
-        embedder.embed_query = lambda q: fake_embed([q])[0].tobytes()
+        reranker.rerank = lambda q, passages: base64.b64encode(fake_rerank(q, passages).tobytes()).decode()
+        embedder.embed_query = lambda q: base64.b64encode(fake_embed([q])[0].tobytes()).decode()
         extractor = sys.modules["worker.extract.extractor"] = types.ModuleType("worker.extract.extractor")
         extractor.extract_job = self.extract_job
 
@@ -153,7 +155,8 @@ class FakeWorker:
         )
 
     def run_jobs(self, queue=jobqueue.GPU_QUEUE) -> None:
-        SimpleWorker([Queue(queue, connection=self.r)], connection=self.r).work(burst=True)
+        queues = [jobqueue.open_queue(queue, self.r)]
+        SimpleWorker(queues, connection=self.r, serializer=JSONSerializer).work(burst=True)
 
     def drain(self) -> None:
         """Run queued jobs and save their results until nothing is left."""

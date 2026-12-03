@@ -8,6 +8,7 @@
 MODEL and DIM must match backend/app/features/search/retrieval/indexing.py: stored vectors and query vectors have to come from the same model.
 """
 
+import base64
 import json
 import logging
 import os
@@ -70,6 +71,6 @@ def embed_texts(pdf_id: str, items: list[tuple[str, str]]) -> int:
     return len(hashes)
 
 
-def embed_query(q: str) -> bytes:
-    """One search query's vector: DIM float32s as bytes."""
-    return embed([q], query=True)[0].tobytes()
+def embed_query(q: str) -> str:
+    """One search query's vector: DIM float32s as base64, since a job's result is JSON."""
+    return base64.b64encode(embed([q], query=True)[0].tobytes()).decode()

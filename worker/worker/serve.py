@@ -16,6 +16,7 @@ import os
 
 import redis
 from rq import Queue, SimpleWorker
+from rq.serializers import JSONSerializer
 
 QUEUES = {"gpu": ["gpu"], "query": ["query"], "rerank": ["rerank"]}
 
@@ -29,6 +30,13 @@ def connect() -> redis.Redis:
         port=int(os.environ.get("REDIS_PORT", "6379")),
         password=password,
     )
+
+
+def worker_for(r: redis.Redis, names: list[str]) -> SimpleWorker:
+    """Jobs are JSON, as the backend sends them (backend/app/pipeline/jobqueue.py, `open_queue`), never pickle: reading
+    a pickle runs whatever code is in it."""
+    queues = [Queue(name, connection=r, serializer=JSONSerializer) for name in names]
+    return SimpleWorker(queues, connection=r, serializer=JSONSerializer)
 
 
 def main() -> None:
@@ -58,7 +66,7 @@ def main() -> None:
         segment.converter().initialize_pipeline(InputFormat.PDF)  # loads docling's layout and OCR models now
     r = connect()
     # No fixed name: a worker killed with -9 stays registered for minutes and would block a restart under its name.
-    SimpleWorker([Queue(q, connection=r) for q in QUEUES[kind]], connection=r).work(logging_level="INFO")
+    worker_for(r, QUEUES[kind]).work(logging_level="INFO")
 
 
 if __name__ == "__main__":

@@ -4,6 +4,8 @@ The worker has its own copy of the names it needs (no shared package, by design)
 the two sides agree. Depends only on redis, rq and numpy, so that test can load it.
 """
 
+import base64
+import binascii
 import json
 import logging
 import os
@@ -15,6 +17,7 @@ from rq import Queue
 from rq.exceptions import NoSuchJobError
 from rq.job import Job
 from rq.registry import FailedJobRegistry
+from rq.serializers import JSONSerializer
 
 log = logging.getLogger(__name__)
 
@@ -54,6 +57,12 @@ def connect() -> redis.Redis:
     )
 
 
+def open_queue(name: str, r: redis.Redis) -> Queue:
+    """Jobs and their results are JSON, here and in the workers (worker/serve.py). RQ's default is pickle, and reading
+    a pickle runs whatever code is in it: a worker taken over by a hostile PDF could have reached this process."""
+    return Queue(name, connection=r, serializer=JSONSerializer)
+
+
 def record_drop(r: redis.Redis, entry_id: str, entry: dict, reason: str) -> None:
     """Remember a result that was dropped, without its payload (blocks or vectors)."""
     keep = {k: entry[k] for k in ("type", "pdf_id", "start", "end", "model", "extraction_id", "run") if k in entry}
@@ -63,7 +72,7 @@ def record_drop(r: redis.Redis, entry_id: str, entry: dict, reason: str) -> None
 
 def fetch_job(r: redis.Redis, job_id: str) -> Job | None:
     try:
-        return Job.fetch(job_id, connection=r)
+        return Job.fetch(job_id, connection=r, serializer=JSONSerializer)
     except NoSuchJobError:
         return None
 
@@ -80,10 +89,10 @@ def delete_job(job: Job) -> None:
 
 
 def ask(r: redis.Redis, queue: str, func: str, args: tuple, wait: float, what: str) -> bytes | None:
-    """Run `func(*args)` on a worker and wait up to `wait` seconds for its bytes result. None if it doesn't come
+    """Run `func(*args)` on a worker and wait up to `wait` seconds for its result: bytes, sent as base64. None if it doesn't come
     (worker down or busy, Redis down, the job failed); the caller then carries on without it."""
     try:
-        job = Queue(queue, connection=r).enqueue_call(
+        job = open_queue(queue, r).enqueue_call(
             func,
             args=args,
             timeout=QUERY_TIMEOUT,
@@ -95,17 +104,25 @@ def ask(r: redis.Redis, queue: str, func: str, args: tuple, wait: float, what: s
     except redis.RedisError as e:
         log.warning("%s unavailable (%s)", what, e)
         return None
-    if result is None or result.type != result.Type.SUCCESSFUL or not isinstance(result.return_value, bytes):
+    if result is None or result.type != result.Type.SUCCESSFUL:
         log.warning("no %s within %ss", what, wait)
         return None
-    return result.return_value
+    try:
+        return base64.b64decode(result.return_value, validate=True)
+    except (TypeError, ValueError, binascii.Error):
+        log.warning("%s: the worker's answer isn't base64", what)
+        return None
+
+
+def _floats(data: bytes | None) -> np.ndarray | None:
+    return np.frombuffer(data, dtype=np.float32) if data is not None and len(data) % 4 == 0 else None
 
 
 def embed_query(r: redis.Redis, q: str, dim: int) -> np.ndarray | None:
     """The query's vector from the query worker, or None if it doesn't come within QUERY_WAIT seconds: search then
     ranks by keyword alone."""
     out = ask(r, QUERY_QUEUE, EMBED_QUERY, (q,), QUERY_WAIT, "query vector")
-    vec = np.frombuffer(out, dtype=np.float32) if out is not None else None
+    vec = _floats(out)
     return vec if vec is not None and vec.shape == (dim,) else None
 
 
@@ -113,5 +130,5 @@ def rerank(r: redis.Redis, q: str, passages: list[str]) -> np.ndarray | None:
     """The reranker's score for each passage (0..1, in order) from the rerank worker, or None if it doesn't come
     within RERANK_WAIT seconds: search then keeps its own order."""
     out = ask(r, RERANK_QUEUE, RERANK, (q, passages), RERANK_WAIT, "reranking")
-    scores = np.frombuffer(out, dtype=np.float32) if out is not None else None
+    scores = _floats(out)
     return scores if scores is not None and scores.shape == (len(passages),) else None

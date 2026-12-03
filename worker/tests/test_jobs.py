@@ -1,3 +1,4 @@
+import base64
 import importlib
 import importlib.util
 import json
@@ -17,9 +18,10 @@ from docling_core.types.doc import (
     TableCell,
     TableData,
 )
-from rq import Queue, SimpleWorker
+from rq import Queue
+from rq.serializers import JSONSerializer
 
-from worker import results
+from worker import results, serve
 from worker.parse import segment
 
 BACKEND = Path(__file__).resolve().parents[2] / "backend" / "app"
@@ -158,9 +160,9 @@ def run(tmp_path, monkeypatch):
     r = fakeredis.FakeRedis()
 
     def run(pdf_id, start, end):
-        q = Queue("gpu", connection=r)
+        q = Queue("gpu", connection=r, serializer=JSONSerializer)
         q.enqueue("worker.parse.segment.segment_chunk", pdf_id, start, end)
-        SimpleWorker([q], connection=r).work(burst=True)
+        serve.worker_for(r, [q.name]).work(burst=True)
         return [{k.decode(): v.decode() for k, v in f.items()} for _, f in r.xrange(results.STREAM)]
 
     return run
@@ -207,17 +209,17 @@ def test_embed_texts_adds_vectors_to_the_stream(monkeypatch):
 
     monkeypatch.setattr(embedder, "embed", lambda texts, **_: np.full((len(texts), embedder.DIM), HALF, np.float32))
     r = fakeredis.FakeRedis()
-    q = Queue("gpu", connection=r)
+    q = Queue("gpu", connection=r, serializer=JSONSerializer)
     q.enqueue("worker.search.embedder.embed_texts", 7, [("h1", "title: a | text: one"), ("h2", "title: a | text: two")])
     job = q.enqueue("worker.search.embedder.embed_query", "what")
-    SimpleWorker([q], connection=r).work(burst=True)
+    serve.worker_for(r, [q.name]).work(burst=True)
 
     [(_, f)] = r.xrange(results.STREAM)
     assert (f[b"type"], f[b"pdf_id"], f[b"model"]) == (b"embeddings", b"7", embedder.MODEL.encode())
     assert json.loads(f[b"hashes"]) == ["h1", "h2"]
     vecs = np.frombuffer(f[b"vecs"], np.float32).reshape(2, embedder.DIM)
     assert (vecs == HALF).all()
-    assert np.frombuffer(job.latest_result().return_value, np.float32).shape == (embedder.DIM,)
+    assert np.frombuffer(base64.b64decode(job.latest_result().return_value), np.float32).shape == (embedder.DIM,)
 
 
 def backend_module(name: str):
@@ -232,7 +234,6 @@ def backend_module(name: str):
 def test_worker_and_backend_agree():
     """The contract between the two sides, which have no shared package: same stream, same queues, job names that
     exist here, and the same embedding model and size (stored and query vectors must match)."""
-    from worker import serve
     from worker.search import embedder
 
     queue = backend_module("pipeline/jobqueue")
@@ -254,10 +255,12 @@ def test_rerank_returns_one_float32_score_per_passage_in_order(monkeypatch):
     from worker.search import reranker
 
     monkeypatch.setattr(reranker, "score", lambda q, passages: np.array([len(p) / 10 for p in passages], np.float64))
-    q = Queue("rerank", connection=fakeredis.FakeRedis())
+    q = Queue("rerank", connection=fakeredis.FakeRedis(), serializer=JSONSerializer)
     job = q.enqueue("worker.search.reranker.rerank", "what", ["a", "bbb", "cc"])
-    SimpleWorker([q], connection=q.connection).work(burst=True)
-    assert np.frombuffer(job.latest_result().return_value, dtype=np.float32).tolist() == pytest.approx([0.1, 0.3, 0.2])
+    serve.worker_for(q.connection, [q.name]).work(burst=True)
+    assert np.frombuffer(
+        base64.b64decode(job.latest_result().return_value), dtype=np.float32
+    ).tolist() == pytest.approx([0.1, 0.3, 0.2])
 
 
 SINGLE = {"total": "$14.71", "store": "Walmart"}  # what FakeGliner finds for each single field
@@ -324,9 +327,9 @@ def test_extract_job_cites_blocks_and_cells_and_tags_the_run(monkeypatch):
 
     monkeypatch.setattr(extractor, "model", lambda: FakeGliner())
     r = fakeredis.FakeRedis()
-    q = Queue("gpu", connection=r)
+    q = Queue("gpu", connection=r, serializer=JSONSerializer)
     q.enqueue("worker.extract.extractor.extract_job", "ext-1", 3, 9, ROWS, RECEIPT)
-    SimpleWorker([q], connection=r).work(burst=True)
+    serve.worker_for(r, [q.name]).work(burst=True)
     ((_, f),) = r.xrange(results.STREAM)
     entry = {k.decode(): v.decode() for k, v in f.items()}
     assert {k: entry[k] for k in ("type", "pdf_id", "extraction_id", "run", "model")} == {
@@ -359,9 +362,9 @@ def test_extract_job_reports_errors_for_the_user_to_retry(monkeypatch):
 
     monkeypatch.setattr(extractor, "model", oom)
     r = fakeredis.FakeRedis()
-    q = Queue("gpu", connection=r)
+    q = Queue("gpu", connection=r, serializer=JSONSerializer)
     q.enqueue("worker.extract.extractor.extract_job", "ext-1", 1, 9, ROWS, RECEIPT)
-    SimpleWorker([q], connection=r).work(burst=True)
+    serve.worker_for(r, [q.name]).work(burst=True)
     ((_, f),) = r.xrange(results.STREAM)
     assert (f[b"type"], f[b"error"], f[b"run"]) == (
         b"extraction_error",
