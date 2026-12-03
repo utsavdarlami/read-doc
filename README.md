@@ -16,7 +16,6 @@ application server.
 ## Contents
 
 - [Features](#features)
-- [Screenshots](#screenshots)
 - [Services and models](#services-and-models)
 - [Tech stack](#tech-stack)
 - [Connect Claude through MCP](#connect-claude-mcp)
@@ -57,21 +56,6 @@ application server.
 
 How to use each of these: [docs/user-guide.md](docs/user-guide.md).
 
-## Screenshots
-
-Select any screenshot to open it at full size.
-
-| Detected structure | Ranked Ask results |
-| --- | --- |
-| [![Detected document blocks](coursework/figures/f6-blocks.png)](coursework/figures/f6-blocks.png) | [![Ask panel with ranked passages](coursework/figures/f7-ask.png)](coursework/figures/f7-ask.png) |
-| Detected block types and a permanent block reference. | Ranked passages with document, page, section and score. |
-| Opened source passage | Highlights and notes |
-| [![Search result opened in the reader](coursework/figures/f8-open-passage.png)](coursework/figures/f8-open-passage.png) | [![Highlights and margin notes](coursework/figures/f10-notes.png)](coursework/figures/f10-notes.png) |
-| A search result opened at its cited passage. | Saved highlights and notes in reading order. |
-| Structured extraction | Reopened Ask chat |
-| [![Extracted values linked to their sources](coursework/figures/f17-extract.png)](coursework/figures/f17-extract.png) | [![Saved chat and database persistence](coursework/figures/f9-persistence.png)](coursework/figures/f9-persistence.png) |
-| An extracted value linked to its source. | Earlier questions and results restored from SQLite. |
-
 ## Services and models
 
 All run locally. The workers download them on first start (about 3.5 GB), then work offline. They're grouped below by
@@ -94,6 +78,11 @@ notes](docs/user-guide.md#highlights-and-notes),
 and everything after it: search and extraction read these blocks. Runs in the **gpu worker**, through docling
 ([`worker/worker/parse/`](worker/worker/parse/README.md)).
 
+| Detected document structure |
+| --- |
+| [![Detected document blocks](coursework/figures/f6-blocks.png)](coursework/figures/f6-blocks.png) |
+| Coloured outlines show the detected block types, and the open card contains the block's permanent reference. |
+
 | Model | What it does, on the sample receipt | Size |
 | --- | --- | --- |
 | [docling-layout-heron](https://huggingface.co/docling-project/docling-layout-heron) | Finds each block on a page and what kind it is. The receipt page becomes 4 blocks (a heading, a paragraph, a table, a line of text), each with its box on the page. [See it →](worker/worker/parse/README.md#example) | 164 MB |
@@ -115,6 +104,11 @@ Used by [Ask](docs/user-guide.md#asking-questions) and by Claude's `search` and 
 CPU, so a search never waits behind a document), and the best results are re-scored in the **rerank worker**
 ([`worker/worker/search/`](worker/worker/search/README.md)).
 
+| Ranked results | Opened source | Saved chats |
+| --- | --- | --- |
+| [![Ask results](coursework/figures/f7-ask.png)](coursework/figures/f7-ask.png) | [![Opened source passage](coursework/figures/f8-open-passage.png)](coursework/figures/f8-open-passage.png) | [![Saved Ask chats](coursework/figures/f9-persistence.png)](coursework/figures/f9-persistence.png) |
+| Search a project. | Inspect the cited passage. | Reopen earlier questions. |
+
 | Model | What it does, on the sample receipt | Size |
 | --- | --- | --- |
 | [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) | Turns text into 256 numbers that capture its meaning, so search finds a passage that uses other words. The receipt scores 0.83 for "how much was the croissant", 0.55 for "transformer attention heads". [See it →](worker/worker/search/README.md#example-embedding) | 1.5 GB |
@@ -131,6 +125,15 @@ back to where it is on the page.
 Used by [Extract](docs/user-guide.md#extracting-values): a schema's fields filled from the open document, each value
 shown where it was found. Runs in the **gpu worker**, one job at a time beside docling
 ([`worker/worker/extract/`](worker/worker/extract/README.md)).
+
+[<img src="coursework/figures/f17-extract.png" alt="Extracted receipt values linked to their source" width="760">](coursework/figures/f17-extract.png)
+
+*Selecting an extracted value highlights the line or table cell it came from.*
+
+| Schema and extracted output |
+| --- |
+| [![Receipt extraction schema and its output](coursework/figures/f20-extraction-schema-output.png)](coursework/figures/f20-extraction-schema-output.png) |
+| The schema defines the requested fields, and the result panel shows the extracted values and items marked for review. |
 
 | Model | What it does, on the sample receipt | Size |
 | --- | --- | --- |
@@ -186,6 +189,11 @@ claude mcp add document-reader -e DOCUMENT_READER_TOKEN=<token> -e DOCUMENT_READ
 | Read | `list_documents`, `outline`, `read`, `get_blocks` |
 | Find | `search` (meaning and keyword, reranked, with a relevance score), `similar` (passages making the same point as given blocks, in other documents by default), `notes` (your highlights and notes), `chats` (your Ask questions and what they found) |
 | Write | `annotate`, `edit_annotation`, `delete_annotation` |
+
+| Claude through MCP | Result in Document Reader |
+| --- | --- |
+| [![Claude using the Document Reader MCP tools](coursework/figures/f21-claude-mcp-request.png)](coursework/figures/f21-claude-mcp-request.png) | [![Source-linked annotations created in Document Reader](coursework/figures/f22-claude-mcp-result.png)](coursework/figures/f22-claude-mcp-result.png) |
+| Claude finds where the paper introduces the idea, function and term for attention. | The three source-linked notes appear on the corresponding passages in Document Reader. |
 
 ## Run it
 

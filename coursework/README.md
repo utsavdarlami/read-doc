@@ -347,9 +347,10 @@ The user selects or creates a schema, such as a receipt with store, date, total 
 schema with text from the document. Selecting a value highlights the original line or table cell. Low-confidence
 values receive a Check label, and user corrections remain after a later rerun.
 
-![Extracted values linked to their sources](figures/f17-extract.png)
-
-*Figure F17. Selecting an extracted field highlights the line or table cell from which GLiNER obtained the value.*
+| Receipt schema | Source-linked extraction |
+| --- | --- |
+| [![Receipt schema fields](figures/f18-extraction-schema.png)](figures/f18-extraction-schema.png) | [![Extracted values linked to their sources](figures/f17-extract.png)](figures/f17-extract.png) |
+| **Figure F18.** The schema defines the total, tax and item fields to extract. | **Figure F17.** Selecting a value highlights the source line or table cell. |
 
 ### 8.7 Reopen saved work
 

@@ -113,9 +113,10 @@ statement's accounts and balances.
 
 Every value is a piece of the document's own text, never generated, so it always points at where it came from.
 
-[<img src="../coursework/figures/f17-extract.png" alt="Extracted receipt values linked to their source" width="720">](../coursework/figures/f17-extract.png)
-
-*Selecting an extracted value shows the line or table cell it came from.*
+| Define the schema | Review the output |
+| --- | --- |
+| [![Receipt schema fields](../coursework/figures/f18-extraction-schema.png)](../coursework/figures/f18-extraction-schema.png) | [![Extracted receipt values](../coursework/figures/f19-extraction-output.png)](../coursework/figures/f19-extraction-output.png) |
+| Describe the fields and table columns to extract. | Review extracted values and anything marked **Check**. |
 
 ## Links
 

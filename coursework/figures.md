@@ -29,6 +29,11 @@ be Mermaid in the Markdown (GitHub renders it) or exported PNGs from Excalidraw.
 | F11 | `f11-claude-mcp.png` | Claude Code finding the first presentation of an idea, function and term, then adding source-linked highlights and notes through MCP | §10 | Combine the Claude Code result with the resulting annotations shown in Document Reader | must |
 | F14 | `f14-dark.png` | The same reader page in the dark theme (Ink) | §8 | Toggle with the sun/moon button | nice |
 | F17 | `f17-extract.png` | Extract panel with a receipt or statement schema filled in, with one value selected and highlighted at its source line or table cell | §8, §10 | Run an extraction, select a clear value such as total or account balance, and include both panel and page | must |
+| F18 | `f18-extraction-schema.png` | Receipt schema editor with text fields and the item table definition | §8 | Open the schema used for F17 | should |
+| F19 | `f19-extraction-output.png` | The extracted total, tax and item rows, including values marked for review | User guide | Run the receipt schema and capture the result panel | should |
+| F20 | `f20-extraction-schema-output.png` | Side-by-side schema and output for a compact project README example | Main README | Stitch F18 and F19 horizontally | should |
+| F21 | `f21-claude-mcp-request.png` | Claude using MCP to search the papers and create source-linked notes | Main README | Use the Claude Code side of F11 | should |
+| F22 | `f22-claude-mcp-result.png` | The resulting highlights and notes visible in Document Reader | Main README | Use the reader side of F11 | should |
 
 ## Charts and evidence of iteration
 
