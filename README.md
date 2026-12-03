@@ -13,6 +13,16 @@ let Claude search the library through MCP. Every passage has a permanent address
 the exact source. Documents and notes stay in each user's account, while the self-hosted AI models run on the
 application server.
 
+## Contents
+
+- [Features](#features)
+- [Screenshots](#screenshots)
+- [Services and models](#services-and-models)
+- [Tech stack](#tech-stack)
+- [Connect Claude through MCP](#connect-claude-mcp)
+- [Run it](#run-it)
+- [Documentation](#documentation)
+
 ![How the parts connect](docs/diagrams/architecture.svg)
 
 - **web** (Caddy) serves the app and passes `/api` to the backend and `/mcp` to the MCP server, so everything is on one
@@ -46,6 +56,21 @@ application server.
 - **Links to anything.** Every project, document and passage has its own address, so a bookmark opens that exact spot.
 
 How to use each of these: [docs/user-guide.md](docs/user-guide.md).
+
+## Screenshots
+
+Select any screenshot to open it at full size.
+
+| Detected structure | Ranked Ask results |
+| --- | --- |
+| [![Detected document blocks](coursework/figures/f6-blocks.png)](coursework/figures/f6-blocks.png) | [![Ask panel with ranked passages](coursework/figures/f7-ask.png)](coursework/figures/f7-ask.png) |
+| Detected block types and a permanent block reference. | Ranked passages with document, page, section and score. |
+| Opened source passage | Highlights and notes |
+| [![Search result opened in the reader](coursework/figures/f8-open-passage.png)](coursework/figures/f8-open-passage.png) | [![Highlights and margin notes](coursework/figures/f10-notes.png)](coursework/figures/f10-notes.png) |
+| A search result opened at its cited passage. | Saved highlights and notes in reading order. |
+| Structured extraction | Reopened Ask chat |
+| [![Extracted values linked to their sources](coursework/figures/f17-extract.png)](coursework/figures/f17-extract.png) | [![Saved chat and database persistence](coursework/figures/f9-persistence.png)](coursework/figures/f9-persistence.png) |
+| An extracted value linked to its source. | Earlier questions and results restored from SQLite. |
 
 ## Services and models
 
