@@ -1,17 +1,20 @@
 """Documents: upload, the stored file, segmentation progress and blocks, retry, re-parse, rename and delete."""
 
+import threading
 from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse
 
-from app import state
+from app import limits, state
 from app.access import Me, get_pdf, get_project
 from app.core.http import Con, Named, clean_name
 from app.features.documents.convert import NotADocument, as_pdf
 from app.features.documents.repo import BlockRepo, PdfRepo
 
 router = APIRouter(tags=["documents"])
+
+converting = threading.Lock()  # one upload is read at a time: pdfium isn't thread-safe, and a large image takes memory
 
 
 @router.get("/projects/{project_id}/pdfs")
@@ -22,11 +25,23 @@ def list_pdfs(project_id: str, con: Con, user: Me):
 
 @router.post("/projects/{project_id}/pdfs")
 def upload_pdf(project_id: str, con: Con, user: Me, file: UploadFile = File(...)):
-    """Store the PDF (or image, as a PDF) and queue it for segmenting. Poll GET /pdfs/{id}/blocks for progress."""
+    """Store the PDF (or image, as a PDF) and queue it for segmenting. Poll GET /pdfs/{id}/blocks for progress.
+    413 for a file or document over the limits (app/limits.py), 429 for too many."""
+    get_project(con, user, project_id)
+    if file.size > limits.UPLOAD_MB * limits.MB:
+        raise HTTPException(413, limits.TOO_BIG)
+    if PdfRepo(con).count_unfinished(user["id"]) >= limits.UNFINISHED_MAX:
+        raise HTTPException(
+            429, f"{limits.UNFINISHED_MAX} documents are already waiting. Try again when some are done."
+        )
+    limits.parses.use(user)
     try:
-        data, pages = as_pdf(file.file.read())
+        with converting:
+            data, pages = as_pdf(file.file.read())
     except NotADocument as e:
         raise HTTPException(422, str(e)) from e
+    if pages > limits.PAGES_MAX:
+        raise HTTPException(413, f"This document has {pages} pages; the most is {limits.PAGES_MAX}.")
     with con:  # commit before enqueueing: the database is the truth, the queue only a trigger
         get_project(con, user, project_id)
         pdf = PdfRepo(con).create(project_id, file.filename or "untitled.pdf", pages)
@@ -58,6 +73,7 @@ def retry_segment(pdf_id: str, con: Con, user: Me):
     pdf = get_pdf(con, user, pdf_id)
     if pdf["error"] is None:
         raise HTTPException(409, "segmentation hasn't failed")
+    limits.parses.use(user)
     with con:  # commit before enqueueing, so the pipeline doesn't see the old error
         PdfRepo(con).set_error(pdf_id, None)
     state.pipe.retry(pdf_id)
@@ -73,6 +89,7 @@ def reparse(pdf_id: str, con: Con, user: Me):
     pdf = get_pdf(con, user, pdf_id)
     if pdf["error"] is None and pdf["done"] < pdf["pages"]:
         raise HTTPException(409, "the document is still being parsed")
+    limits.parses.use(user)
     with con:  # commit before enqueueing: the database is the truth, the queue only a trigger
         PdfRepo(con).restart(pdf_id)
     state.pipe.reparse(pdf_id)
@@ -82,8 +99,10 @@ def reparse(pdf_id: str, con: Con, user: Me):
 @router.patch("/pdfs/{pdf_id}")
 def rename_pdf(pdf_id: str, body: Named, con: Con, user: Me):
     name = clean_name(body)
+    pdf = get_pdf(con, user, pdf_id)
+    if name != pdf["name"]:
+        limits.renames.use(user)
     with con:
-        pdf = get_pdf(con, user, pdf_id)
         PdfRepo(con).rename(pdf_id, name)
     if name != pdf["name"]:
         state.pipe.submit(pdf_id)  # the title is part of what each chunk's vector was made from: re-index for search

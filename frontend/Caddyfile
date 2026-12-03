@@ -16,6 +16,9 @@
 
 	# The MCP server (compose service mcp), path kept: it serves /mcp. flush_interval -1 streams its events as sent.
 	handle /mcp* {
+		request_body {
+			max_size 1MB # /api has its own limits, in the backend (app/limits.py)
+		}
 		reverse_proxy mcp:8765 {
 			flush_interval -1
 		}

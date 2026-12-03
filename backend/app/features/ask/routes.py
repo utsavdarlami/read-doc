@@ -5,7 +5,7 @@ import sqlite3
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from app import state
+from app import limits, state
 from app.access import Me, get_ask, get_project, get_session
 from app.core.http import Con
 from app.features.ask.repo import AskRepo, SessionRepo
@@ -83,6 +83,7 @@ def create_ask(project_id: str, body: NewAsk, con: Con, user: Me):
     check_scope(con, user, project_id, body.pdf_id)
     if body.session_id is not None and get_session(con, user, body.session_id)["project_id"] != project_id:
         raise HTTPException(404, "no such chat in this project")
+    limits.searches.use(user)
     result = search_to_keep(con, project_id, q, body.pdf_id)
     with con:
         session = SessionRepo(con).get(body.session_id) if body.session_id else None
@@ -95,6 +96,7 @@ def create_ask(project_id: str, body: NewAsk, con: Con, user: Me):
 def rerun_ask(ask_id: str, con: Con, user: Me):
     """Search for a saved question again and keep the new passages in its place."""
     ask = get_ask(con, user, ask_id)
+    limits.searches.use(user)
     result = search_to_keep(con, ask["project_id"], ask["q"], ask["pdf_id"])
     with con:
         AskRepo(con).set_result(ask_id, result)

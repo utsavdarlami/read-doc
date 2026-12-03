@@ -56,7 +56,7 @@ To run it as a background service on a home server, use [Docker Compose](https:/
 ```bash
 cp .env.example .env               # set REDIS_PASSWORD
 docker compose up -d --build
-(cd worker && uv sync)
+(cd worker && uv sync && uv run python -m worker.download)   # the models: the services can't download them
 for w in gpu query rerank; do
   systemctl --user link "$PWD/worker/document-reader-$w.service"
   systemctl --user enable --now "document-reader-$w"
@@ -67,12 +67,30 @@ Make the first account with `docker compose exec backend python -m app.features.
 
 - **Five containers.** `redis` holds the job queues and the results stream; `backend` runs the API (a small image: no models); `web` serves the built app and forwards `/api/*` to the backend and `/mcp` to `mcp`, so the app needs only one port; `mcp` is the MCP server over HTTP (see the README's "Connect Claude"); `rq-dashboard` shows the queues (below).
 - **Three workers on the host.** `worker/` has its own environment with docling, the embedder, the reranker and CUDA PyTorch. The workers read PDFs from `backend/data/pdfs/` and send results through Redis; only the backend writes the database. The unit files assume the repo is at `~/Desktop/homeServer/apps/paper-reader`; edit their paths if not. Logs: `journalctl --user -u document-reader-gpu -f` (or `-query`, `-rerank`). On a 6 GB GPU the GPU worker (up to ~3 GB after embedding) and the rerank worker (~1 GB) share it.
+- **The workers are sandboxed** (the unit files say how), because they open files other people made: they see their own code, the models and, for the GPU worker, the PDFs, all read-only, and have no network. They reach Redis through a socket in `run/`. After editing a unit file, run `python3 worker/sandbox_check.py`: it tries to get out of each one. After changing a model or running `uv sync`, run `uv run python -m worker.download` again.
 - **Your data stays where it was.** The library is `backend/data/`, shared with a local run, and the workers keep their models in `~/.cache/huggingface`. Don't run both at once: stop one before starting the other.
 - **Local ports.** The backend is also published on `localhost:8000` (for the stdio MCP server and `curl`), Redis on `localhost:6379`; neither is on the network.
 - **Pipeline status:** `curl -s localhost:8000/status | python3 -m json.tool`, or `/api/status` through the app's address (admins only): the results stream (`undelivered`: not yet read; `pending`: read but not saved, and how old), queue depths, workers, the last results the API dropped and why, and documents in progress or failed. Backend logs: `docker compose logs -f backend` (`LOG_LEVEL=DEBUG` for more).
 - **Job dashboard:** http://localhost:9181 (rq-dashboard) shows the `gpu`, `query` and `rerank` queues, the workers, and failed jobs with their tracebacks. Keep it local: it has no sign-in, and it can delete and requeue jobs.
 
 After changing the code, run `docker compose up -d --build` again, or `systemctl --user restart document-reader-gpu document-reader-query document-reader-rerank` for the workers. Logs: `docker compose logs -f`.
+
+## Limits
+
+What one user may ask of the server is in `backend/app/limits.py`; the messages go to the app as they are.
+
+| Limit | Value |
+| --- | --- |
+| One document | 50 MB (also in `frontend/src/lib/files.ts`) and 200 pages; an image, 64 million pixels |
+| Documents waiting or being parsed | 20 per user, of which 2 are parsed at a time |
+| Uploads, retries and re-parses together | 60 an hour |
+| Renames; extractions | 60 an hour each |
+| Searches and questions together | 30 a minute |
+| Any other request's body | 1 MB |
+| Memory (unit files) | GPU worker 6 GB, the others 3 GB each |
+
+A crash answers "Something went wrong on the server (ref …)"; the reference finds the traceback in
+`docker compose logs backend`. Why a document failed to parse is in `journalctl --user -u document-reader-gpu`.
 
 ## Accounts from the command line
 
@@ -101,6 +119,7 @@ know, allow it with `VITE_ALLOWED_HOSTS=<name> npm run dev`, and add the app's a
 | `RERANK_DEVICE` | rerank worker | automatic | Force the reranker onto `cpu` or `cuda` |
 | `VITE_API_URL` | frontend | port 8000 on the same host | Where the app finds the backend |
 | `VITE_ALLOWED_HOSTS` | frontend | none | Extra hostnames the dev server answers to |
+| `REDIS_SOCKET` | workers | none | Reach Redis through this socket instead of `REDIS_HOST` and `REDIS_PORT`; the unit files set it |
 | `DOCUMENT_READER_TOKEN` | MCP server (stdio) | none | The access token it acts with (Settings → Access tokens); over HTTP each caller sends its own instead |
 | `DOCUMENT_READER_API` | MCP server | `http://localhost:8000` | Where the MCP server finds the backend (from another device: the app's address plus `/api`) |
 | `MCP_HOST` | `mcp` service | `localhost` | The host name agents use to reach `/mcp`; requests naming any other host are refused |
@@ -137,6 +156,7 @@ frontend/src/
                          radii for both themes), base.css, controls.css; each feature keeps its own .css
 backend/app/              one folder per feature, each with its routes (routes.py) and its tables (repo.py)
   main.py                assembles the app: logging, startup, error handling, CORS, routers; `uvicorn app.main:app`
+  limits.py              what one user may ask of the server: sizes, pages, rates
   state.py               the library and the pipeline, shared by the routes
   access.py              who is asking (cookie or access token), and the lookups that keep each user to their own
                          library: anything missing or someone else's is a 404
@@ -162,6 +182,8 @@ mcp/
   Dockerfile             the `mcp` service; its tests are backend/tests/test_mcp_server.py
 worker/
   worker/serve.py        `python -m worker.serve gpu|query|rerank`
+  worker/download.py     `python -m worker.download`: every model, before the sandboxed services start
+  sandbox_check.py       tries to get out of each service's sandbox
   worker/parse/          docling: a PDF's pages into blocks (README.md has an example)
   worker/search/         EmbeddingGemma 2 vectors for chunks and questions; the gte reranker
   worker/extract/        GLiNER: an extraction schema filled from a document's rows

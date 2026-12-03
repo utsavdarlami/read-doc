@@ -167,7 +167,7 @@ slowly).
 ```bash
 cp .env.example .env                 # set REDIS_PASSWORD to a long random string
 docker compose up -d --build         # web, backend, mcp, redis
-(cd worker && uv sync)
+(cd worker && uv sync && uv run python -m worker.download)   # the models, about 3.5 GB
 for w in gpu query rerank; do        # the three workers, as systemd user services
   systemctl --user link "$PWD/worker/document-reader-$w.service"
   systemctl --user enable --now "document-reader-$w"

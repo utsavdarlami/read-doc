@@ -755,5 +755,6 @@ def test_crash_returns_readable_500_with_cors(monkeypatch):
     monkeypatch.setattr(ProjectRepo, "list", boom)
     with TestClient(api.app, raise_server_exceptions=False) as c:
         res = c.get("/projects", headers={"Origin": "http://localhost:5173"})
-        assert res.status_code == 500 and "disk on fire" in res.json()["detail"]
+        detail = res.json()["detail"]
+        assert res.status_code == 500 and "(ref " in detail and "disk on fire" not in detail  # that's for the log
         assert res.headers["access-control-allow-origin"] == "http://localhost:5173"

@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from app import state
+from app import limits, state
 from app.access import Me, get_pdf, get_project
 from app.core.http import Con
 from app.features.search.retrieval import find_passages
@@ -42,6 +42,7 @@ def search(
     answer in time and results are by keyword alone. `unindexed` lists the project's PDFs that search can't see yet
     (still segmenting or indexing, failed, or without text)."""
     check_scope(con, user, project_id, pdf_id)
+    limits.searches.use(user)
     return find_passages(con, state.pipe, project_id, q, pdf_id=pdf_id, limit=limit, rerank=rerank)
 
 
@@ -49,6 +50,7 @@ def search(
 def search_post(project_id: str, con: Con, user: Me, body: SearchBody):
     """GET /search with the question in the body, so it stays out of the access log (the MCP server uses this)."""
     check_scope(con, user, project_id, body.pdf_id)
+    limits.searches.use(user)
     return find_passages(con, state.pipe, project_id, body.q, pdf_id=body.pdf_id, limit=body.limit, rerank=body.rerank)
 
 

@@ -1,10 +1,20 @@
 import { useState } from 'react'
 import * as api from '../../lib/api'
 import { ApiError, type Pdf } from '../../lib/api'
-import { isDocumentFile } from '../../lib/files'
+import { isDocumentFile, tooBig, UPLOAD_MB } from '../../lib/files'
 import type { Upload } from './Library'
 
 let uploadCount = 0 // keys for upload rows
+
+/** Why an upload failed, for its row, and whether trying the same file again can help. */
+function failure(e: unknown): { error: string; retryable: boolean } {
+  if (api.unreachable(e)) return { error: "Upload failed: can't reach the server", retryable: true }
+  const status = e instanceof ApiError ? e.status : 0
+  if (status === 422) return { error: 'Not a readable PDF or image', retryable: false }
+  // Over a limit (backend/app/limits.py): the server's message says which. 413 is about the file, 429 about right now.
+  if (status === 413 || status === 429) return { error: (e as ApiError).message, retryable: status === 429 }
+  return { error: 'Upload failed', retryable: true }
+}
 
 /**
  * Files on their way to the server, each shown in the sidebar until stored; a failed one stays with its error.
@@ -31,17 +41,13 @@ export function useUploads(onStored: (pdf: Pdf, projectId: string) => void, info
     const pending = { key: u.key, projectId: u.projectId, file: u.file }
     setUploads(us => (us.some(x => x.key === u.key) ? us.map(x => (x.key === u.key ? pending : x)) : [...us, pending]))
     try {
+      if (tooBig(u.file)) throw new ApiError(413, `This file is over ${UPLOAD_MB} MB, the most a document can be.`)
       const pdf = await api.uploadPdf(u.projectId, u.file)
       setUploads(us => us.filter(x => x.key !== u.key))
       onStored(pdf, u.projectId)
     } catch (e) {
-      const unreadable = e instanceof ApiError && e.status === 422
-      const error = unreadable
-        ? 'Not a readable PDF or image'
-        : api.unreachable(e)
-          ? "Upload failed: can't reach the server"
-          : 'Upload failed'
-      setUploads(us => us.map(x => (x.key === u.key ? { ...x, error, retryable: !unreadable } : x)))
+      const failed = failure(e)
+      setUploads(us => us.map(x => (x.key === u.key ? { ...x, ...failed } : x)))
     }
   }
 

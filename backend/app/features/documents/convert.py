@@ -11,6 +11,7 @@ PDF_HEADER_WITHIN = 1024  # where readers look for "%PDF-"
 # An image page is never narrower than 72 dpi nor wider than a letter page, so it has a sensible size.
 MIN_DPI = 72.0
 MAX_PAGE_WIDTH_IN = 8.5
+MAX_PIXELS = 64_000_000  # a small file can unpack to gigabytes; phone photos have up to ~50 million pixels
 
 
 class NotADocument(ValueError):
@@ -33,6 +34,8 @@ def image_to_pdf(data: bytes) -> bytes:
         with Image.open(io.BytesIO(data)) as im:
             if im.format not in IMAGE_FORMATS:
                 raise NotADocument(f"not a PDF or a PNG, JPEG or WebP image (got {im.format})")
+            if im.width * im.height > MAX_PIXELS:  # known from the header, before anything is unpacked
+                raise NotADocument(f"the image is too large ({im.width} × {im.height} pixels)")
             page = _flattened(ImageOps.exif_transpose(im))
             buf = io.BytesIO()
             page.save(buf, "PDF", resolution=max(MIN_DPI, page.width / MAX_PAGE_WIDTH_IN))

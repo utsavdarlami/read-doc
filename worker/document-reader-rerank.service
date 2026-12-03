@@ -1,4 +1,5 @@
-# Document Reader's rerank worker (search reranking, on the GPU), as a systemd user service. See README, "Worker".
+# Document Reader's rerank worker (search reranking, on the GPU), as a systemd user service. See
+# docs/development.md, "Run it as a service".
 #   systemctl --user link ~/Desktop/homeServer/apps/paper-reader/worker/document-reader-rerank.service
 #   systemctl --user enable --now document-reader-rerank
 #   journalctl --user -u document-reader-rerank -f
@@ -12,9 +13,41 @@ After=network-online.target
 WorkingDirectory=%h/Desktop/homeServer/apps/paper-reader/worker
 EnvironmentFile=%h/Desktop/homeServer/apps/paper-reader/.env
 Environment=PYTHONUNBUFFERED=1
+Environment=REDIS_SOCKET=%h/Desktop/homeServer/apps/paper-reader/run/redis.sock
+Environment=HF_HUB_OFFLINE=1
 ExecStart=%h/Desktop/homeServer/apps/paper-reader/worker/.venv/bin/python -m worker.serve rerank
 Restart=always
 RestartSec=5
+
+# Sandbox: jobs come through Redis, so whoever takes over one worker can send code to the others.
+# Hence this one is closed in too, though it never opens a document.
+# The home folder is empty except for the paths below, all read-only, and there is no network: Redis is a socket.
+# TemporaryFileSystem=/run matters most: it hides the Docker socket, which is as good as root. The same block is in all
+# three units; `worker/sandbox_check.py` tests it.
+ProtectHome=tmpfs
+BindReadOnlyPaths=%h/Desktop/homeServer/apps/paper-reader/worker
+BindReadOnlyPaths=%h/Desktop/homeServer/apps/paper-reader/run
+BindReadOnlyPaths=%h/.local/share/uv/python
+BindReadOnlyPaths=%h/.cache/huggingface/hub
+TemporaryFileSystem=/run
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+PrivateUsers=yes
+PrivatePIDs=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# A document that needs more memory than this fails, instead of taking the whole PC down with it.
+MemoryMax=3G
+MemorySwapMax=2G
 
 [Install]
 WantedBy=default.target

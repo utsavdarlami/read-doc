@@ -6,6 +6,10 @@ const MIME_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp']
 
 export const isDocumentFile = (f: File) => MIME_TYPES.includes(f.type) || /\.(pdf|png|jpe?g|webp)$/i.test(f.name)
 
+/** The largest file the server takes (backend/app/limits.py), checked here too so nobody waits for an upload it refuses. */
+export const UPLOAD_MB = 50
+export const tooBig = (f: File) => f.size > UPLOAD_MB * 1024 * 1024
+
 /** Whether a drag carries files. Some browser and file-manager pairs list them only under `items`, not as 'Files'. */
 export const draggingFiles = (dt: DataTransfer) =>
   dt.types.includes('Files') ||

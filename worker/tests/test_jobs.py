@@ -196,7 +196,7 @@ def test_segment_chunk_reports_errors_and_skips_deleted_pdfs(run, tmp_path, monk
 
     monkeypatch.setattr(segment, "converter", lambda force_ocr=False: SimpleNamespace(convert=convert))
     [entry] = run(7, 1, 10)
-    assert (entry["type"], entry["error"]) == ("error", "model crashed")
+    assert (entry["type"], entry["error"]) == ("error", "couldn't read pages 1–10")
     assert len(run(8, 1, 10)) == 1  # no file for pdf 8: nothing new in the stream
 
 
@@ -363,4 +363,8 @@ def test_extract_job_reports_errors_for_the_user_to_retry(monkeypatch):
     q.enqueue("worker.extract.extractor.extract_job", "ext-1", 1, 9, ROWS, RECEIPT)
     SimpleWorker([q], connection=r).work(burst=True)
     ((_, f),) = r.xrange(results.STREAM)
-    assert (f[b"type"], f[b"error"], f[b"run"]) == (b"extraction_error", b"CUDA out of memory", b"1")
+    assert (f[b"type"], f[b"error"], f[b"run"]) == (
+        b"extraction_error",
+        b"the model couldn't process this document",
+        b"1",
+    )

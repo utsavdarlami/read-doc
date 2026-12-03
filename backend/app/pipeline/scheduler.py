@@ -19,6 +19,7 @@ from app.features.extract.repo import ExtractionRepo, SchemaRepo
 from app.features.extract.rules import rows_payload
 from app.features.search import retrieval
 from app.features.search.repo import ChunkRepo
+from app.limits import ACTIVE_MAX
 from app.pipeline.jobqueue import DAY, EMBED_TEXTS, EXTRACT, GPU_QUEUE, SEGMENT_CHUNK, delete_job, fetch_job
 
 log = logging.getLogger(__name__)
@@ -58,7 +59,7 @@ class Scheduler:
         self._lock = threading.Lock()  # the results consumer and the reconciler both submit
 
     def submit(self, pdf_id: str) -> None:
-        """Enqueue the PDF's next step unless it is in flight. Never raises on Redis errors: the reconciler retries."""
+        """Enqueue the PDF's next step unless it is in flight or has to wait its turn. Never raises on Redis errors: the reconciler retries."""
         try:
             with self._lock:
                 self._submit(pdf_id)
@@ -170,14 +171,17 @@ class Scheduler:
     # Steps
 
     def _submit(self, pdf_id: str) -> None:
+        """The PDF's indexing if it is segmented, and the next pages of its owner's documents whose turn it is: only
+        ACTIVE_MAX of one user's are segmented at a time, so a large upload doesn't hold up everyone else."""
         with closing(self.library.connect()) as con:
             pdf = PdfRepo(con).get(pdf_id)
-        if pdf is None or pdf["error"]:
+            active = PdfRepo(con).up_next(pdf_id, ACTIVE_MAX)
+        if pdf is None:
             return
-        if pdf["done"] < pdf["pages"]:
-            self._segment_next(pdf)
-        else:
+        if pdf["done"] >= pdf["pages"] and not pdf["error"]:
             self._index(pdf_id)
+        for p in active:
+            self._segment_next(p)
 
     def _segment_next(self, pdf: dict) -> None:
         start = pdf["done"] + 1

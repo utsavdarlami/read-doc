@@ -162,9 +162,9 @@ def segment_chunk(pdf_id: str, start: int, end: int) -> int:
         return 0
     try:
         blocks = parse(path, pdf_id, start, end)
-    except Exception as e:  # any docling failure means a bad PDF: report it, so the user sees it and can retry
+    except Exception:  # any docling failure means a bad PDF: report it, so the user sees it and can retry
         log.exception("pdf %s pages %s–%s failed", pdf_id, start, end)
-        publish("error", pdf_id, start=start, end=end, error=str(e) or type(e).__name__)
+        publish("error", pdf_id, start=start, end=end, error=f"couldn't read pages {start}–{end}")  # the log has why
         return 0
     publish("blocks", pdf_id, start=start, end=end, blocks=json.dumps(blocks))
     return len(blocks)

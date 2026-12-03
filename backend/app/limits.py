@@ -1,0 +1,76 @@
+"""What one user may ask of the server: how big an upload can be, and how often they can start work on the GPU. The app
+shows these messages as they are. `frontend/src/lib/files.ts` has its own copy of UPLOAD_MB, to refuse a file before
+sending it."""
+
+import threading
+import time
+from collections import defaultdict, deque
+
+from fastapi import HTTPException
+
+MB = 1024 * 1024
+UPLOAD_MB = 50  # one file
+PAGES_MAX = 200  # one document
+UNFINISHED_MAX = 20  # documents one user can have waiting or being parsed
+ACTIVE_MAX = 2  # of those, how many are parsed at a time (pipeline/scheduler.py); the rest wait their turn
+
+FORM_OVERHEAD = MB  # what a multipart form adds around the file, generously
+JSON_MAX = MB  # any other request's body
+
+TOO_BIG = f"This file is over {UPLOAD_MB} MB, the most a document can be."
+
+
+class RateLimit:
+    """At most `limit` uses per user within `window` seconds; then a 429 saying when to try again. In memory: the
+    backend runs as one process, and a restart forgetting the count is harmless."""
+
+    def __init__(self, limit: int, window: float, what: str):
+        self.limit, self.window, self.what = limit, window, what
+        self._uses: dict[str, deque[float]] = defaultdict(deque)
+        self._lock = threading.Lock()
+
+    def use(self, user: dict) -> None:
+        now = time.monotonic()
+        with self._lock:
+            times = self._uses[user["id"]]
+            while times and times[0] <= now - self.window:
+                times.popleft()
+            if len(times) < self.limit:
+                times.append(now)
+                return
+            wait = int(times[0] + self.window - now) + 1
+        again = f"{wait} s" if wait < 60 else f"{(wait + 59) // 60} min"
+        raise HTTPException(429, f"Too many {self.what}. Try again in {again}.", headers={"Retry-After": str(wait)})
+
+
+HOUR = 3600
+parses = RateLimit(60, HOUR, "documents parsed in the last hour")  # uploads, retries and re-parses
+renames = RateLimit(60, HOUR, "renames in the last hour")  # each one embeds the document again
+extractions = RateLimit(60, HOUR, "extractions in the last hour")
+searches = RateLimit(30, 60, "searches in the last minute")  # reranking one takes the GPU ~1.3 s
+
+
+class BodyLimit:
+    """ASGI middleware: stops reading a request's body once it is larger than its route can need, so nobody can fill
+    the memory or the disk with one request. Counts what arrives; Content-Length can be missing."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        upload = scope["method"] == "POST" and scope["path"].endswith("/pdfs")
+        limit = UPLOAD_MB * MB + FORM_OVERHEAD if upload else JSON_MAX
+        declared = int(dict(scope["headers"]).get(b"content-length", b"0"))
+        got = 0
+
+        async def limited():
+            nonlocal got
+            message = await receive()
+            got += len(message.get("body", b""))
+            if max(got, declared) > limit:  # raised where the route reads its body, so it becomes the response
+                raise HTTPException(413, TOO_BIG if upload else "This request is too large.")
+            return message
+
+        await self.app(scope, limited, send)

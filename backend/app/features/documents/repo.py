@@ -51,6 +51,24 @@ class PdfRepo:
         """Ids of PDFs whose segmentation stopped part-way without an error, e.g. because the server restarted."""
         return [r[0] for r in self.con.execute("SELECT id FROM pdfs WHERE done < pages AND error IS NULL")]
 
+    def count_unfinished(self, user_id: str) -> int:
+        """How many of the user's documents are waiting or being segmented."""
+        return self.con.execute(
+            "SELECT COUNT(*) FROM pdfs d JOIN projects p ON p.id = d.project_id"
+            " WHERE p.user_id = ? AND d.done < d.pages AND d.error IS NULL",
+            (user_id,),
+        ).fetchone()[0]
+
+    def up_next(self, pdf_id: str, limit: int) -> list[dict]:
+        """The documents to segment now for the owner of `pdf_id`: their `limit` oldest unfinished ones."""
+        rows = self.con.execute(
+            "SELECT d.* FROM pdfs d JOIN projects p ON p.id = d.project_id"
+            " WHERE p.user_id IS (SELECT o.user_id FROM projects o JOIN pdfs x ON x.project_id = o.id WHERE x.id = ?)"
+            " AND d.done < d.pages AND d.error IS NULL ORDER BY d.rowid LIMIT ?",
+            (pdf_id, limit),
+        )
+        return [dict(r) for r in rows]
+
     def set_done(self, pdf_id: str, done: int) -> None:
         self.con.execute("UPDATE pdfs SET done = ? WHERE id = ?", (done, pdf_id))
 

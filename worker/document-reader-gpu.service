@@ -1,20 +1,53 @@
-# Document Reader's GPU worker (docling + document embeddings), as a systemd user service. See README, "Worker".
+# Document Reader's GPU worker (docling, document embeddings, extraction), as a systemd user service. See
+# docs/development.md, "Run it as a service".
 #   systemctl --user link ~/Desktop/homeServer/apps/paper-reader/worker/document-reader-gpu.service
 #   systemctl --user enable --now document-reader-gpu
 #   journalctl --user -u document-reader-gpu -f
 # Linger (loginctl enable-linger) makes it start at boot without logging in.
 
 [Unit]
-Description=Document Reader GPU worker: docling and document embeddings, jobs from Redis
+Description=Document Reader GPU worker: docling, document embeddings and extraction, jobs from Redis
 After=network-online.target
 
 [Service]
 WorkingDirectory=%h/Desktop/homeServer/apps/paper-reader/worker
 EnvironmentFile=%h/Desktop/homeServer/apps/paper-reader/.env
 Environment=PYTHONUNBUFFERED=1
+Environment=REDIS_SOCKET=%h/Desktop/homeServer/apps/paper-reader/run/redis.sock
+Environment=HF_HUB_OFFLINE=1
 ExecStart=%h/Desktop/homeServer/apps/paper-reader/worker/.venv/bin/python -m worker.serve gpu
 Restart=always
 RestartSec=5
+
+# Sandbox: it opens files strangers made, so a hostile PDF that takes it over must find nothing.
+# The home folder is empty except for the paths below, all read-only, and there is no network: Redis is a socket.
+# TemporaryFileSystem=/run matters most: it hides the Docker socket, which is as good as root. The same block is in all
+# three units; `worker/sandbox_check.py` tests it.
+ProtectHome=tmpfs
+BindReadOnlyPaths=%h/Desktop/homeServer/apps/paper-reader/worker
+BindReadOnlyPaths=%h/Desktop/homeServer/apps/paper-reader/run
+BindReadOnlyPaths=%h/.local/share/uv/python
+BindReadOnlyPaths=%h/.cache/huggingface/hub
+BindReadOnlyPaths=%h/Desktop/homeServer/apps/paper-reader/backend/data/pdfs
+TemporaryFileSystem=/run
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+PrivateUsers=yes
+PrivatePIDs=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# A document that needs more memory than this fails, instead of taking the whole PC down with it.
+MemoryMax=6G
+MemorySwapMax=2G
 
 [Install]
 WantedBy=default.target

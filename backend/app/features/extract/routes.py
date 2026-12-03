@@ -6,7 +6,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from app import state
+from app import limits, state
 from app.access import Me, get_extraction, get_pdf, get_project, get_schema
 from app.core.http import Con
 from app.features.documents.repo import BlockRepo
@@ -153,6 +153,7 @@ def run_extraction(pdf_id: str, body: Run, con: Con, user: Me):
         raise HTTPException(409, "the document failed to parse; retry parsing first")
     if pdf["done"] < pdf["pages"]:
         raise HTTPException(409, "the document is still being parsed")
+    limits.extractions.use(user)
     with con:  # commit before enqueueing: the database is the truth, the queue only a trigger
         schema = get_schema(con, user, body.schema_id)
         if schema["project_id"] != pdf["project_id"]:

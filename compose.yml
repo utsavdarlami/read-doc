@@ -9,13 +9,20 @@ services:
     image: redis:7.4-alpine
     restart: unless-stopped
     # Jobs (RQ) and results in transit (stream pr:results). appendonly: a restart keeps both.
-    command: ["sh", "-c", 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
+    # The socket in ./run is for the workers on the host, whose sandbox has no network. It needs the password too.
+    command:
+      - sh
+      - -c
+      - >-
+        exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"
+        --unixsocket /run/redis/redis.sock --unixsocketperm 777
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env (see .env.example)}
     volumes:
       - redis-data:/data
+      - ./run:/run/redis
     ports:
-      - "127.0.0.1:6379:6379"   # loopback only: the bridge to the worker on the host. Never 0.0.0.0.
+      - "127.0.0.1:6379:6379"   # loopback only: for workers started by hand in development. Never 0.0.0.0.
     healthcheck:
       test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping | grep -q PONG']
       interval: 10s

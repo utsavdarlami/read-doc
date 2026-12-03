@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse
 from app import pipeline, state
 from app.access import current_user
 from app.core.http import CORS_ORIGINS
+from app.core.ids import new_id
 from app.features.accounts import routes as accounts
 from app.features.annotations import routes as annotations
 from app.features.ask import routes as ask
@@ -23,6 +24,7 @@ from app.features.documents import routes as documents
 from app.features.extract import routes as extract
 from app.features.projects import routes as projects
 from app.features.search import routes as search
+from app.limits import BodyLimit
 from app.pipeline import routes as system
 
 # Our own loggers (pipeline, results, scheduler, ...) print through the root logger, like the workers do. uvicorn's
@@ -45,17 +47,21 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Document Reader API", lifespan=lifespan)
+app.add_middleware(BodyLimit)  # first, so innermost: its 413 goes out through the handlers below, CORS headers included
 
 
 @app.middleware("http")
 async def server_errors(request, call_next):
-    """Turns a crash into a 500 the client can read. Registered before CORS so it runs inside it: Starlette's own
-    error response skips the CORS headers, and the browser then reports a CORS failure instead of the error."""
+    """Turns a crash into a 500 the client can read. It says nothing about the crash itself, which could name files or
+    other people's documents: a reference in the message finds the traceback in the log. Registered before CORS so it
+    runs inside it: Starlette's own error response skips the CORS headers, and the browser then reports a CORS failure
+    instead of the error."""
     try:
         return await call_next(request)
-    except Exception as e:
-        logging.getLogger("uvicorn.error").exception("%s %s failed", request.method, request.url.path)
-        return JSONResponse({"detail": f"Server error: {type(e).__name__}: {e}"}, status_code=500)
+    except Exception:
+        ref = new_id()
+        logging.getLogger("uvicorn.error").exception("%s %s failed (ref %s)", request.method, request.url.path, ref)
+        return JSONResponse({"detail": f"Something went wrong on the server (ref {ref})."}, status_code=500)
 
 
 # The app in development (Vite on :5173) calls this from another port; credentials carry its sign-in cookie.

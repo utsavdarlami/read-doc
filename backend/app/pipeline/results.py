@@ -119,7 +119,7 @@ class ResultWriter:
             if entry["type"] == "error":
                 pdfs.set_error(pdf_id, entry["error"])
                 log.warning("pdf %s: pages %s–%s failed in the worker: %s", pdf_id, start, end, entry["error"])
-                return None
+                return pdf_id  # nothing more for this one, but the owner's next document can start
             blocks = json.loads(entry["blocks"])
             BlockRepo(con).save_pages(pdf_id, start, end, blocks)  # a re-parse replaces the pages' old blocks
             pdfs.set_done(pdf_id, end)

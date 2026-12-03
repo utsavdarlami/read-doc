@@ -85,9 +85,9 @@ def extract_job(extraction_id: str, run: int, pdf_id: str, rows: list[dict], sch
     tag = {"extraction_id": extraction_id, "run": run}
     try:
         result, stats = extract(model(), [Row(**r) for r in rows], schema, THRESHOLD)
-    except Exception as e:  # out of GPU memory, a schema the model chokes on: report it, so the user can retry
+    except Exception:  # out of GPU memory, a schema the model chokes on: report it, so the user can retry
         log.exception("extraction %s run %s (pdf %s) failed", extraction_id, run, pdf_id)
-        publish("extraction_error", pdf_id, **tag, error=str(e) or type(e).__name__)
+        publish("extraction_error", pdf_id, **tag, error="the model couldn't process this document")  # the log has why
         return 0
     stats = {k: round(v, 3) if isinstance(v, float) else v for k, v in stats.items()}
     publish("extraction", pdf_id, **tag, result=json.dumps(result), stats=json.dumps(stats), model=MODEL)

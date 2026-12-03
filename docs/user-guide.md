@@ -19,6 +19,8 @@ once, a few pages at a time, and its progress shows in the sidebar. You can star
 on the pages as they're found. If processing stops partway, **Retry** picks up where it left off. **Re-parse** in a
 document's menu processes it again from the start.
 
+A document can have up to 200 pages and 50 MB. Two of yours are read at a time; the rest wait their turn.
+
 ## Reading
 
 Every page is split into labelled blocks (title, heading, paragraph, figure, table, equation, reference…), each
