@@ -26,7 +26,7 @@ be Mermaid in the Markdown (GitHub renders it) or exported PNGs from Excalidraw.
 | F8 | `f8-open-passage.png` | A clicked result opened and selected, with an address such as `#m7c4h2pz9e:5:3` | §8 | Click a result in F7; include the address bar | should |
 | F9 | `f9-persistence.png` | Saved chats loaded again after reopening the application | §8 | Open Ask after a reload, then open the chat picker | must |
 | F10 | `f10-notes.png` | Highlights and notes in reading order with their colours and page numbers | §8 | Open Notes and select List view | nice |
-| F11 | `f11-claude-mcp.png` | Claude Code answering from the library with citations such as `[m7c4h2pz9e:5:3]`, with one citation opened | §10 | Ask a question through MCP; include the answer and the cited passage | must |
+| F11 | `f11-claude-mcp.png` | Claude Code finding the first presentation of an idea, function and term, then adding source-linked highlights and notes through MCP | §10 | Combine the Claude Code result with the resulting annotations shown in Document Reader | must |
 | F14 | `f14-dark.png` | The same reader page in the dark theme (Ink) | §8 | Toggle with the sun/moon button | nice |
 | F17 | `f17-extract.png` | Extract panel with a receipt or statement schema filled in, with one value selected and highlighted at its source line or table cell | §8, §10 | Run an extraction, select a clear value such as total or account balance, and include both panel and page | must |
 

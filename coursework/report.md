@@ -377,10 +377,10 @@ and choosing a faster reranker after benchmarking two candidates.
 
 ## 10. Graduate enhancement and evaluation
 
-### 10.1 Grounded answers through MCP
+### 10.1 Document-grounded work through MCP
 
 The main graduate enhancement is an agent interface that lets Claude work with the document library while keeping its
-claims linked to source blocks. The MCP server provides 11 tools:
+answers and actions linked to source blocks. The MCP server provides 11 tools:
 
 - reading: `list_documents`, `outline`, `read` and `get_blocks`;
 - finding information: `search`, `similar`, `notes` and `chats`;
@@ -391,9 +391,10 @@ Claude can search several documents, read the useful passages and write a combin
 agent can also add a highlight or note through the same authenticated backend used by the web application. Access
 tokens restrict Claude to the library of the signed-in user.
 
-![Claude answer with source-block citations](figures/f11-claude-mcp.png)
+![Claude creating source-linked highlights through MCP](figures/f11-claude-mcp.png)
 
-*Figure F11. Claude uses the MCP tools to answer from the library and cites blocks that can be opened in the reader.*
+*Figure F11. Claude uses MCP to find where a paper first presents the idea, function and term for attention, then adds
+three coloured notes. The lower image shows those annotations in Document Reader.*
 
 ### 10.2 Multi-stage retrieval
 
