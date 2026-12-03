@@ -10,6 +10,9 @@ else can see or reach, even with a link. Whoever runs the server adds people, an
 **Settings** (the round button with your initial, top right) has your account, **Change password**, **Sign out**, and
 your **access tokens** for Claude. A sign-in lasts 30 days from when you last used it.
 
+**Delete account** in Settings deletes your account and everything in it (documents, notes, chats, extracted values), right
+away and for good. It asks for your password. The account that runs the server can't be deleted there.
+
 Whoever runs the server manages its users on a separate admin site: they add someone, set a forgotten password, sign
 someone out everywhere, suspend them (they can't use the app, but their library is kept) or remove them along with their
 whole library. There they see when each person was last here, how many pages they used this month, how much space they use,

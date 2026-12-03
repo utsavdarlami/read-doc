@@ -1,4 +1,4 @@
-// The Settings page's dialogs: changing a password and making an access token. Each shows the server's own reason when it
+// The Settings page's dialogs: changing a password, making an access token and deleting the account. Each shows the server's own reason when it
 // refuses.
 import { useState } from 'react'
 import { Modal } from '../../components/Dialogs'
@@ -8,6 +8,51 @@ import { serverSays, useAction } from '../../hooks/useAction'
 import * as api from '../../lib/api'
 import { PASSWORD_MIN, type Token } from '../../lib/api'
 import { connectCommands } from './connect'
+
+/** Deleting your account: the password again, as there is no way back. */
+export function DeleteAccountDialog({ onDeleted, onClose }: { onDeleted: () => void; onClose: () => void }) {
+  const [password, setPassword] = useState('')
+  const { busy, error, run } = useAction(() => {}) // once it's done, the whole app is gone, and this with it
+  return (
+    <Modal
+      title="Delete your account?"
+      description="Your projects, documents, notes, chats and extracted values are deleted now, and any access tokens stop working. This can't be undone."
+      danger
+      onClose={onClose}
+      busy={busy}
+      onSubmit={() => {
+        if (password && !busy)
+          run(async () => {
+            await api.deleteAccount(password)
+            onDeleted()
+          }, serverSays("Couldn't delete your account. Try again."))
+      }}
+      actions={
+        <>
+          <button type="button" className="pill" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button type="submit" className="pill danger" disabled={!password || busy}>
+            {busy ? 'Deleting…' : 'Delete account'}
+          </button>
+        </>
+      }
+    >
+      <div className="formStack">
+        <Field
+          label="Your password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={e => setPassword(e.target.value)}
+          data-autofocus
+          required
+        />
+        <Problem error={error} />
+      </div>
+    </Modal>
+  )
+}
 
 /** Your own password: the current one, then the new one twice. Other sessions end; this one stays. */
 export function ChangePasswordDialog({ onDone, onClose }: { onDone: () => void; onClose: () => void }) {

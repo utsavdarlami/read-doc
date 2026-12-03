@@ -142,3 +142,35 @@ def test_the_server_is_managed_only_through_the_admin_site(people):  # noqa: F81
     assert site.post("/auth/login", json={"login": "ben", "password": "ben-password"}).status_code == 403
     assert "dr_session" not in site.cookies
     assert site.post("/auth/login", json={"login": "ana", "password": "ana-password"}).status_code == 200
+
+
+def test_people_delete_their_own_account_with_their_password(people, worker, library):  # noqa: F811
+    ana, ben = signed_in("ana", "ana-password"), signed_in("ben", "ben-password")
+    token = ben.post("/me/tokens", json={"name": "t"}).json()["secret"]
+    project = ben.post("/projects", json={"name": "P"}).json()["id"]
+    pdf = ben.post(f"/projects/{project}/pdfs", files={"file": ("a.pdf", blank_pdf(2))}).json()["id"]
+    worker.drain()
+    agent = TestClient(api.app, headers={"Authorization": f"Bearer {token}"})
+
+    def leave(c, password):
+        return c.post("/me/delete", json={"password": password})
+
+    assert leave(ana, "ana-password").status_code == 409  # she runs the server
+    assert leave(agent, "").status_code == 422
+    assert leave(ben, "not-it-at-all").status_code == 422
+    assert ben.get(f"/pdfs/{pdf}/file").status_code == 200
+    res = leave(ben, "ben-password")
+    assert res.status_code == 204 and "dr_session" not in ben.cookies
+    assert ben.get("/me").status_code == agent.get("/me").status_code == 401
+    assert "ben" not in [p["name"] for p in ana.get("/users").json()]
+    assert not state.library.pdf_path(pdf).exists()
+    with closing(library.connect()) as con:
+        for table in ("pdfs", "blocks", "chunks", "usage"):
+            assert con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
+        assert {r[0] for r in con.execute("SELECT user_id FROM visits")} == {people[0]["id"]}
+
+
+def test_nobody_guesses_the_password_by_deleting(people):  # noqa: F811
+    ben = signed_in("ben", "ben-password")
+    codes = [ben.post("/me/delete", json={"password": p}).status_code for p in ("a", "b", "c", "ben-password")]
+    assert codes == [422, 422, 422, 429]

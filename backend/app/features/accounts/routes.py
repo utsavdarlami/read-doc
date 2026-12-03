@@ -48,6 +48,10 @@ class NewPassword(BaseModel):
     new: Password
 
 
+class Leave(BaseModel):
+    password: str = Field(max_length=PASSWORD_MAX)
+
+
 class NewToken(BaseModel):
     name: str = Field(min_length=1, max_length=TOKEN_NAME_MAX)
 
@@ -157,6 +161,25 @@ def change_password(body: NewPassword, con: Con, user: Me):
         UserRepo(con).set_password(user["id"], hash_password(body.new))
         TokenRepo(con).end_sessions(user["id"], keep=user["token_id"])
     return Response(status_code=204)
+
+
+@router.post("/me/delete", status_code=204)
+def delete_me(body: Leave, request: Request, con: Con, user: Me):
+    """Delete your account and everything in it, now and for good. Asks for the password again, so that neither a browser
+    left open nor an access token is enough. Not for admins: the server would be left without one."""
+    if user["admin"]:
+        raise HTTPException(409, "This account runs the server, so it can't be deleted here.")
+    key = f"delete {user['id']}"
+    if wait := throttle.retry_after(key):
+        raise HTTPException(429, f"Too many attempts. Try again in {(wait + 59) // 60} min.")
+    _, stored = UserRepo(con).password_of(user["name"])
+    if not check_password(body.password, stored):
+        throttle.failed(key)
+        raise HTTPException(422, "Your password isn't right.")
+    remove_user(con, user["id"])
+    response = Response(status_code=204)
+    response.delete_cookie(COOKIE, path="/", httponly=True, samesite="lax", secure=_secure(request))
+    return response
 
 
 @router.get("/me/tokens")

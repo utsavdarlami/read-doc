@@ -6,8 +6,9 @@ import { getGuestOffer, signIn, type GuestOffer, type User } from '../../lib/api
 import { GuestForm } from './GuestForm'
 
 type Props = {
-  /** checking: asking the server who this is; offline: it can't be reached; ended: a session just ran out. */
-  state: 'checking' | 'offline' | 'out' | 'ended'
+  /** checking: asking the server who this is; offline: it can't be reached; ended: a session just ran out;
+   * deleted: they just deleted their account. */
+  state: 'checking' | 'offline' | 'out' | 'ended' | 'deleted'
   onRetry: () => void
   onSignedIn: (user: User) => void
   /** The admin site signs in its own way, and says so. */
@@ -26,7 +27,7 @@ export function SignIn({ state, onRetry, onSignedIn, admin }: Props) {
   const [offer, setOffer] = useState<GuestOffer>() // until it's known, and if it can't be asked, there's no guest button
   const [asGuest, setAsGuest] = useState(false)
 
-  const asks = !admin && (state === 'out' || state === 'ended')
+  const asks = !admin && state !== 'checking' && state !== 'offline'
   useEffect(() => {
     if (!asks) return
     let live = true
@@ -73,9 +74,11 @@ export function SignIn({ state, onRetry, onSignedIn, admin }: Props) {
             <p className="signInLead">
               {state === 'ended'
                 ? 'Your session ended. Sign in again to carry on where you were.'
-                : admin
-                  ? 'To manage the people who use this server.'
-                  : 'To your library.'}
+                : state === 'deleted'
+                  ? 'Your account and everything in it are deleted.'
+                  : admin
+                    ? 'To manage the people who use this server.'
+                    : 'To your library.'}
             </p>
             <div className="field">
               <label htmlFor={loginId}>Name or email</label>

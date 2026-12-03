@@ -340,3 +340,6 @@
   flex-direction: column;
   gap: 16px;
 }
+.modal.danger .formStack {
+  margin-top: 10px; /* a warning's body starts right under its text */
+}

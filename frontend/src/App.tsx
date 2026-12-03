@@ -46,7 +46,8 @@ const SIDEBAR_OPEN_ABOVE = 760 // px: on narrower screens the sidebar starts hid
 type Props = {
   /** Who is signed in. The app is remade for each user (Session keys it by id). */
   user: User
-  onSignedOut: () => void
+  /** `deleted`: their account is gone, too. */
+  onSignedOut: (deleted?: boolean) => void
 }
 
 export default function App({ user, onSignedOut }: Props) {
@@ -276,8 +277,12 @@ export default function App({ user, onSignedOut }: Props) {
     } catch (e) {
       return fail("Couldn't sign out.", e)
     }
+    leave()
+  }
+
+  function leave(deleted = false) {
     history.replaceState(null, '', '/') // whoever signs in next starts at their own home, not at this address
-    onSignedOut()
+    onSignedOut(deleted)
   }
 
   const zoom = (dir: 1 | -1) =>
@@ -387,7 +392,7 @@ export default function App({ user, onSignedOut }: Props) {
           account={{ user, onSettings: () => go({ settings: true }), onSignOut: signOut }}
         />
         {settings ? (
-          <Settings user={user} pages={pages} notices={notices} onSignOut={signOut} />
+          <Settings user={user} pages={pages} notices={notices} onSignOut={signOut} onDeleted={() => leave(true)} />
         ) : isHome ? (
           <Home
             projects={projects.projects}

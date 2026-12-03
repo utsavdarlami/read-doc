@@ -36,6 +36,8 @@ export const signOut = () => call<void>('/auth/logout', { method: 'POST' })
 /** Signs you out everywhere else; access tokens keep working. */
 export const changePassword = (current: string, next: string) =>
   call<void>('/me/password', json('PUT', { current, new: next }))
+/** Deletes your account and everything in it, for good. */
+export const deleteAccount = (password: string) => call<void>('/me/delete', json('POST', { password }))
 
 export const getPages = () => call<MonthPages>('/me/pages')
 

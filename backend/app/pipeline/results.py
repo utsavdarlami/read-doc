@@ -2,7 +2,7 @@
 only writer to library.db; the workers never touch it.
 
 An entry is acknowledged (XACK) only after it is committed, and saving is idempotent, so an entry read twice (after
-a crash) does no harm. Each saved result moves its PDF along through the scheduler.
+a crash) does no harm. It is deleted with that: it holds people's text, which must not outlive the document it is from. Each saved result moves its PDF along through the scheduler.
 """
 
 import json
@@ -41,6 +41,19 @@ class ResultWriter:
         except redis.ResponseError as e:
             if "BUSYGROUP" not in str(e):
                 raise
+        self._clear_handled()
+
+    def _clear_handled(self) -> None:
+        """Delete what was handled before entries were deleted with their acknowledgement. Everything up to the last one
+        read is handled, except what is still pending."""
+        group = next(g for g in self.r.xinfo_groups(STREAM) if g["name"] == GROUP.encode())
+        pending = self.r.xpending(STREAM, GROUP)["min"]
+        last = group["last-delivered-id"].decode()
+        if pending:
+            self.r.xtrim(STREAM, minid=pending.decode(), approximate=False)
+        else:
+            self.r.xtrim(STREAM, minid=last, approximate=False)  # all before it
+            self.r.xdel(STREAM, last)
 
     def consume(self, block_ms: int | None = None) -> int:
         """One read of the stream: our own pending entries (left by a crash, or that failed to save) while there are
@@ -66,7 +79,10 @@ class ResultWriter:
             log.exception("saving %s failed %s times; dropping it", entry_id, MAX_DELIVERIES)
             self._give_up(entry_id, entry)
             pdf_id = None
-        self.r.xack(STREAM, GROUP, entry_id)
+        with self.r.pipeline() as both:  # one transaction
+            both.xack(STREAM, GROUP, entry_id)
+            both.xdel(STREAM, entry_id)
+            both.execute()
         self._deliveries.pop(entry_id, None)
         if pdf_id is not None:
             self.scheduler.submit(pdf_id)  # the next chunk, its indexing, or any text still missing a vector

@@ -8,16 +8,23 @@ import type { MonthPages, Token, User } from '../../lib/api'
 import { agoPhrase, longDate, monthStart, pagesLeft, plural } from '../../lib/format'
 import { useList } from '../../hooks/useList'
 import type { Notices } from '../../hooks/useNotice'
-import { ChangePasswordDialog, CopyField, NewTokenDialog } from './AccountDialogs'
+import { ChangePasswordDialog, CopyField, DeleteAccountDialog, NewTokenDialog } from './AccountDialogs'
 import { connectCommands } from './connect'
 
-type Props = { user: User; pages?: MonthPages; notices: Pick<Notices, 'info'>; onSignOut: () => void }
+type Props = {
+  user: User
+  pages?: MonthPages
+  notices: Pick<Notices, 'info'>
+  onSignOut: () => void
+  onDeleted: () => void
+}
 
 type Dialog = { kind: 'newToken' } | { kind: 'revoke'; token: Token }
 
-export function Settings({ user, pages, notices, onSignOut }: Props) {
+export function Settings({ user, pages, notices, onSignOut, onDeleted }: Props) {
   const { info } = notices
   const [changing, setChanging] = useState(false) // the password
+  const [deleting, setDeleting] = useState(false) // the account
 
   const guest = user.guest_until !== null
 
@@ -87,8 +94,23 @@ export function Settings({ user, pages, notices, onSignOut }: Props) {
         </section>
 
         {!guest && <Tokens info={info} />}
+
+        {!user.admin && (
+          <section className="setSection" aria-labelledby="set-delete">
+            <div className="setHead">
+              <div>
+                <h2 id="set-delete">Delete account</h2>
+                <p>Your account and everything in it, right away and for good.</p>
+              </div>
+              <button className="pill" onClick={() => setDeleting(true)}>
+                Delete account…
+              </button>
+            </div>
+          </section>
+        )}
       </div>
 
+      {deleting && <DeleteAccountDialog onDeleted={onDeleted} onClose={() => setDeleting(false)} />}
       {changing && (
         <ChangePasswordDialog
           onDone={() => info('Password changed. Other sessions are signed out.')}

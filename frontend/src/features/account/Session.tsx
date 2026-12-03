@@ -8,8 +8,11 @@ import { SignIn } from './SignIn'
 type State =
   | { status: 'checking' }
   | { status: 'offline' }
-  /** `ended`: they were signed in a moment ago (the session expired or was ended elsewhere). */
-  | { status: 'out'; ended?: boolean }
+  | { status: 'out' }
+  /** They were signed in a moment ago: the session expired or was ended elsewhere. */
+  | { status: 'ended' }
+  /** They just deleted their account. */
+  | { status: 'deleted' }
   | { status: 'in'; user: User }
 
 export function Session() {
@@ -28,16 +31,22 @@ export function Session() {
 
   // Any request answered 401 means the session is over: back to signing in, where you were.
   useEffect(() => {
-    const ended = () => setState(s => (s.status === 'in' ? { status: 'out', ended: true } : s))
+    const ended = () => setState(s => (s.status === 'in' ? { status: 'ended' } : s))
     addEventListener(SIGNED_OUT, ended)
     return () => removeEventListener(SIGNED_OUT, ended)
   }, [])
 
   if (state.status === 'in')
-    return <App key={state.user.id} user={state.user} onSignedOut={() => setState({ status: 'out' })} />
+    return (
+      <App
+        key={state.user.id}
+        user={state.user}
+        onSignedOut={deleted => setState({ status: deleted ? 'deleted' : 'out' })}
+      />
+    )
   return (
     <SignIn
-      state={state.status === 'out' ? (state.ended ? 'ended' : 'out') : state.status}
+      state={state.status}
       onRetry={() => {
         setState({ status: 'checking' })
         setAttempt(n => n + 1)

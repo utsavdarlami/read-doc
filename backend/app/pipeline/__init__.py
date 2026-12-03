@@ -14,6 +14,7 @@ process hands them work and saves what they send back. See brainstorm/job-queue.
 
 import logging
 import threading
+import time
 
 import numpy as np
 import redis
@@ -29,6 +30,7 @@ log = logging.getLogger(__name__)
 
 BLOCK_MS = 5000  # how long one read of the stream waits for new results
 RECONCILE_EVERY = 60  # seconds
+COMPACT_EVERY = 3600  # seconds
 MAX_BACKOFF = 30  # seconds between attempts to reach Redis
 
 
@@ -87,9 +89,13 @@ class Pipeline:
                 delay = min(delay * 2, MAX_BACKOFF)
 
     def _reconcile_forever(self) -> None:
+        compacted = float("-inf")
         while not self._stop.is_set():
             try:
                 self.scheduler.reconcile()
+                if time.monotonic() - compacted > COMPACT_EVERY:
+                    self.r.bgrewriteaof()  # Redis's file on disk is a log, which keeps deleted text until it's rewritten
+                    compacted = time.monotonic()
             except redis.RedisError as e:
                 log.warning("reconcile: Redis unavailable (%s)", e)
             self._stop.wait(RECONCILE_EVERY)
