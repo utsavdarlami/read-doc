@@ -1,6 +1,6 @@
 """A document's blocks as rows of text in reading order, each piece remembering the block (and table cell) it came
-from. The extractor reads a document this way (extractor/); search reads it as chunks (chunking.py). Both skip
-docling's page headers and footers (chunking.SKIP); only the chunker also drops running heads docling missed.
+from. The extractor reads a document this way (extractor/); search reads it as chunks (chunking.py), and picks the line that answers from these rows (lines.py). Both skip
+docling's page headers and footers (documents/labels.py); only the chunker also drops running heads docling missed.
 
 - Short blocks on one visual line are joined left to right, so a label and its value are read together: docling
   gives "Order total:" and "$14.71" as two blocks, the row is `Order total:  $14.71`.
@@ -13,7 +13,7 @@ docling's page headers and footers (chunking.SKIP); only the chunker also drops 
 
 from dataclasses import dataclass, field
 
-from app.features.search.retrieval.chunking import SKIP
+from app.features.documents.labels import SKIP
 
 LINE_MAX_HEIGHT = 0.03  # page fraction: a block this short is one line of text and may join others on its line
 SAME_LINE_OVERLAP = 0.5  # two short blocks share a line if they overlap vertically by half the shorter one

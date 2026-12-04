@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import { finished, type Block, type Pdf } from '../../lib/api'
+import { finished, type Block, type Pdf, type Rect } from '../../lib/api'
 import { annotationY } from '../../lib/annotate'
 import { routeUrl } from '../../lib/route'
 import { useLatest } from '../../hooks/useLatest'
@@ -9,6 +9,8 @@ type Args = {
   /** Blocks to open: the one named in the URL, or a passage's. Cleared once handled. */
   seek: string[] | undefined
   setSeek: (ids: undefined) => void
+  /** The line to scroll to when its block is opened: in a long table it can be far below the block's top. */
+  line?: { blockId: string; page: number; box: Rect }
   projectId: string | undefined
   /** The document the URL names, and the same document once its list has loaded. */
   documentId: string | undefined
@@ -30,6 +32,7 @@ type Args = {
 export function useBlockLinks({
   seek,
   setSeek,
+  line,
   projectId,
   documentId,
   open,
@@ -55,9 +58,10 @@ export function useBlockLinks({
       return
     }
     callbacks.current.setSeek(undefined)
-    reader.scrollTo({ top: annotationY(reader, { page: b.page, top: b.box[1] }) - reader.clientHeight / 3 })
+    const at = line?.blockId === b.id ? line : b
+    reader.scrollTo({ top: annotationY(reader, { page: at.page, top: at.box[1] }) - reader.clientHeight / 3 })
     callbacks.current.select(seek.flatMap(id => blockById.get(id) ?? []))
-  }, [seek, doc, open, blockById, pagesLoaded, readerRef, callbacks])
+  }, [seek, line, doc, open, blockById, pagesLoaded, readerRef, callbacks])
 
   useEffect(() => {
     if (seek || documentId === undefined) return

@@ -1,8 +1,11 @@
+import type { Rect } from './annotations'
 import { call, json } from './client'
 
 /**
  * A passage found by search: a run of blocks under one section heading. `heading` is its section path ("3 Study >
  * 3.4 Tasks") or null; `body` the text under it. `relevance` (0..1) is the reranker's score, null when it didn't run.
+ * `line` is the one line of it that answers, when one clearly does (a receipt's item, a table's row), and where it is;
+ * questions saved before 2026-12-03 have none.
  */
 export type Passage = {
   pdf_id: string
@@ -13,6 +16,7 @@ export type Passage = {
   body: string
   relevance: number | null
   similarity: number | null
+  line?: { text: string; block_ids: string[]; page: number; box: Rect; relevance: number } | null
   /** In a saved question: its document has been deleted since. */
   gone?: boolean
 }

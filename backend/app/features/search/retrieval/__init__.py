@@ -5,7 +5,7 @@ them with EmbeddingGemma 2 (worker/worker/search/embedder.py; this process loads
 an FTS5 keyword index (indexing.py). A search ranks chunks both ways and merges the two lists by rank (reciprocal rank
 fusion), so exact terms and paraphrases both find their passage; without a query vector (the query worker is down or
 slow) it ranks by keyword alone (ranking.py). The best go through the reranker, and weak ones are left out
-(passages.py). Results cite block ids.
+(passages.py); a receipt's or table's passage also gets the one line that answers (lines.py). Results cite block ids.
 """
 
 from app.features.search.retrieval.chunking import CHUNKER, HEADINGS, chunk, split_heading

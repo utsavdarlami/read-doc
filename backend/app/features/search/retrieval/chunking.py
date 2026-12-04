@@ -2,6 +2,8 @@
 
 import re
 
+from app.features.documents.labels import SKIP
+
 # Bump CHUNKER when chunk() or indexing.embed_input() changes. Chunks are stored under indexing.INDEX, which includes
 # it, so after a bump every PDF counts as unindexed and the reconciler re-chunks and re-embeds it once.
 CHUNKER = 4  # 2: heading paths, furniture dropped, sentences whole; 3: one-page documents keep sections; 4: paragraphs
@@ -10,7 +12,6 @@ CHUNKER = 4  # 2: heading paths, furniture dropped, sentences whole; 3: one-page
 # than MAX_CHARS; a single longer block stays whole.
 MIN_CHARS = 200
 MAX_CHARS = 2000
-SKIP = {"page_header", "page_footer"}
 HEADINGS = {"title", "section_header"}
 # Headings. docling labels every heading section_header with no level, so the level comes from the text: "4.2 …" is
 # level 2, "Abstract" or "References" level 1. In a paper with numbered sections, other unnumbered headings ("Case 1:
