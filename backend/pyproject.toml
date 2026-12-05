@@ -8,6 +8,7 @@ dependencies = [
     "mcp>=2.3.0",
     "numpy>=2.5.5",
     "pillow>=12",
+    "pydantic>=2.14.3",
     "pypdfium2>=5.15.0",
     "python-multipart>=0.0.33",
     "redis>=5",

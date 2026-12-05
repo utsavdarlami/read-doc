@@ -123,11 +123,6 @@ export const UploadIcon = () => (
     <path d="M8 12V7.6M6.2 9.4 8 7.6l1.8 1.8" />
   </Svg>
 )
-export const FolderIcon = () => (
-  <Svg>
-    <path d="M1.8 4.2c0-.7.5-1.2 1.2-1.2h3l1.5 1.6h5.5c.7 0 1.2.5 1.2 1.2v6.2c0 .7-.5 1.2-1.2 1.2H3c-.7 0-1.2-.5-1.2-1.2z" />
-  </Svg>
-)
 export const SidebarIcon = () => (
   <Svg>
     <rect x="2" y="2.75" width="12" height="10.5" rx="1.75" />

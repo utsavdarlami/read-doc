@@ -2,7 +2,7 @@
 // hooks (hooks/ for app-wide state, features/*/use*.ts for each feature); this file connects them.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as api from './lib/api'
-import type { Annotation, Block, Color, FieldValue, Passage, Pdf, Place, Project, Rect, User } from './lib/api'
+import type { Annotation, Block, Color, Passage, Pdf, Project, Rect, User } from './lib/api'
 import { finished } from './lib/api'
 import { DOCUMENT_TYPES } from './lib/files'
 import { documentName, pagesLeft } from './lib/format'
@@ -12,15 +12,14 @@ import { useLatest } from './hooks/useLatest'
 import { useMedia } from './hooks/useMedia'
 import { useNotice } from './hooks/useNotice'
 import { useProjects } from './hooks/useProjects'
-import { useResetOnChange } from './hooks/useResetOnChange'
 import { useRoute } from './hooks/useRoute'
 import { useTheme } from './hooks/useTheme'
 import { Settings } from './features/account/Settings'
 import { AskPanel } from './features/ask/AskPanel'
 import { useAsk, type Scope } from './features/ask/useAsk'
 import { ExtractPanel } from './features/extract/ExtractPanel'
-import { kindOf, title } from './features/extract/fields'
 import { useExtract } from './features/extract/useExtract'
+import { useValueOnPage } from './features/extract/useValueOnPage'
 import { Home } from './features/home/Home'
 import { Library } from './features/library/Library'
 import { useDocuments } from './features/library/useDocuments'
@@ -34,15 +33,16 @@ import { useBlockLinks } from './features/reader/useBlockLinks'
 import { useCurrentPage } from './features/reader/useCurrentPage'
 import { useDocument } from './features/reader/useDocument'
 import { useSelection } from './features/reader/useSelection'
-import { AppDialogs, type Dialog, type DialogActions } from './shell/AppDialogs'
+import { AppDialogs, type Dialog } from './shell/AppDialogs'
 import { DropOverlay } from './shell/DropOverlay'
 import { FloatingBar } from './shell/FloatingBar'
 import { PanelResizer } from './shell/PanelResizer'
 import { Titlebar } from './shell/Titlebar'
+import { useDialogActions } from './shell/useDialogActions'
 import { useFileDrop } from './shell/useFileDrop'
+import { PANEL_COVERS_PAPER, usePanels } from './shell/usePanels'
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
-const PANEL_COVERS_PAPER = '(max-width: 1100px)' // keep in step with shell/responsive.css
 const SIDEBAR_COVERS_PAGE = '(max-width: 800px)' // keep in step with shell/responsive.css
 
 type Props = {
@@ -77,9 +77,6 @@ export default function App({ user, onSignedOut }: Props) {
   const ask = useAsk(projectId)
   const { pages, refresh: refreshPages } = usePages()
   const extract = useExtract(projectKnown ? projectId : undefined, open, notices, refreshPages)
-  // The extracted value shown on the page; `n` counts showings, so showing one again flares it again.
-  const [shownValue, setShownValue] = useState<{ path: string; places: Place[]; blocks: Place[]; n: number }>()
-  useResetOnChange(`${openKey}/${extract.schema?.id}`, () => setShownValue(undefined))
   const current = useLatest({ projectId, openId }) // read when an upload finishes
   const uploads = useUploads(
     (pdf, pid) => {
@@ -100,35 +97,26 @@ export default function App({ user, onSignedOut }: Props) {
   const narrow = useMedia(SIDEBAR_COVERS_PAGE)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const libraryShown = narrow ? drawerOpen : libraryOpen
-  const [notesOpen, setNotesOpen] = useStoredState('notesOpen', raw => raw !== 'false')
   const [notesMode, setNotesMode] = useStoredState<Mode>('notesMode', raw =>
     raw === 'list' || raw === 'outline' ? raw : 'margin',
   )
-  // Ask and Extract share the notes' place beside the paper; opening one hides the others.
-  const [askOpen, setAskOpen] = useStoredState('askOpen', raw => raw === 'true')
-  const [extractOpen, setExtractOpen] = useStoredState('extractOpen', raw => raw === 'true')
   const [askScope, setAskScope] = useStoredState<Scope>('askScope', raw => (raw === 'project' ? 'project' : 'document'))
   const [askFocus, setAskFocus] = useState(0)
   const [dialog, setDialog] = useState<Dialog>()
   const fileInput = useRef<HTMLInputElement>(null)
 
-  const extractShown = extractOpen && projectKnown && !!open
-  const askShown = askOpen && projectKnown && !extractShown
-  const notesShown = !!reading.doc && notesOpen && !askShown && !extractShown
-  const panelShown = notesShown || askShown || extractShown
-  const showNotes = () => {
-    setNotesOpen(true)
-    setAskOpen(false)
-    setExtractOpen(false)
-  }
-  const showAsk = (on: boolean) => {
-    setAskOpen(on)
-    if (on) setExtractOpen(false)
-  }
-  const showExtract = (on: boolean) => {
-    setExtractOpen(on)
-    if (on) setAskOpen(false)
-  }
+  const panels = usePanels({ projectKnown, hasOpen: !!open, hasDoc: !!reading.doc })
+  const { notesShown, askShown, extractShown, panelShown, showNotes, showAsk, showExtract } = panels
+  const value = useValueOnPage({
+    resetKey: `${openKey}/${extract.schema?.id}`,
+    extract,
+    blockById: reading.blockById,
+    selection,
+    readerRef,
+    notices,
+    extractShown,
+    closeExtract: panels.closeExtract,
+  })
   // Tables parsed before the worker kept cells have no `cells`: values in them are easy to miss.
   const oldTables = useMemo(
     () => [...reading.blockById.values()].some(b => b.label === 'table' && !b.cells),
@@ -150,7 +138,7 @@ export default function App({ user, onSignedOut }: Props) {
       setDrawerOpen(false)
     } else if (e.key === 'Escape') {
       selection.clear()
-      setShownValue(undefined)
+      value.clear()
       marks.setActiveId(undefined)
     } else if (e.key === '/' && projectKnown) {
       e.preventDefault()
@@ -175,7 +163,7 @@ export default function App({ user, onSignedOut }: Props) {
   })
 
   function pickBlock(b: Block | undefined, add: boolean) {
-    setShownValue(undefined)
+    value.clear()
     if (b) return selection.pickBlock(b, add)
     selection.clear()
     marks.setActiveId(undefined)
@@ -220,62 +208,10 @@ export default function App({ user, onSignedOut }: Props) {
     }
   }
 
-  /**
-   * Shows an extracted value on the page: its own highlight over exactly where it is (its cell, or its part of its
-   * block), and an outline round the blocks it came from, scrolled into view. A value served without places falls
-   * back to its blocks. On narrow screens the panel covers the paper, so it closes.
-   */
-  function openValue(path: string, value: FieldValue) {
-    const blocks: Place[] = [...new Set(value.source.map(s => s.block))].flatMap(id => {
-      const b = reading.blockById.get(id)
-      return b ? [{ page: b.page, box: b.box }] : []
-    })
-    const places = value.places?.length ? value.places : blocks
-    if (!places.length) return info("This value's block isn't in the document any more. Run the extraction again.")
-    selection.clear()
-    setShownValue(v => ({ path, places, blocks, n: (v?.n ?? 0) + 1 }))
-    const reader = readerRef.current
-    const page = reader?.querySelector<HTMLElement>(`.page[data-page="${places[0].page}"]`)
-    if (reader && page) {
-      const [x0, y0] = places[0].box
-      reader.scrollTo({
-        top: page.offsetTop + y0 * page.offsetHeight - reader.clientHeight / 3,
-        left: page.offsetLeft + x0 * page.offsetWidth - reader.clientWidth / 3, // when zoomed wider than the view
-        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-      })
-    }
-    if (matchMedia(PANEL_COVERS_PAPER).matches) setExtractOpen(false)
-  }
-
-  /** "Use as" in the selection bar: the selected text becomes the field's value, cited to its blocks. */
-  async function useSelectionAs(path: string) {
-    const { pending } = selection
-    if (!pending) return
-    selection.clear()
-    const blocks = [...new Set(pending.anchors.map(a => a.block_id).filter((b): b is string => !!b))]
-    const places = pending.anchors.flatMap(a => a.rects.map(box => ({ page: a.page, box }))) // pdf.js's rectangles
-    try {
-      await extract.edit(path, {
-        text: pending.quote,
-        source: blocks.map(block => ({ block, cell: null })),
-        places: places.slice(0, 100),
-      })
-      info(`${title(path)} set from the selection.`)
-    } catch (e) {
-      fail(`Couldn't set ${title(path)}.`, e)
-    }
-  }
-  const useAsFields =
-    extractShown && extract.schema && extract.extraction
-      ? Object.entries(extract.schema.json.properties)
-          .filter(([, p]) => ['text', 'number', 'date'].includes(kindOf(p)))
-          .map(([key]) => ({ path: key, label: title(key) }))
-      : []
-
   /** Opens a passage Ask found, with its blocks selected. On narrow screens the panel covers the paper, so it closes. */
   function openPassage(p: Passage) {
     go({ projectId, documentId: p.pdf_id, blockId: p.block_ids[0] }, false, p.block_ids)
-    if (matchMedia(PANEL_COVERS_PAPER).matches) setAskOpen(false)
+    if (matchMedia(PANEL_COVERS_PAPER).matches) panels.closeAsk()
   }
 
   async function signOut() {
@@ -295,40 +231,18 @@ export default function App({ user, onSignedOut }: Props) {
   const zoom = (dir: 1 | -1) =>
     setScale(s => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(s) + dir))] ?? 1)
 
-  const dialogActions: DialogActions = {
-    async createProject(name) {
-      const p = await api.createProject(name)
-      projects.setProjects(ps => [...ps, p])
-      go({ projectId: p.id })
-    },
-    async renameProject(project, name) {
-      const p = await api.renameProject(project.id, name)
-      projects.setProjects(ps => ps.map(x => (x.id === p.id ? { ...x, ...p } : x))) // the reply has no counts; keep them
-    },
-    async deleteProject(project) {
-      await api.deleteProject(project.id)
-      projects.setProjects(ps => ps.filter(p => p.id !== project.id))
-      uploads.forgetProject(project.id)
-      if (project.id === projectId) go({}, true)
-      info(`Deleted ${project.name}.`)
-    },
-    async renamePdf(pdf, name) {
-      docs.replace(await api.renamePdf(pdf.id, name))
-    },
-    async reparsePdf(pdf) {
-      docs.replace(await api.reparsePdf(pdf.id).finally(refreshPages))
-      if (pdf.id === openId) reading.rewatch() // follow the new pages as they arrive
-      info(`Re-parsing ${documentName(pdf.name)}.`)
-    },
-    async deletePdf(pdf) {
-      await api.deletePdf(pdf.id)
-      docs.remove(pdf.id)
-      if (openId === pdf.id) go({ projectId }, true)
-      info(`Deleted ${documentName(pdf.name)}.`)
-    },
-    renameChat: (chat, title) => ask.rename(chat.id, title),
-    deleteChat: chat => ask.remove(chat.id),
-  }
+  const dialogActions = useDialogActions({
+    setProjects: projects.setProjects,
+    docs,
+    uploads,
+    ask,
+    rewatch: reading.rewatch,
+    go,
+    projectId,
+    openId,
+    refreshPages,
+    info,
+  })
 
   const drop = useFileDrop(files => uploads.upload(projectId, files), !!project)
   const message = readerMessage({
@@ -396,7 +310,7 @@ export default function App({ user, onSignedOut }: Props) {
             reading.doc
               ? {
                   on: notesShown,
-                  toggle: () => (askShown || extractShown ? showNotes() : setNotesOpen(v => !v)),
+                  toggle: panels.toggleNotes,
                   count: marks.annotations.length,
                 }
               : undefined
@@ -440,12 +354,14 @@ export default function App({ user, onSignedOut }: Props) {
                   showBlocks={showBlocks}
                   selection={{ ids: selection.pickedIds, pages: selection.pickedPages, pending: selection.pending }}
                   marks={{ byPage: marks.byPage, activeId: marks.activeId, hotId: marks.hotId, flashId: marks.flashId }}
-                  target={shownValue}
+                  target={value.shown}
                   handlers={pageHandlers}
                   toolbar={{
                     lastColor: marks.lastColor,
                     annotate,
-                    useAs: useAsFields.length ? { fields: useAsFields, onPick: useSelectionAs } : undefined,
+                    useAs: value.asFields.length
+                      ? { fields: value.asFields, onPick: value.setFromSelection }
+                      : undefined,
                   }}
                 />
               )}
@@ -462,7 +378,7 @@ export default function App({ user, onSignedOut }: Props) {
                 onOpen={openPassage}
                 onRename={chat => setDialog({ kind: 'renameChat', chat })}
                 onDelete={chat => setDialog({ kind: 'deleteChat', chat })}
-                onClose={() => setAskOpen(false)}
+                onClose={panels.closeAsk}
                 focusKey={askFocus}
               />
             )}
@@ -473,11 +389,11 @@ export default function App({ user, onSignedOut }: Props) {
                 doc={open}
                 segmenting={!finished(open)}
                 oldTables={oldTables}
-                onOpen={openValue}
-                shown={shownValue?.path}
+                onOpen={value.openValue}
+                shown={value.shown?.path}
                 onCopied={() => info('Copied the values as JSON.')}
                 onCopyFailed={e => fail("Couldn't copy the values.", e)}
-                onClose={() => setExtractOpen(false)}
+                onClose={panels.closeExtract}
               />
             )}
             {notesShown && (
@@ -497,7 +413,7 @@ export default function App({ user, onSignedOut }: Props) {
                 onChange={marks.change}
                 onDelete={marks.remove}
                 onStep={marks.step}
-                onClose={() => setNotesOpen(false)}
+                onClose={panels.closeNotes}
               />
             )}
           </div>
