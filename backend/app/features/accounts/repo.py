@@ -133,9 +133,6 @@ class UserRepo:
         self.con.execute("DELETE FROM tokens WHERE user_id = ?", (user_id,))
         self.con.execute("DELETE FROM users WHERE id = ?", (user_id,))
 
-    def admins(self) -> int:
-        return self.con.execute("SELECT COUNT(*) FROM users WHERE admin = 1").fetchone()[0]
-
 
 class TokenRepo:
     """Sign-in sessions (kind 'session', held in a cookie, expiring) and access tokens (kind 'api', sent as

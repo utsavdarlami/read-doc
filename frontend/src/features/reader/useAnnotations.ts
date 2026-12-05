@@ -164,5 +164,3 @@ export function useAnnotations(
     step,
   }
 }
-
-export type Annotations = ReturnType<typeof useAnnotations>
