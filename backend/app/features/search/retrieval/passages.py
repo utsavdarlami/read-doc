@@ -10,6 +10,7 @@ from app.features.documents.repo import BlockRepo
 from app.features.search.repo import ChunkRepo
 from app.features.search.retrieval.chunking import split_heading
 from app.features.search.retrieval.indexing import INDEX
+from app.features.search.retrieval.lines import add_lines
 from app.features.search.retrieval.ranking import reranked, search
 
 RERANK_CANDIDATES = 30  # the fused top this many go to the reranker: ~1.3 s on the GTX 1660 with paragraph chunks
@@ -41,7 +42,8 @@ def find_passages(
 
     With `rerank`, the best RERANK_CANDIDATES go through the reranker and are re-sorted by its `relevance` (0..1);
     those below MIN_RELEVANCE are left out and counted in `weak`. Each result's text is also given as `heading` (its
-    section path, or None) and `body`. `semantic` is false when the query wasn't embedded in time (keyword ranking
+    section path, or None) and `body`, and `line` is the one line of it that answers, if one clearly does (lines.py; always
+    None without the reranker). `semantic` is false when the query wasn't embedded in time (keyword ranking
     only); `reranked` is false when reranking was off or didn't answer. `unindexed` lists the project's PDFs search
     can't see yet."""
     qvec = models.embed_query(q)
@@ -50,6 +52,10 @@ def find_passages(
     scores = models.rerank(q, [h["text"] for h in hits]) if rerank and hits else None
     results, weak = _strong(reranked(hits, scores), judged=scores is not None)
     results = _with_headings(con, results[:limit])
+    if scores is None:
+        results = [{**r, "line": None} for r in results]
+    else:
+        add_lines(con, results, lambda lines: models.rerank(q, lines))
     return {
         "results": results,
         "semantic": qvec is not None,

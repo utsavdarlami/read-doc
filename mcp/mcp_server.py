@@ -263,11 +263,14 @@ def get_blocks(block_ids: list[str], context: int = 0) -> str:
 
 
 def passage(n: int, r: dict, chars: int | None = None) -> str:
-    """`#1 name (doc k3x9p2qa7m), p3, blocks k3x9p2qa7m:3:2, ..., relevance 0.91`, the heading path, the text."""
+    """`#1 name (doc k3x9p2qa7m), p3, blocks k3x9p2qa7m:3:2, ..., relevance 0.91`, the heading path, the line that
+    answers (when one clearly does), the text."""
     score = f", relevance {r['relevance']:.2f}" if r.get("relevance") is not None else ""
     head = f"#{n} {r['pdf_name']} (doc {r['pdf_id']}), p{r['page']}, blocks {', '.join(r['block_ids'])}{score}"
     body = r["body"] if chars is None or len(r["body"]) <= chars else r["body"][:chars].rstrip() + " …"
-    return "\n".join([head, *([f"section: {r['heading']}"] if r.get("heading") else []), body])
+    section = [f"section: {r['heading']}"] if r.get("heading") else []
+    line = [f"best line: {r['line']['text']}"] if r.get("line") else []
+    return "\n".join([head, *section, *line, body])
 
 
 def caveats(res: dict) -> list[str]:

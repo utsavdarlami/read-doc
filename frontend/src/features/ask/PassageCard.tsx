@@ -16,19 +16,21 @@ type Props = {
 
 /**
  * A passage search found: where it is, its section heading, its text (clamped, with More), and how well it matches.
+ * When one line of it answers (a receipt's item, a table's row), that line stands for it and the rest is under a button.
  * Clicking it opens the document at its blocks; a passage from a deleted document stays readable but opens nothing.
  */
 export function PassageCard({ p, q, projectId, showDoc, active, onOpen }: Props) {
   const [more, setMore] = useState(false)
   const [long, setLong] = useState(false)
   const bodyRef = useRef<HTMLParagraphElement>(null)
-  const href = routeUrl({ projectId, documentId: p.pdf_id, blockId: p.block_ids[0] })
+  const href = routeUrl({ projectId, documentId: p.pdf_id, blockId: (p.line ?? p).block_ids[0] })
   const open = p.gone ? undefined : onOpen
   // Only offer "More" when the text is actually cut off.
   useLayoutEffect(() => {
     const el = bodyRef.current
     if (el && !more) setLong(el.scrollHeight > el.clientHeight + 1)
   }, [p.body, more])
+  const line = p.line?.text
 
   return (
     <li
@@ -66,12 +68,19 @@ export function PassageCard({ p, q, projectId, showDoc, active, onOpen }: Props)
         {p.relevance !== null && <Relevance value={p.relevance} cosine={p.similarity} />}
       </header>
       {p.heading && <p className="passageHeading">{p.heading}</p>}
-      <p ref={bodyRef} className={'passageBody' + (more ? ' open' : '')}>
-        <Marked text={p.body} q={q} />
-      </p>
-      {(long || more) && (
+      {line && (
+        <p className="passageLine">
+          <Marked text={line} q={q} />
+        </p>
+      )}
+      {(!line || more) && (
+        <p ref={bodyRef} className={'passageBody' + (more ? ' open' : '')}>
+          <Marked text={p.body} q={q} />
+        </p>
+      )}
+      {(line || long || more) && (
         <button className="passageMore" onClick={() => setMore(m => !m)} aria-expanded={more}>
-          {more ? 'Less' : 'More'}
+          {more ? 'Less' : line ? 'Show the text around it' : 'More'}
         </button>
       )}
     </li>

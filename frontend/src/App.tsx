@@ -77,6 +77,12 @@ export default function App({ user, onSignedOut }: Props) {
   const ask = useAsk(projectId)
   const { pages, refresh: refreshPages } = usePages()
   const extract = useExtract(projectKnown ? projectId : undefined, open, notices, refreshPages)
+  // The line of a passage that answered a question, marked on the page for as long as its block stays selected.
+  const [askLine, setAskLine] = useState<{ blockId: string; page: number; box: Rect; n: number }>()
+  const lineTarget = useMemo(
+    () => askLine && { places: [{ page: askLine.page, box: askLine.box }], blocks: [], n: askLine.n },
+    [askLine],
+  )
   const current = useLatest({ projectId, openId }) // read when an upload finishes
   const uploads = useUploads(
     (pdf, pid) => {
@@ -150,6 +156,7 @@ export default function App({ user, onSignedOut }: Props) {
   useBlockLinks({
     seek,
     setSeek,
+    line: askLine,
     projectId,
     documentId: openId,
     open,
@@ -208,9 +215,15 @@ export default function App({ user, onSignedOut }: Props) {
     }
   }
 
-  /** Opens a passage Ask found, with its blocks selected. On narrow screens the panel covers the paper, so it closes. */
+  /**
+   * Opens a passage Ask found, with its blocks selected, or only the line of it that answers, marked. On narrow screens
+   * the panel covers the paper, so it closes.
+   */
   function openPassage(p: Passage) {
-    go({ projectId, documentId: p.pdf_id, blockId: p.block_ids[0] }, false, p.block_ids)
+    const ids = p.line?.block_ids ?? p.block_ids
+    value.clear()
+    setAskLine(l => (p.line ? { blockId: ids[0], page: p.line.page, box: p.line.box, n: (l?.n ?? 0) + 1 } : undefined))
+    go({ projectId, documentId: p.pdf_id, blockId: ids[0] }, false, ids)
     if (matchMedia(PANEL_COVERS_PAPER).matches) panels.closeAsk()
   }
 
@@ -354,7 +367,7 @@ export default function App({ user, onSignedOut }: Props) {
                   showBlocks={showBlocks}
                   selection={{ ids: selection.pickedIds, pages: selection.pickedPages, pending: selection.pending }}
                   marks={{ byPage: marks.byPage, activeId: marks.activeId, hotId: marks.hotId, flashId: marks.flashId }}
-                  target={value.shown}
+                  target={askLine && selection.pickedIds.has(askLine.blockId) ? lineTarget : value.shown}
                   handlers={pageHandlers}
                   toolbar={{
                     lastColor: marks.lastColor,

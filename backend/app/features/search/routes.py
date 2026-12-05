@@ -37,7 +37,8 @@ def search(
     """Chunks matching `q` by meaning and by keyword, best first, each citing its block ids. With `rerank` (default)
     the best go through the reranker, which reads the question and each passage together, and are re-sorted by its
     `relevance` (0..1); those below MIN_RELEVANCE (env, default 0.5) are left out and counted in `weak`. Each
-    result's `text` is also given as `heading` (its section path, or None) and `body`. `reranked` is false when it
+    result's `text` is also given as `heading` (its section path, or None) and `body`; `line` is the one line of it that
+    answers ({text, block_ids, page, box, relevance}: a receipt's item, a table's row), or None. `reranked` is false when it
     was off or didn't answer in time (then `relevance` is None). `semantic` is false when the query worker didn't
     answer in time and results are by keyword alone. `unindexed` lists the project's PDFs that search can't see yet
     (still segmenting or indexing, failed, or without text)."""

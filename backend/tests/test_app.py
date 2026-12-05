@@ -492,6 +492,48 @@ def test_search_reranks_its_best_candidates(library, monkeypatch):
         ]
 
 
+def test_search_points_at_the_line_that_answers(library, monkeypatch):
+    """A receipt without headings is one passage; its result names the line asked about, and where it is."""
+    cell = lambda row, col, text, x: {
+        **{"row": row, "col": col, "col_end": col + 1, "text": text, "header": False},
+        "box": [x, 0.3 + row / 10, x + 0.2, 0.35 + row / 10],
+    }
+    table = block("P:1:1", "table", "| BREAD | $3.84 |\n| CABLE | $14.99 |", top=0.3) | {
+        "cells": [
+            cell(0, 0, "BREAD", 0.1),
+            cell(0, 1, "$3.84", 0.7),
+            cell(1, 0, "CABLE", 0.1),
+            cell(1, 1, "$14.99", 0.7),
+        ]
+    }
+    small = lambda i, text, x, y: block(f"P:1:{i}", "text", text) | {"box": [x, y, x + 0.2, y + 0.02]}
+    p, a = seed(
+        library,
+        "Bills",
+        "receipt.png",
+        [block("P:1:0", "text", "EXAMPLE STORE"), table, small(2, "ACCOUNT", 0.1, 0.8), small(3, "1234", 0.7, 0.8)],
+    )
+    asked = []
+
+    def rerank(self, q, passages):
+        asked.append(passages)
+        return np.array([0.6 if "\n" in t else 0.9 if q.upper() in t else 0.8 for t in passages], np.float32)
+
+    monkeypatch.setattr(InlinePipeline, "rerank", rerank)
+    with TestClient(api.app) as c:
+        find = lambda q, **kw: c.get(f"/projects/{p}/search", params={"q": q, **kw}).json()["results"][0]["line"]
+        bread = find("bread")
+        assert asked[-1] == ["BREAD  $3.84", "CABLE  $14.99", "ACCOUNT  1234"]  # not the store: it has no value
+        assert (bread["text"], bread["block_ids"], bread["page"]) == ("BREAD  $3.84", [f"{a}:1:1"], 1)
+        assert bread["box"] == pytest.approx([0.1, 0.3, 0.9, 0.35]) and bread["relevance"] == pytest.approx(0.9)
+        account = find("account")  # a label and its value are two blocks
+        assert (account["text"], account["block_ids"]) == ("ACCOUNT  1234", [f"{a}:1:2", f"{a}:1:3"])
+        assert find("store") is None  # no line is a clear answer: the passage is
+        assert find("bread", rerank=False) is None
+        kept = c.post(f"/projects/{p}/asks", json={"q": "bread"}).json()["result"]["results"][0]
+        assert kept["line"] == bread
+
+
 def test_asks_are_saved_in_chats_with_what_search_found(library, monkeypatch):
     p, a = seed(
         library,
